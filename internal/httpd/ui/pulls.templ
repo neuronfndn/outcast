@@ -386,7 +386,11 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 		@md(it.Body)
 		if pg.signedIn() && !v.Unreadable && (it.Actor == pg.Actor.UserID || pg.Repo.Access >= repo.Own) {
 			<details>
-				<summary>Edit or delete</summary>
+				if it.Actor == pg.Actor.UserID {
+					<summary>Edit or delete</summary>
+				} else {
+					<summary>Delete</summary>
+				}
 				if it.Actor == pg.Actor.UserID {
 					<form method="post" action={ pg.url(v.Number, "/comment-edit") }>
 						<input type="hidden" name="comment" value={ it.ID }/>

@@ -48,6 +48,10 @@ function draw(file) {
     overflow: "wrap",
     preferredHighlighter: "shiki-js",
     renderAnnotation: (a) => a.metadata.node,
+    // The first drawing waits for the highlighter. Until then the text stays.
+    onPostRender: (node) => {
+      if (node.shadowRoot?.querySelector("[data-code]")) pre.hidden = true;
+    },
     enableGutterUtility: canComment,
     lineHoverHighlight: canComment ? "number" : "disabled",
     onGutterUtilityClick: canComment
@@ -70,10 +74,10 @@ function draw(file) {
   pre.before(box);
   try {
     view.render({ fileDiff, containerWrapper: box, lineAnnotations: annotations() });
-    pre.hidden = true;
   } catch (err) {
     console.error(err);
-    box.remove(); // the text is still there
+    box.remove();
+    pre.hidden = false;
   }
 }
 

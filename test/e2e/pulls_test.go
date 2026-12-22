@@ -509,6 +509,8 @@ func TestPullPermissions(t *testing.T) {
 	eve.post(pulls+"/1/edit", "title", "x").want(t, 403)
 	eve.post(pulls+"/1/close").want(t, 403)
 	eve.post(pulls+"/1/merge", "method", "squash", "head", oid).want(t, 403)
+	eve.get(pulls+"/1").want(t, 200, "<summary>Edit or delete</summary>")
+	amy.get(pulls+"/1").want(t, 200, "<summary>Delete</summary>")
 	amy.post(pulls+"/1/comment-edit", "comment", id, "body", "forged").want(t, 403)
 	amy.post(pulls+"/1/comment-delete", "comment", id).want(t, 200, "This comment was deleted")
 	// Another site cannot act for Amy.
