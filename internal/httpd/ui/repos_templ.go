@@ -143,7 +143,7 @@ func ownerField(owners []string, owner string) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if len(owners) > 1 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p><label>Owner <select class=\"field\" name=\"owner\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p><label class=\"stacked\">Owner <select class=\"field\" name=\"owner\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -249,14 +249,14 @@ func RepoFork(r *repo.Repo, owners []string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p><label>Name <input class=\"field\" name=\"name\" required maxlength=\"100\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p><label class=\"stacked\">Name <input class=\"field\" name=\"name\" required maxlength=\"100\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var12 string
 		templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.NewAttributeExpression(r.Name).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/repos.templ`, Line: 62, Col: 89}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/repos.templ`, Line: 62, Col: 105}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var12)
 		if templ_7745c5c3_Err != nil {
@@ -302,7 +302,7 @@ func RepoImport(owners []string, owner string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<p>Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p><form method=\"post\" action=\"/-/repos/import\"><p><label>Address <input class=\"field\" name=\"address\" type=\"url\" required maxlength=\"500\" size=\"50\" placeholder=\"https://example.com/kelp/tide.git\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<p>Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p><form method=\"post\" action=\"/-/repos/import\"><p><label class=\"stacked\">Address <input class=\"field\" name=\"address\" type=\"url\" required maxlength=\"500\" size=\"50\" placeholder=\"https://example.com/kelp/tide.git\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -310,7 +310,7 @@ func RepoImport(owners []string, owner string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<p><label>Name here <input class=\"field\" name=\"name\" required maxlength=\"100\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<p><label class=\"stacked\">Name here <input class=\"field\" name=\"name\" required maxlength=\"100\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -351,7 +351,7 @@ func RepoNew(owners []string, owner string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p><label>Name <input class=\"field\" name=\"name\" required maxlength=\"100\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p><label class=\"stacked\">Name <input class=\"field\" name=\"name\" required maxlength=\"100\" autocapitalize=\"none\" spellcheck=\"false\"></label></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

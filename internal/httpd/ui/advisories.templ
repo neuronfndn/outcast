@@ -88,10 +88,10 @@ templ AdvisoryList(r *repo.Repo, l *advisory.List) {
 	</div>
 	<p class="secondary">Reports are private. Only the reporter and people who can write to this repo see them until an owner publishes them.</p>
 	if len(l.Private) > 0 {
-		<h3 class="h3">Private reports</h3>
+		<h2>Private reports</h2>
 		@advisoryRows(r, l.Private)
 	}
-	<h3 class="h3">Advisories</h3>
+	<h2>Advisories</h2>
 	if len(l.Published) == 0 {
 		<p>None published.</p>
 	}
@@ -143,14 +143,16 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	<div class="page-head">
 		<h2 class="h3">{ v.Title }</h2>
 	</div>
-	<p>
+	<p class="line">
 		@advisoryState(v.State)
 		@severity(v.Severity)
 		if v.ReporterID != "" {
-			Reported by
-			@person(v.Person(v.ReporterID))
+			<span>Reported by</span>
+			<span>
+				@person(v.Person(v.ReporterID))
+			</span>
 			if v.Inside {
-				on { date(v.CreatedAt) }
+				<span>on { date(v.CreatedAt) }</span>
 			}
 		}
 	</p>
@@ -188,7 +190,7 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 		if v.State == advisory.Open {
 			@advisoryFix(r, v)
 		}
-		<h3 class="h3">Private discussion</h3>
+		<h2>Private discussion</h2>
 		if v.PublishedAt != nil {
 			<p class="caption">This part did not become public.</p>
 		}
@@ -218,9 +220,11 @@ templ advisoryFix(r *repo.Repo, v *advisory.View) {
 
 templ advisoryNote(r *repo.Repo, v *advisory.View, n dbq.AdvisoryNote, a repo.Actor) {
 	if n.Kind != advisory.Comment {
-		<p>
-			@person(v.Person(n.ActorID))
-			{ noteText(n.Kind) }
+		<p class="line">
+			<strong>
+				@person(v.Person(n.ActorID))
+			</strong>
+			<span>{ noteText(n.Kind) }</span>
 			<small>{ date(n.CreatedAt) }</small>
 		</p>
 	} else {

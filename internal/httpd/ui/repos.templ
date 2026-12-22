@@ -42,7 +42,7 @@ templ RepoList(list []dbq.ListReposForRow) {
 templ ownerField(owners []string, owner string) {
 	if len(owners) > 1 {
 		<p>
-			<label>
+			<label class="stacked">
 				Owner
 				<select class="field" name="owner">
 					for _, o := range owners {
@@ -59,7 +59,7 @@ templ RepoFork(r *repo.Repo, owners []string) {
 	<p>A fork is your own copy of the branches and tags. You can change anything in it, and offer your changes back as a push request.</p>
 	<form method="post" action={ repoURL(r, "/fork") }>
 		@ownerField(owners, "")
-		<p><label>Name <input class="field" name="name" required maxlength="100" value={ r.Name } autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label class="stacked">Name <input class="field" name="name" required maxlength="100" value={ r.Name } autocapitalize="none" spellcheck="false"/></label></p>
 		if r.Private == 1 {
 			<p class="caption">The fork starts out private, because this repo is.</p>
 		} else {
@@ -72,9 +72,9 @@ templ RepoFork(r *repo.Repo, owners []string) {
 templ RepoImport(owners []string, owner string) {
 	<p>Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p>
 	<form method="post" action="/-/repos/import">
-		<p><label>Address <input class="field" name="address" type="url" required maxlength="500" size="50" placeholder="https://example.com/kelp/tide.git" autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label class="stacked">Address <input class="field" name="address" type="url" required maxlength="500" size="50" placeholder="https://example.com/kelp/tide.git" autocapitalize="none" spellcheck="false"/></label></p>
 		@ownerField(owners, owner)
-		<p><label>Name here <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label class="stacked">Name here <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
 		@visibilityField(true)
 		<p><button class="btn btn-active">Import repo</button></p>
 	</form>
@@ -84,7 +84,7 @@ templ RepoImport(owners []string, owner string) {
 templ RepoNew(owners []string, owner string) {
 	<form method="post" action="/-/repos">
 		@ownerField(owners, owner)
-		<p><label>Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label class="stacked">Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
 		@visibilityField(true)
 		<p><button class="btn btn-active">Create repo</button></p>
 	</form>

@@ -97,7 +97,7 @@ templ PullNew(pg PullPage, pr *pull.Proposal) {
 
 templ pullForm(pg PullPage, pr *pull.Proposal) {
 	<form method="get" action={ repoURL(pg.Repo, "/pulls/new") }>
-		<p>
+		<p class="line">
 			<input type="hidden" name="from" value={ pr.From }/>
 			@branchSelect("source", "Merge", pr.Sources, pr.Source)
 			@branchSelect("target", "into", pr.Branches, pr.Target)

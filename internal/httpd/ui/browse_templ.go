@@ -446,7 +446,7 @@ func RepoShell(p Page, n RepoNav, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\" title=\"Make your own copy\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\" title=\"Make your own copy\" aria-label=\"Fork\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -454,7 +454,7 @@ func RepoShell(p Page, n RepoNav, body templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, " Fork</a> <details class=\"menu\"><summary class=\"btn btn-small btn-active\">Clone")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<span class=\"wide\">Fork</span></a> <details class=\"menu\"><summary class=\"btn btn-small btn-active\">Clone")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
