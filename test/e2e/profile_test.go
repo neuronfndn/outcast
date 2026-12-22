@@ -146,3 +146,54 @@ func TestAvatar(t *testing.T) {
 	root.post("/-/admin/users/"+root.userID("amy")+"/delete").want(t, 200)
 	root.get(src).want(t, 404)
 }
+
+func TestPrivateActivity(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, eve := root.invite("amy").machine("amy"), root.invite("bob"), root.invite("eve")
+	secret := amy.newRepo("secret", "private")
+	amy.post("/"+secret+"/settings/description", "description", "hush hush").want(t, 200)
+	amy.git("", "init", "-q", "-b", "main", "w")
+	amy.commit("w", "a.go", "package a", "one")
+	amy.commit("w", "b.go", "package a", "two")
+	amy.git("w", "push", "-q", c.sshURL(secret), "main")
+	c.eventually("commits of amy", func() bool { return strings.Contains(amy.get("/amy").body, thisMonth(2, 0, 1)) })
+	flat := func(p page) string { return regexp.MustCompile(`>\s+<`).ReplaceAllString(p.body, "><") }
+
+	// Off until asked for.
+	if p := eve.get("/amy").want(t, 200); strings.Contains(p.body, "rivate") {
+		t.Error("counts private work without being asked")
+	}
+	amy.post("/-/settings/profile", "show_private", "1").want(t, 200)
+
+	// Two commits and a new repo become one number, for the admin too.
+	for _, who := range []*browser{eve, root} {
+		p := who.get("/amy").want(t, 200, "3 private")
+		if !strings.Contains(flat(p), thisMonth(0, 0, 0)+"<td>3</td></tr>") {
+			t.Errorf("wrong numbers:\n%s", p.body)
+		}
+		for _, leak := range []string{"secret", "hush"} {
+			if strings.Contains(p.body, leak) || strings.Contains(who.get("/amy?tab=repos").body, leak) {
+				t.Errorf("leaks %q", leak)
+			}
+		}
+	}
+	// Someone who only has private repos still looks like no one.
+	if a, b := c.browser().get("/amy"), c.browser().get("/nobody"); a.status != 404 || a.body != b.body {
+		t.Errorf("tells that amy exists: %d", a.status)
+	}
+	// Who may see the repo gets the real numbers, and nothing twice.
+	amy.post("/"+secret+"/settings/collaborators", "username", "bob", "access", "read").want(t, 200)
+	for _, who := range []*browser{amy.browser, bob} {
+		if p := who.get("/amy").want(t, 200); !strings.Contains(flat(p), thisMonth(2, 0, 1)+"</tr>") {
+			t.Errorf("wrong numbers:\n%s", p.body)
+		}
+	}
+	amy.newRepo("open", "public")
+	c.browser().get("/amy").want(t, 200, "3 private", "1 new repo")
+
+	amy.post("/-/settings/profile", "bio", "hi").want(t, 200)
+	if p := eve.get("/amy").want(t, 200); strings.Contains(p.body, "3 private") {
+		t.Error("still counts private work after turning it off")
+	}
+}

@@ -132,7 +132,7 @@ templ profileOverview(p *profile.Profile) {
 	</section>
 	<section>
 		<h2>Activity</h2>
-		@activity(p.Months)
+		@activity(p)
 	</section>
 }
 
@@ -203,20 +203,38 @@ templ pin(p *profile.Profile, r dbq.Repo, tab string) {
 	</form>
 }
 
-templ activity(months []profile.Month) {
+templ activity(p *profile.Profile) {
 	<div class="activity">
-		@chartSVG("is-wide", drawChart(months, 992, 252))
-		@chartSVG("is-narrow", drawChart(lastOf(months, 3), 343, 175))
+		@chartSVG("is-wide", drawChart(p.Months, p.Hidden, 992, 252))
+		@chartSVG("is-narrow", drawChart(lastOf(p.Months, 3), p.Hidden, 343, 175))
 		<table class="sr">
 			<caption>Activity by month</caption>
-			<thead><tr><th>Month</th><th>Commits</th><th>Push requests</th><th>New repos</th></tr></thead>
+			<thead>
+				<tr>
+					<th>Month</th><th>Commits</th><th>Push requests</th><th>New repos</th>
+					if p.Hidden {
+						<th>Private</th>
+					}
+				</tr>
+			</thead>
 			<tbody>
-				for _, m := range months {
-					<tr><th>{ m.Start.Format("January 2006") }</th><td>{ num(m.Commits) }</td><td>{ num(m.Pulls) }</td><td>{ num(m.Repos) }</td></tr>
+				for _, m := range p.Months {
+					<tr>
+						<th>{ m.Start.Format("January 2006") }</th><td>{ num(m.Commits) }</td><td>{ num(m.Pulls) }</td><td>{ num(m.Repos) }</td>
+						if p.Hidden {
+							<td>{ num(m.Hidden) }</td>
+						}
+					</tr>
 				}
 			</tbody>
 		</table>
 	</div>
+	if p.Mine && p.ShowPrivate == 1 {
+		<p class="activity-note">
+			@icon("lock")
+			Others see your work in private repos as one number a month.
+		</p>
+	}
 }
 
 templ chartSVG(class string, c chart) {
@@ -278,6 +296,10 @@ templ profileSettings(u dbq.User) {
 						</div>
 					}
 				</fieldset>
+				<label class="switch-row">
+					<input class="check" type="checkbox" name="show_private" value="1" checked?={ u.ShowPrivate == 1 }/>
+					<span><strong>Count private work in my activity</strong><small>People who can't see a private repo get one number a month. It never says which repos, or what you did.</small></span>
+				</label>
 				<button class="btn">Save profile</button>
 			</form>
 		</div>

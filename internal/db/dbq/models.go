@@ -219,18 +219,19 @@ type Stack struct {
 }
 
 type User struct {
-	ID         string
-	Username   string
-	WebauthnID []byte
-	IsAdmin    int64
-	State      string
-	MaxRepos   *int64
-	MaxBytes   *int64
-	CreatedAt  int64
-	DeletedAt  *int64
-	Pronouns   string
-	Bio        string
-	Location   string
-	Links      string
-	Avatar     string
+	ID          string
+	Username    string
+	WebauthnID  []byte
+	IsAdmin     int64
+	State       string
+	MaxRepos    *int64
+	MaxBytes    *int64
+	CreatedAt   int64
+	DeletedAt   *int64
+	Pronouns    string
+	Bio         string
+	Location    string
+	Links       string
+	Avatar      string
+	ShowPrivate int64
 }

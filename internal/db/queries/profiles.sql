@@ -1,5 +1,5 @@
 -- name: SetProfile :exec
-UPDATE users SET pronouns = ?, bio = ?, location = ?, links = ? WHERE id = ?;
+UPDATE users SET pronouns = ?, bio = ?, location = ?, links = ?, show_private = ? WHERE id = ?;
 
 -- name: SetUserAvatar :exec
 UPDATE users SET avatar = ? WHERE id = ?;
@@ -35,6 +35,22 @@ SELECT CAST(strftime('%Y%m', p.created_at, 'unixepoch') AS INTEGER) AS month, CO
 FROM pulls p JOIN repos r ON r.id = p.repo_id
 WHERE p.author_id = sqlc.arg(user_id) AND p.created_at >= sqlc.arg(since) AND r.state = 'active'
 AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+GROUP BY month;
+
+-- HiddenByMonth counts exactly what the queries above leave out because the
+-- repo is private. It must never tell repos or kinds of work apart.
+
+-- name: HiddenByMonth :many
+SELECT CAST(strftime('%Y%m', w.at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
+FROM (
+    SELECT x.repo_id AS repo_id, x.authored_at AS at FROM contributions x WHERE x.user_id = sqlc.arg(user_id) AND x.authored_at >= sqlc.arg(since)
+    UNION ALL
+    SELECT p.repo_id, p.created_at FROM pulls p WHERE p.author_id = sqlc.arg(user_id) AND p.created_at >= sqlc.arg(since)
+    UNION ALL
+    SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = sqlc.arg(user_id) AND o.created_at >= sqlc.arg(since)
+) w JOIN repos r ON r.id = w.repo_id
+WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> sqlc.arg(viewer)
+AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer))
 GROUP BY month;
 
 -- name: AddContribution :exec

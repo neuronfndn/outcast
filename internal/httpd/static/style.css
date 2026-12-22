@@ -260,6 +260,10 @@ img.avatar { object-fit: cover; }
 .setting-block .stacked { width: 100%; }
 .setting-block .stacked > .field { box-sizing: border-box; width: 100%; }
 .setting-control.picture-buttons { display: flex; flex: none; gap: 10px; width: auto; }
+.setting-block .switch-row { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.switch-row small { display: block; line-height: 1.45; }
+.activity-note { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--quiet); font-size: 14px; }
+.activity-note .icon { width: 16px; height: 16px; }
 .link-fields { display: grid; gap: 8px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
 .link-fields legend { margin-bottom: 6px; padding: 0; color: var(--on-surface); font-size: 15px; font-weight: 500; }
 .link-fields div { display: flex; align-items: center; gap: 10px; }

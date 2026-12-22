@@ -108,6 +108,57 @@ func (q *Queries) DeleteAvatar(ctx context.Context, userID string) error {
 	return err
 }
 
+const hiddenByMonth = `-- name: HiddenByMonth :many
+
+SELECT CAST(strftime('%Y%m', w.at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
+FROM (
+    SELECT x.repo_id AS repo_id, x.authored_at AS at FROM contributions x WHERE x.user_id = ?1 AND x.authored_at >= ?2
+    UNION ALL
+    SELECT p.repo_id, p.created_at FROM pulls p WHERE p.author_id = ?1 AND p.created_at >= ?2
+    UNION ALL
+    SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = ?1 AND o.created_at >= ?2
+) w JOIN repos r ON r.id = w.repo_id
+WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> ?3
+AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3)
+GROUP BY month
+`
+
+type HiddenByMonthParams struct {
+	UserID string
+	Since  int64
+	Viewer string
+}
+
+type HiddenByMonthRow struct {
+	Month int64
+	N     int64
+}
+
+// HiddenByMonth counts exactly what the queries above leave out because the
+// repo is private. It must never tell repos or kinds of work apart.
+func (q *Queries) HiddenByMonth(ctx context.Context, arg HiddenByMonthParams) ([]HiddenByMonthRow, error) {
+	rows, err := q.db.QueryContext(ctx, hiddenByMonth, arg.UserID, arg.Since, arg.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HiddenByMonthRow
+	for rows.Next() {
+		var i HiddenByMonthRow
+		if err := rows.Scan(&i.Month, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const profileRepos = `-- name: ProfileRepos :many
 
 SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, pinned_at FROM repos r
@@ -227,15 +278,16 @@ func (q *Queries) SaveAvatar(ctx context.Context, arg SaveAvatarParams) error {
 }
 
 const setProfile = `-- name: SetProfile :exec
-UPDATE users SET pronouns = ?, bio = ?, location = ?, links = ? WHERE id = ?
+UPDATE users SET pronouns = ?, bio = ?, location = ?, links = ?, show_private = ? WHERE id = ?
 `
 
 type SetProfileParams struct {
-	Pronouns string
-	Bio      string
-	Location string
-	Links    string
-	ID       string
+	Pronouns    string
+	Bio         string
+	Location    string
+	Links       string
+	ShowPrivate int64
+	ID          string
 }
 
 func (q *Queries) SetProfile(ctx context.Context, arg SetProfileParams) error {
@@ -244,6 +296,7 @@ func (q *Queries) SetProfile(ctx context.Context, arg SetProfileParams) error {
 		arg.Bio,
 		arg.Location,
 		arg.Links,
+		arg.ShowPrivate,
 		arg.ID,
 	)
 	return err

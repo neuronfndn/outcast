@@ -854,7 +854,7 @@ func (q *Queries) ListUserInvites(ctx context.Context, createdBy string) ([]Invi
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar FROM users WHERE username > ?1 AND state <> 'deleted' ORDER BY username LIMIT ?2
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private FROM users WHERE username > ?1 AND state <> 'deleted' ORDER BY username LIMIT ?2
 `
 
 type ListUsersParams struct {
@@ -886,6 +886,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.Location,
 			&i.Links,
 			&i.Avatar,
+			&i.ShowPrivate,
 		); err != nil {
 			return nil, err
 		}
@@ -1010,7 +1011,7 @@ func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int
 }
 
 const sSHKeyUser = `-- name: SSHKeyUser :one
-SELECT k.id, k.user_id, k.name, k.fingerprint, k.public_key, k.created_at, k.last_used_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar FROM ssh_keys k JOIN users u ON u.id = k.user_id
+SELECT k.id, k.user_id, k.name, k.fingerprint, k.public_key, k.created_at, k.last_used_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private FROM ssh_keys k JOIN users u ON u.id = k.user_id
 WHERE k.fingerprint = ? AND u.state = 'active'
 `
 
@@ -1044,12 +1045,13 @@ func (q *Queries) SSHKeyUser(ctx context.Context, fingerprint string) (SSHKeyUse
 		&i.User.Location,
 		&i.User.Links,
 		&i.User.Avatar,
+		&i.User.ShowPrivate,
 	)
 	return i, err
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT s.hash, s.user_id, s.created_at, s.expires_at, s.passkey_at, s.recovery, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT s.hash, s.user_id, s.created_at, s.expires_at, s.passkey_at, s.recovery, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.hash = ? AND s.expires_at > ? AND u.state = 'active'
 `
 
@@ -1087,6 +1089,7 @@ func (q *Queries) SessionUser(ctx context.Context, arg SessionUserParams) (Sessi
 		&i.User.Location,
 		&i.User.Links,
 		&i.User.Avatar,
+		&i.User.ShowPrivate,
 	)
 	return i, err
 }
@@ -1182,7 +1185,7 @@ func (q *Queries) TakeLink(ctx context.Context, arg TakeLinkParams) (Link, error
 }
 
 const tokenUser = `-- name: TokenUser :one
-SELECT t.id, t.user_id, t.name, t.hash, t.scope, t.created_at, t.expires_at, t.last_used_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar FROM access_tokens t JOIN users u ON u.id = t.user_id
+SELECT t.id, t.user_id, t.name, t.hash, t.scope, t.created_at, t.expires_at, t.last_used_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private FROM access_tokens t JOIN users u ON u.id = t.user_id
 WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?2) AND u.state = 'active'
 `
 
@@ -1222,6 +1225,7 @@ func (q *Queries) TokenUser(ctx context.Context, arg TokenUserParams) (TokenUser
 		&i.User.Location,
 		&i.User.Links,
 		&i.User.Avatar,
+		&i.User.ShowPrivate,
 	)
 	return i, err
 }
@@ -1307,7 +1311,7 @@ func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar FROM users WHERE id = ?
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private FROM users WHERE id = ?
 `
 
 func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
@@ -1328,12 +1332,13 @@ func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
 		&i.Location,
 		&i.Links,
 		&i.Avatar,
+		&i.ShowPrivate,
 	)
 	return i, err
 }
 
 const userByName = `-- name: UserByName :one
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar FROM users WHERE username = ?
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private FROM users WHERE username = ?
 `
 
 func (q *Queries) UserByName(ctx context.Context, username string) (User, error) {
@@ -1354,12 +1359,13 @@ func (q *Queries) UserByName(ctx context.Context, username string) (User, error)
 		&i.Location,
 		&i.Links,
 		&i.Avatar,
+		&i.ShowPrivate,
 	)
 	return i, err
 }
 
 const userByVerifiedEmail = `-- name: UserByVerifiedEmail :one
-SELECT u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar FROM users u JOIN emails e ON e.user_id = u.id
+SELECT u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private FROM users u JOIN emails e ON e.user_id = u.id
 WHERE e.address = ? AND e.verified_at IS NOT NULL AND u.state = 'active'
 `
 
@@ -1381,12 +1387,13 @@ func (q *Queries) UserByVerifiedEmail(ctx context.Context, address string) (User
 		&i.Location,
 		&i.Links,
 		&i.Avatar,
+		&i.ShowPrivate,
 	)
 	return i, err
 }
 
 const userByWebauthnID = `-- name: UserByWebauthnID :one
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar FROM users WHERE webauthn_id = ?
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private FROM users WHERE webauthn_id = ?
 `
 
 func (q *Queries) UserByWebauthnID(ctx context.Context, webauthnID []byte) (User, error) {
@@ -1407,6 +1414,7 @@ func (q *Queries) UserByWebauthnID(ctx context.Context, webauthnID []byte) (User
 		&i.Location,
 		&i.Links,
 		&i.Avatar,
+		&i.ShowPrivate,
 	)
 	return i, err
 }

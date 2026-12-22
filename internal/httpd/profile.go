@@ -27,7 +27,7 @@ func (s *Server) profilePage(c *reqCtx) error {
 func (s *Server) profileSave(c *reqCtx) error {
 	v := c.r.PostFormValue
 	bio := v("bio") // reads the form, which Links needs
-	err := s.Profiles.Update(c.ctx(), c.sess.User.ID, profile.Details{Pronouns: v("pronouns"), Bio: bio, Location: v("location"), Links: c.r.PostForm["link"]})
+	err := s.Profiles.Update(c.ctx(), c.sess.User.ID, profile.Details{Pronouns: v("pronouns"), Bio: bio, Location: v("location"), Links: c.r.PostForm["link"], ShowPrivate: v("show_private") == "1"})
 	return c.then(err, "/-/settings#profile")
 }
 

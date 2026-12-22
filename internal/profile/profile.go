@@ -41,12 +41,14 @@ type Profile struct {
 	Mine   bool // the viewer looks at their own
 	Repos  []dbq.Repo
 	Months []Month // oldest first, ending with this one
+	Hidden bool    // some work is in private repos, and its owner wants it counted
 }
 
 // Month counts what someone did in it.
 type Month struct {
 	Start                 time.Time
 	Commits, Pulls, Repos int64
+	Hidden                int64 // in repos the viewer may not see, of any kind
 }
 
 // Find returns a profile with only what the viewer may see. Someone signed out
@@ -89,6 +91,17 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	for _, r := range p.Repos {
 		if m := p.month(monthOf(time.Unix(r.CreatedAt, 0))); m != nil {
 			m.Repos++
+		}
+	}
+	if u.ShowPrivate == 1 && !p.Mine {
+		hidden, err := q.HiddenByMonth(ctx, dbq.HiddenByMonthParams{UserID: u.ID, Since: since, Viewer: viewer.UserID})
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range hidden {
+			if m := p.month(h.Month); m != nil {
+				m.Hidden, p.Hidden = h.N, true
+			}
 		}
 	}
 	return p, nil
@@ -139,6 +152,7 @@ func (p *Profile) Recent() []dbq.Repo {
 type Details struct {
 	Pronouns, Bio, Location string
 	Links                   []string
+	ShowPrivate             bool // count work in private repos for everyone
 }
 
 func (s *Service) Update(ctx context.Context, userID string, d Details) error {
@@ -156,7 +170,11 @@ func (s *Service) Update(ctx context.Context, userID string, d Details) error {
 	if err != nil {
 		return err
 	}
+	var private int64
+	if d.ShowPrivate {
+		private = 1
+	}
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
-		return q.SetProfile(ctx, dbq.SetProfileParams{Pronouns: d.Pronouns, Bio: d.Bio, Location: d.Location, Links: links, ID: userID})
+		return q.SetProfile(ctx, dbq.SetProfileParams{Pronouns: d.Pronouns, Bio: d.Bio, Location: d.Location, Links: links, ShowPrivate: private, ID: userID})
 	})
 }

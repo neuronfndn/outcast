@@ -42,7 +42,7 @@ for (const form of document.querySelectorAll("form[data-dirty]")) {
   const button = form.querySelector("button");
   const update = () => {
     button.disabled = ![...form.elements].some((f) =>
-      f.type === "radio" ? f.checked !== f.defaultChecked : f.name && f.value !== f.defaultValue,
+      f.type === "radio" || f.type === "checkbox" ? f.checked !== f.defaultChecked : f.name && f.value !== f.defaultValue,
     );
   };
   form.addEventListener("input", update);

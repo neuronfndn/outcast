@@ -86,15 +86,16 @@ const (
 	chartText   = 28 // from an icon to its label
 )
 
-// drawChart gives the last of the months a wider column with words.
-func drawChart(months []profile.Month, width, last int) chart {
+// drawChart gives the last of the months a wider column with words. Hidden work
+// gets a line of its own.
+func drawChart(months []profile.Month, hidden bool, width, last int) chart {
 	c := chart{W: width, H: chartHeight}
 	most := int64(1)
 	for _, m := range months {
-		most = max(most, m.Commits, m.Pulls, m.Repos)
+		most = max(most, m.Commits, m.Pulls, m.Repos, m.Hidden)
 	}
 	col := (width - last) / (len(months) - 1)
-	var from [3][2]int // where the line of each kind has got to
+	var from [4][2]int // where the line of each kind has got to
 	for i, m := range months {
 		current := i == len(months)-1
 		k := chartColumn{X: i * col, W: col, Name: m.Start.Format("January"), Current: current}
@@ -103,12 +104,19 @@ func drawChart(months []profile.Month, width, last int) chart {
 		} else if col < 110 {
 			k.Name = m.Start.Format("Jan")
 		}
-		values := [3]int64{m.Pulls, m.Commits, m.Repos}
+		values := []int64{m.Pulls, m.Commits, m.Repos}
+		if hidden {
+			values = append(values, m.Hidden)
+		}
 		ys := heights(values, most)
 		for n, v := range values {
 			label := strconv.FormatInt(v, 10)
 			if current {
-				label = plural(int(v), []string{"push request", "commit", "new repo"}[n])
+				if n == 3 {
+					label += " private"
+				} else {
+					label = plural(int(v), []string{"push request", "commit", "new repo"}[n])
+				}
 			}
 			y := ys[n]
 			x := k.X + chartPad
@@ -117,7 +125,7 @@ func drawChart(months []profile.Month, width, last int) chart {
 			if current {
 				c.Lines = append(c.Lines, fmt.Sprintf("M%d %dH%d", from[n][0], y, width))
 			}
-			k.Items = append(k.Items, chartItem{x, y, []string{"push", "commit", "repo"}[n], label})
+			k.Items = append(k.Items, chartItem{x, y, []string{"push", "commit", "repo", "lock"}[n], label})
 		}
 		c.Columns = append(c.Columns, k)
 	}
@@ -139,8 +147,9 @@ func textWidth(s string) int { return len(s) * 8 }
 
 // heights places values on a scale that keeps small numbers apart from zero,
 // and then moves labels that would overlap.
-func heights(v [3]int64, most int64) (y [3]int) {
-	order := []int{1, 0, 2} // top to bottom; commits lead when equal, so lines cross less
+func heights(v []int64, most int64) []int {
+	y := make([]int, len(v))
+	order := []int{1, 0, 2, 3}[:len(v)] // top to bottom; commits lead when equal, so lines cross less
 	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(v[b], v[a]) })
 	for i, x := range v {
 		y[i] = chartBottom - int(math.Log1p(float64(x))/math.Log1p(float64(most))*(chartBottom-chartTop))

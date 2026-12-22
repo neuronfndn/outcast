@@ -177,6 +177,7 @@ The content follows Tangled's profile page, in the frame of the repo pages: the 
 - **Repo cards** (`.repo-card`), two in a row: up to 6 pinned ones, or else the 4 newest, which the owner sees as suggestions.
 - **Activity:** six months side by side, this month wider, with words. The height of a label is its number on a logarithmic scale; labels keep 40 apart. One grey line follows each kind of work. The icon and number carry the meaning, so it needs no colour. Phones get the last three months. Screen readers get a table.
 - **Only what the viewer may see** is shown or counted, the activity numbers included.
+- **Private work** is left out unless its owner turns it on in the settings. Then it gets a fourth line with a lock and one number a month, such as "12 private". It never tells repos or kinds of work apart. The owner sees their own work in full, with a note below the chart.
 - **Editing** is the first section of the account settings. Links are four separate boxes.
 - **Links** to a person on a known site show its logo in the text colour and their name there. Other links show a link icon and the address without `https://`, `www.` and anything after `?`. Logos are in `internal/httpd/ui/logos.go`, from Simple Icons (CC0).
 - **Language dots** are the one place with many colours. The name always stands beside the dot.
