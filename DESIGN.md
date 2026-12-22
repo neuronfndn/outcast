@@ -2,7 +2,7 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), the [profile pages](#profiles) and [organizations](#organizations), [Home](#home) and [the sidebar](#the-sidebar).
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), the [profile pages](#profiles), [organizations](#organizations) and [Home](#home).
 
 ## Where things are
 
@@ -145,20 +145,10 @@ Normal text should have a contrast of at least 4.5:1.
 | Secondary text, dark | 4.35 | Almost enough |
 | Light orange, yellow, green, blue, red as text | 2.9 to 3.8 | Use for icons and dots, not small text |
 
-## The sidebar
-
-On the left of every page (`internal/httpd/ui/home.templ`).
-
-- **From the top:** star, a small divider, name (the account menu), Home, up to seven active repos, and Collapse.
-- **Only words.** No icons, no pictures. A private repo says "private".
-- **Open on Home, closed everywhere else.** Collapsing closes it completely and gives its room to the page. The star stays in the top left corner and opens it again; in the open sidebar, the star leads home.
-- People can change both, and each choice is kept in its own cookie. It is a checkbox, so it needs no script; only remembering does.
-- **Active repos** belong to the person or an organization they are in, and had a push or a change to a push request in the last 90 days. The heading leads to all repos.
-- **Phones:** the star in the top bar opens it as a drawer.
-
 ## Home
 
 - **Greeting:** one line that fits the time of day where the visitor is, and sometimes the day or an empty list. It stays the same for a few hours. Without a script it says hello and nothing else. The lines are in `internal/home/greet.go`.
+- **Active repos:** up to seven names in a row that scrolls sideways on phones, then "All repos". They belong to the person or an organization they are in, and had a push or a change to a push request in the last 90 days.
 - **Notices** about the account fold into one line, so that they never push the work down. A single one is open.
 - **Push requests** come first, as cards: why it is here, the repo and number, then the title. Reasons, the most urgent first: Review requested, Assigned to, Mentioned in, Opened. One card per push request, with its most urgent reason. A third line only appears when it is ready, stuck or needs changes.
 - **Timeline:** a pinned announcement, then everything by time. Announcements from admins and notes from the Outcast team are in boxes, because someone wrote them; what people did is one line, joined per person, repo and day. It covers repos the viewer has access to and people they vouch for. It does not show their own work.
@@ -170,7 +160,7 @@ On the left of every page (`internal/httpd/ui/home.templ`).
 
 The layout follows GitCafe's repo page, in the kit's colours and controls.
 
-- **Top bar:** `owner / repo`, tabs, then Clone (the black or silver main button). Everything about the person is in [the sidebar](#the-sidebar).
+- **Top bar:** star (home), `owner / repo`, tabs, then Fork, Clone (the black or silver main button) and the picture of the person, which opens the account menu. Every page has this bar; those without tabs show the name of the Cast. There is no sidebar: we tried one, and it only stood between people and the page.
 - **Tabs, in this order:** Code, Branches, Push Requests, Stacks, Settings. Settings only shows for people who can change them. There are no tabs for things Outcast does not have.
 - **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
 - **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Files switch between Code and Blame, and Markdown also has Preview. Blame groups lines by the commit that last changed them, newest text on the right, commit on the left.

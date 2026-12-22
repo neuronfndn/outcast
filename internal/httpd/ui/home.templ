@@ -7,90 +7,23 @@ import (
 	"strings"
 )
 
-// The sidebar is only words. It works without a script: a checkbox opens and
-// closes it, and the star stays behind to open it again. With a script, page.js
-// remembers the choice, for the front page and for all others. On phones it is
-// a popover instead.
-templ sidebar(p Page) {
-	<input
-		type="checkbox"
-		class="sr"
-		id="side-open"
-		aria-label="Sidebar"
-		data-side={ sideKey(p) }
-		checked?={ p.Home && p.SideHome || !p.Home && p.SideRest }
-	/>
-	<aside class="side" id="side" popover aria-label="Sidebar">
-		<div class="side-top">
-			<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
-				@star()
-			</a>
-			<i></i>
-			@accountMenu(p)
-		</div>
-		<nav aria-label="Main">
-			<a
-				class="side-row"
-				href="/"
-				title="Home"
-				if p.Home {
-					aria-current="page"
-				}
-			>
-				Home
-			</a>
-			if p.User != "" {
-				<h2><a href="/-/repos">Active repos</a></h2>
-				for _, r := range p.Active {
-					<a
-						class="side-row"
-						href={ templ.URL("/" + r.Owner + "/" + r.Name) }
-						title={ r.Owner + "/" + r.Name }
-						if p.Here == r.Owner+"/"+r.Name {
-							aria-current="true"
-						}
-					>
-						<span class="clip">
-							if r.Owner != p.User {
-								<small>{ r.Owner }/</small>{ r.Name }
-							} else {
-								{ r.Name }
-							}
-						</span>
-						if r.Private == 1 {
-							<small>private</small>
-						}
-					</a>
-				}
-				if len(p.Active) == 0 {
-					<a class="side-row" href="/-/repos/new" title="New repo">
-						New repo
-					</a>
-				}
-			}
-		</nav>
-		<label class="side-row side-fold" for="side-open">Collapse</label>
-	</aside>
-}
-
-func sideKey(p Page) string {
-	if p.Home {
-		return "side-home"
-	}
-	return "side"
+// homeLink is the star that starts the bar of every page.
+templ homeLink(p Page) {
+	<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
+		@star()
+	</a>
 }
 
 templ accountMenu(p Page) {
 	if p.User == "" {
-		<a class="side-me" href="/-/login" title="Sign in">
-			Sign in
-		</a>
+		<a class="btn btn-small" href="/-/login">Sign in</a>
 	} else {
-		<details class="menu menu-left">
-			<summary class="side-me" aria-label={ "Account of " + p.User } title={ p.User }>
-				<span class="clip">{ p.User }</span>
+		<details class="menu">
+			<summary class="me" aria-label={ "Account of " + p.User } title={ p.User }>
+				@avatar(p.User, p.Avatar, false)
 			</summary>
 			<div class="menu-body">
+				<span class="caption">{ p.User }</span>
 				<a href={ templ.URL("/" + p.User) }>Your profile</a>
 				<a href="/-/repos">Your repos</a>
 				<a href="/-/settings">Account settings</a>
@@ -106,25 +39,19 @@ templ accountMenu(p Page) {
 	}
 }
 
-// opener is the star that stays when the sidebar is closed, and opens it.
-templ opener() {
-	<label class="opener" for="side-open" title="Open the sidebar">
-		@star()
-	</label>
-	<button type="button" class="opener" popovertarget="side" aria-label="Open the sidebar">
-		@star()
-	</button>
-}
-
-// slimBar is for pages that have nothing of their own to put in a bar.
-templ slimBar(p Page) {
-	<header class="bar is-slim">
-		@opener()
+// plainBar is for pages that have no tabs of their own.
+templ plainBar(p Page) {
+	<header class="bar">
+		@homeLink(p)
 		<span class="repo-name"><a href="/">{ p.Cast }</a></span>
+		<div class="bar-end">
+			@accountMenu(p)
+		</div>
 	</header>
 }
 
 type HomeView struct {
+	Active     []dbq.ActiveReposRow
 	Greeting   string
 	Notices    []dbq.Notice
 	OnePasskey bool
@@ -141,10 +68,29 @@ func (h HomeView) notices() int {
 }
 
 templ Home(p Page, h HomeView) {
-	@shell(homePage(p), false) {
-		@slimBar(p)
+	@shell(p, false) {
+		@plainBar(p)
 		<main class="page front" id="main">
 			<h1 class="greeting">{ h.Greeting }</h1>
+			<nav class="active" aria-label="Active repos">
+				for _, r := range h.Active {
+					<a href={ templ.URL("/" + r.Owner + "/" + r.Name) }>
+						if r.Owner != p.User {
+							<small>{ r.Owner }/</small>{ r.Name }
+						} else {
+							{ r.Name }
+						}
+						if r.Private == 1 {
+							@icon("lock")
+							<span class="sr">Private</span>
+						}
+					</a>
+				}
+				if len(h.Active) == 0 {
+					<a href="/-/repos/new">New repo</a>
+				}
+				<a class="all" href="/-/repos">All repos</a>
+			</nav>
 			if n := h.notices(); n > 0 {
 				<details class="group notices" open?={ n == 1 }>
 				<summary>
@@ -203,11 +149,6 @@ templ Home(p Page, h HomeView) {
 			</section>
 		</main>
 	}
-}
-
-func homePage(p Page) Page {
-	p.Home = true
-	return p
 }
 
 templ pullCard(c pull.Card) {
@@ -350,8 +291,8 @@ func did(e home.Entry) string {
 
 // Front is the front page for visitors without an account.
 templ Front(p Page, about string, pub home.Public) {
-	@shell(homePage(p), false) {
-		@slimBar(p)
+	@shell(p, false) {
+		@plainBar(p)
 		<main class="page front" id="main">
 			<h1 class="greeting">{ p.Cast }</h1>
 			for _, line := range strings.Split(about, "\n") {

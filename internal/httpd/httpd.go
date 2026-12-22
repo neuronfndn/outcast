@@ -404,12 +404,7 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
 	if c.sess != nil && !c.sess.Recovery {
 		p.User, p.Avatar, p.Admin, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
-		var err error
-		if p.Active, err = s.Home.Active(c.ctx(), c.sess.User.ID); err != nil {
-			s.Log.Error("active repos", "err", err) // the page itself can still be shown
-		}
 	}
-	p.SideHome, p.SideRest = plainCookie(c.r, "side-home") != "0", plainCookie(c.r, "side") == "1"
 	var b bytes.Buffer // render first, so a failure can still become an error page
 	if err := frame(p).Render(c.ctx(), &b); err != nil {
 		s.Log.Error("render", "title", title, "err", err)

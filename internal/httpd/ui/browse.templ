@@ -39,7 +39,7 @@ templ copyField(label, value string) {
 templ RepoShell(p Page, n RepoNav, body templ.Component) {
 	@shell(p, n.Fill) {
 			<header class="bar">
-				@opener()
+				@homeLink(p)
 				<h1 class="repo-name">
 					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>
 						{ n.Repo.Owner }
@@ -84,6 +84,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 							<p class="caption">Over HTTPS, use an <a href="/-/settings">access token</a> as the password.</p>
 						</div>
 					</details>
+					@accountMenu(p)
 				</div>
 			</header>
 			<main id="main" class={ templ.KV("page", !n.Fill), templ.KV("fill", n.Fill) }>

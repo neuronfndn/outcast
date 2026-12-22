@@ -12,7 +12,7 @@ import (
 templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices) {
 	@shell(p, false) {
 			<header class="bar">
-				@opener()
+				@homeLink(p)
 				<span class="repo-name"><a href={ templ.URL(profileURL(who.Username)) }>{ who.Username }</a></span>
 				<nav class="tabs" aria-label="Profile">
 					<a
@@ -45,6 +45,9 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 						<span class="count">{ num(int64(who.Vouches)) }</span>
 					</a>
 				</nav>
+				<div class="bar-end">
+					@accountMenu(p)
+				</div>
 			</header>
 			<main class="page" id="main">
 				if tab == "repos" {

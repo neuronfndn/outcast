@@ -130,28 +130,15 @@ func TestAnnouncements(t *testing.T) {
 	}
 }
 
-// The preferences of the sidebar and the greeting come from cookies that
-// anyone can write.
-func TestSidebar(t *testing.T) {
+// The time zone for the greeting comes from a cookie that anyone can write.
+func TestGreetingCookie(t *testing.T) {
 	c := startCast(t, nil)
-	amy := c.admin().invite("amy").machine("amy")
-	r := amy.project("kelp", "public")
-	const open = `data-side="side" checked`
-	amy.get("/").want(t, 200, `data-side="side-home" checked`, "Hello, amy")
-	page := amy.get("/"+r).want(t, 200, `data-side="side"`, `aria-current="true"`)
-	if strings.Contains(page.body, open) {
-		t.Error("the sidebar is open outside of home")
-	}
+	amy := c.admin().invite("amy")
+	amy.get("/").want(t, 200, "Hello, amy", "New repo", "All repos")
 	u, _ := url.Parse(c.url)
-	set := func(name, v string) { amy.http.Jar.SetCookies(u, []*http.Cookie{{Name: name, Value: v, Path: "/"}}) }
-	set("side", "1")
-	set("side-home", "0")
-	set("tz", "<b>1</b>")
-	amy.get("/"+r).want(t, 200, open)
-	if p := amy.get("/").want(t, 200, "Hello, amy"); strings.Contains(p.body, `data-side="side-home" checked`) {
-		t.Error("the sidebar does not stay closed")
-	}
-	set("tz", "120")
+	set := func(v string) { amy.http.Jar.SetCookies(u, []*http.Cookie{{Name: "tz", Value: v, Path: "/"}}) }
+	set("<b>1</b>")
+	amy.get("/").want(t, 200, "Hello, amy")
+	set("120")
 	lacks(t, "home", amy.get("/").want(t, 200), "Hello, amy")
-	c.browser().get("/"+r).want(t, 200, "Sign in", `data-side="side"`)
 }

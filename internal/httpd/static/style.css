@@ -43,45 +43,20 @@
 .tabs [aria-current]::after { content: ""; position: absolute; inset: auto 10px 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--on-surface); }
 .tabs a:focus-visible { outline-offset: -4px; }
 .bar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.me { display: block; margin-left: 4px; border-radius: 50%; }
+.shell .me:focus-visible { border-radius: 50%; }
+.me .avatar { width: 34px; height: 34px; }
 
-.opener { display: none; place-items: center; margin: 0 0 0 -8px; padding: 0; border: 0; background: none; color: var(--on-surface); cursor: pointer; }
-.opener svg { width: 34px; fill: currentColor; }
 .skip { position: absolute; z-index: 40; top: -60px; left: 12px; padding: 10px 16px; border-radius: 12px; background: var(--card-raised); }
 .skip:focus { top: 12px; }
 
-/* Sidebar */
-.side { display: none; flex-direction: column; gap: 8px; box-sizing: border-box; overflow: visible; margin: 0; padding: 0 10px 10px; border: 0; background: var(--side); color: var(--text); font-size: 15px; }
-.side-top { display: flex; align-items: center; gap: 8px; height: 56px; padding-left: 2px; }
-.side-top i { width: 1px; height: 22px; background: var(--line); }
-.side-me { display: flex; align-items: center; min-width: 0; height: 38px; padding: 0 10px; border-radius: 12px; color: var(--on-surface); font-weight: 500; text-decoration: none; }
-.side-me:hover { background: var(--hover); }
-.side .menu-body { top: calc(100% + 4px); }
-.side nav { display: grid; align-content: start; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; }
-.side-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; height: 36px; padding: 0 12px; border-radius: 12px; color: var(--text); text-decoration: none; cursor: pointer; }
-.side-row:hover, .side-row[aria-current] { background: var(--hover); color: var(--on-surface); }
-.side-row[aria-current] { font-weight: 500; }
-.side-row > small { margin-left: auto; font-size: 13px; font-weight: 400; }
-.side-fold { color: var(--quiet); }
-.side h2 { margin: 18px 0 4px; padding: 0 12px; font-size: 13px; font-weight: 500; }
-.side h2 a { color: var(--quiet); text-decoration: none; }
-.side h2 a:hover { color: var(--on-surface); }
-@media (min-width: 60rem) {
-	.shell:has(#side-open:checked) { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
-	#side-open:checked ~ .side { display: flex; position: sticky; inset: 0 auto auto 0; z-index: 10; width: auto; height: 100vh; border-right: 1px solid var(--line); }
-	.stage { min-width: 0; }
-	#side-open:not(:checked) ~ .stage label.opener { display: grid; }
-	#side-open:focus-visible ~ .stage .opener, #side-open:focus-visible ~ .side .side-fold { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 12px; }
-	#side-open:checked ~ .stage .is-slim, .is-slim .repo-name { display: none; }
-	.is-slim { border: 0; }
-}
-@media (max-width: 60rem) {
-	#side-open, .side-fold { display: none; }
-	.side:popover-open { display: flex; position: fixed; inset: 0 auto 0 0; width: min(290px, 84vw); height: 100dvh; max-height: none; box-shadow: 0 0 0 1px var(--line), 0 12px 48px rgb(0 0 0 / .3); }
-	.side::backdrop { background: rgb(0 0 0 / .35); }
-	button.opener { display: grid; height: 52px; }
-}
-
 /* Front page */
+.active { display: flex; gap: 6px; margin: -14px 0 28px; padding-top: 6px; overflow-x: auto; scrollbar-width: none; }
+.shell .active a { display: flex; flex: none; align-items: center; padding: 6px 12px; border-radius: var(--r-pill); background: var(--hover); color: var(--on-surface); font-size: 14px; white-space: nowrap; text-decoration: none; }
+.shell .active a:hover { background: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .11)); }
+.shell .active a:focus-visible { outline-offset: -2px; border-radius: var(--r-pill); }
+.shell .active a.all { background: none; color: var(--quiet); }
+.active .icon { width: 13px; height: 13px; margin-left: 6px; color: var(--quiet); }
 .notices { overflow: hidden; }
 .notices summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: var(--on-surface); font-size: 15px; list-style: none; cursor: pointer; }
 .notices summary::-webkit-details-marker { display: none; }
@@ -195,7 +170,7 @@
 .prose :is(h1, h2, h3, h4) { margin: 1.6em 0 .6em; color: var(--on-surface); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; }
 .prose h1 { font-size: 32px; } .prose h2 { font-size: 24px; } .prose h3 { font-size: 19px; } .prose h4 { font-size: 16px; }
 .prose :is(h1, h2) { padding-bottom: .35em; border-bottom: 1px solid var(--line); }
-:is(.prose, .page) a:not([class], .segments a, .list a, .stack a, .settings-nav a, .person a, .cards a) { color: light-dark(#0068bd, #58b6ff); }
+:is(.prose, .page) a:not([class], .active a, .segments a, .list a, .stack a, .settings-nav a, .person a, .cards a) { color: light-dark(#0068bd, #58b6ff); }
 .shell code { font-family: var(--mono); font-size: .88em; }
 :is(.prose, .page) :not(pre) > code { padding: 2px 6px; border-radius: 6px; background: var(--hover); }
 :is(.prose, .words) pre, .block { overflow-x: auto; padding: 14px 16px; border-radius: 12px; background: light-dark(#f5f5f5, #1c1c1c); font: 14px/1.6 var(--mono); overflow-wrap: normal; }
@@ -578,7 +553,7 @@ img.avatar { object-fit: cover; }
 [data-tree][hidden] { display: none; }
 
 @media (min-width: 60rem) {
-	.shell-fill .stage { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-height: 0; }
+	.shell-fill { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-height: 0; }
 	.fill { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 	.code { display: grid; grid-template-columns: clamp(240px, 23vw, 400px) minmax(0, 1fr); min-height: 0; }
 	.files, .content { overflow-y: auto; }
@@ -589,7 +564,7 @@ img.avatar { object-fit: cover; }
 }
 @media (max-width: 60rem) {
 	.bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px; }
-	.repo-name, .bar-end { height: 52px; }
+	.home, .repo-name, .bar-end { height: 52px; }
 	.repo-name { flex: 1; }
 	.repo-name .owner { overflow: hidden; text-overflow: ellipsis; }
 	.tabs { order: 1; width: calc(100% + 32px); margin: 0 -16px; padding: 0 6px; height: 44px; }

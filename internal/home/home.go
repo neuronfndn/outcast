@@ -1,4 +1,4 @@
-// Package home gathers what the sidebar and the front page show: active repos,
+// Package home gathers what the front page shows: active repos,
 // announcements, news about Outcast and what other people did lately.
 package home
 
@@ -35,7 +35,7 @@ type Service struct {
 func New(d *db.DB, a *account.Service) *Service { return &Service{db: d, accounts: a} }
 
 // Active returns the repos of a user, and of organizations they are in, where
-// something happened lately. Every page shows them.
+// something happened lately.
 func (s *Service) Active(ctx context.Context, userID string) ([]dbq.ActiveReposRow, error) {
 	list, err := s.db.Read().ActiveRepos(ctx, dbq.ActiveReposParams{UserID: userID, Most: maxActive})
 	since := time.Now().Add(-activeFor).Unix()

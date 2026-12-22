@@ -255,10 +255,7 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 	if n.Reports, err = s.Advisories.Waiting(c.ctx(), n.Repo); err != nil {
 		return err
 	}
-	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component {
-		p.Here = n.Repo.Path()
-		return ui.RepoShell(p, n, body)
-	})
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
 }
 
 func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
