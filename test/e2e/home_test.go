@@ -149,7 +149,7 @@ func TestSidebar(t *testing.T) {
 	set("tz", "<b>1</b>")
 	amy.get("/"+r).want(t, 200, open)
 	if p := amy.get("/").want(t, 200, "Hello, amy"); strings.Contains(p.body, `data-side="side-home" checked`) {
-		t.Error("the sidebar does not stay folded")
+		t.Error("the sidebar does not stay closed")
 	}
 	set("tz", "120")
 	lacks(t, "home", amy.get("/").want(t, 200), "Hello, amy")

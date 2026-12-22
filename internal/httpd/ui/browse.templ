@@ -39,7 +39,7 @@ templ copyField(label, value string) {
 templ RepoShell(p Page, n RepoNav, body templ.Component) {
 	@shell(p, n.Fill) {
 			<header class="bar">
-				@menuButton()
+				@opener()
 				<h1 class="repo-name">
 					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>
 						{ n.Repo.Owner }

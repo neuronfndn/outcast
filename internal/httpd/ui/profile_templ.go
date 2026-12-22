@@ -51,7 +51,7 @@ func ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = menuButton().Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = opener().Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

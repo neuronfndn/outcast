@@ -36,7 +36,7 @@ templ shell(p Page, fill bool) {
 
 templ Layout(p Page, body templ.Component) {
 	@shell(p, false) {
-		@phoneBar(p)
+		@slimBar(p)
 		<main class="page" id="main">
 			<h1 class="h2">{ p.Title }</h1>
 			@body

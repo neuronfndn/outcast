@@ -149,10 +149,12 @@ Normal text should have a contrast of at least 4.5:1.
 
 On the left of every page (`internal/httpd/ui/home.templ`).
 
-- **From the top:** star, a small divider, picture and name (the account menu), Home, up to seven active repos, and the button that folds it.
-- **Open on Home, folded to icons everywhere else.** People can change both, and each choice is kept in its own cookie. Folding is a checkbox, so it needs no script; only remembering does.
+- **From the top:** star, a small divider, name (the account menu), Home, up to seven active repos, and Collapse.
+- **Only words.** No icons, no pictures. A private repo says "private".
+- **Open on Home, closed everywhere else.** Collapsing closes it completely and gives its room to the page. The star stays in the top left corner and opens it again; in the open sidebar, the star leads home.
+- People can change both, and each choice is kept in its own cookie. It is a checkbox, so it needs no script; only remembering does.
 - **Active repos** belong to the person or an organization they are in, and had a push or a change to a push request in the last 90 days. The heading leads to all repos.
-- **Phones** get a menu button in the top bar that opens it as a drawer.
+- **Phones:** the star in the top bar opens it as a drawer.
 
 ## Home
 
