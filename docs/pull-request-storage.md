@@ -47,7 +47,7 @@ A change commit looks like this:
 | Action | Fields |
 | --- | --- |
 | `open` | number, title, body, target branch, source branch, change ID if any |
-| `revision` | base, head, how it was matched to the previous one |
+| `revision` | base, head, how it was matched to the previous one, ID of the push that brought it |
 | `edit` | title, body, target branch |
 | `comment` | revision, body, reply to, location |
 | `comment.edit`, `comment.delete` | comment, body |
@@ -67,9 +67,9 @@ exists without code.
 Each change in a stack is its own pull request. Its base is the commit below it.
 The `stack` object records the order, bottom first, for every submission:
 
-    {"action":"arrange","target":"main","entries":[
+    {"type":"arrange","target":"main","source":"topic","entries":[
       {"changeId":"...","pull":"<id>","commit":"..."}, ...],
-     "dropped":["<pull id>"]}
+     "dropped":["<pull id>"],"merged":["<pull id>"]}
 
 One submission updates the stack and all its pull requests in a single Git ref
 transaction: all of it lands or none.
@@ -83,6 +83,7 @@ Changes are matched only by change ID: the `change-id` header, or else the
 | Inserted | New pull request |
 | Dropped, or squashed into another | Its pull request closes with that reason and keeps its comments. It reopens if the ID comes back |
 | Two commits with one ID | Submission refused, naming both commits |
+| One commit naming two IDs, as a careless squash leaves behind | Submission refused, naming the commit |
 | No ID | Submission refused, with a pointer to the `commit-msg` hook |
 | ID already merged, or in another open stack | Submission refused, naming that pull request |
 

@@ -48,6 +48,7 @@ const gitconfig = `# Written by Outcast at every start. Changes are lost.
 [init]
 	defaultBranch = main
 [core]
+	quotePath = false
 	hooksPath = %s
 	packedGitLimit = 256m
 	deltaBaseCacheLimit = 32m
@@ -67,6 +68,10 @@ const gitconfig = `# Written by Outcast at every start. Changes are lost.
 	badTimezone = ignore
 [uploadpack]
 	allowFilter = true
+[diff]
+	renameLimit = 400
+[merge]
+	renameLimit = 400
 [gc]
 	auto = 0
 [maintenance]
@@ -265,7 +270,12 @@ func (s *Store) UpdateRefs(ctx context.Context, rid string, updates []repo.RefUp
 		// -z framing, so no ref name can be read as another command.
 		fmt.Fprintf(&in, "update %s\x00%s\x00%s\x00", u.Ref, u.New, u.Old)
 	}
-	return s.run.Run(ctx, gitproc.Cmd{Repo: rid, Class: gitproc.Light, Dir: dir, Stdin: strings.NewReader(in.String()), Args: []string{"update-ref", "-z", "--stdin"}})
+	err = s.run.Run(ctx, gitproc.Cmd{Repo: rid, Class: gitproc.Light, Dir: dir, Stdin: strings.NewReader(in.String()), Args: []string{"update-ref", "-z", "--stdin"}})
+	var ee *gitproc.ExitError
+	if errors.As(err, &ee) && strings.Contains(ee.Stderr, "cannot lock ref") {
+		return fmt.Errorf("%w: %s", repo.ErrStale, ee.Stderr)
+	}
+	return err
 }
 
 func (s *Store) Size(ctx context.Context, rid string) (int64, error) {

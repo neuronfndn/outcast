@@ -18,6 +18,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}", s.page(s.repo(repo.Read, s.repoPage)))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
+	s.pullRoutes(m)
 	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 }
 

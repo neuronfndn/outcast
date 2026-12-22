@@ -233,3 +233,24 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	}
 	return errors.Join(errs...)
 }
+
+// MoveRefs changes refs for the server itself, all or none. Moves of branches
+// are recorded and announced like a push by actorID.
+func (m *Manager) MoveRefs(ctx context.Context, actorID, repoID string, branches, others []RefUpdate) error {
+	all := append(append([]RefUpdate{}, branches...), others...)
+	if len(branches) == 0 {
+		return m.store.UpdateRefs(ctx, repoID, all)
+	}
+	pushID := id.New()
+	m.setActive(pushID, true)
+	defer m.setActive(pushID, false)
+	if err := m.beforePush(ctx, Actor{UserID: actorID}, repoID, pushID, branches, 0); err != nil {
+		return err
+	}
+	err := m.store.UpdateRefs(ctx, repoID, all)
+	done := context.WithoutCancel(ctx)
+	if err != nil {
+		return errors.Join(err, m.settle(done, pushID, true))
+	}
+	return m.finishPush(done, pushID, branches)
+}

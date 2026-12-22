@@ -49,6 +49,7 @@ templ RepoNew() {
 templ RepoPage(r *repo.Repo, u CloneURLs) {
 	<p>
 		{ visibility(r.Repo) }
+		| <a href={ repoURL(r, "/pulls") }>Pull requests</a>
 		if r.Access >= repo.Own {
 			| <a href={ repoURL(r, "/settings") }>Settings</a>
 		}

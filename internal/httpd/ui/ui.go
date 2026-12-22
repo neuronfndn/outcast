@@ -10,6 +10,11 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 )
 
+// AssetVersion is part of the address of every static file.
+var AssetVersion string
+
+func asset(name string) string { return "/-/static/" + name + "?v=" + AssetVersion }
+
 type Page struct {
 	Title, Cast   string
 	User          string

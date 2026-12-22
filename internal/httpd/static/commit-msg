@@ -1,0 +1,20 @@
+#!/bin/sh
+# Adds a Change-Id line to commit messages, so that a Cast can recognise a
+# change after you amend, reorder or rebase it. Save it as .git/hooks/commit-msg
+# and make it executable. An amended commit keeps the ID it has.
+set -eu
+
+message=$1
+first=$(git stripspace --strip-comments <"$message" | head -n 1)
+case $first in
+'' | 'fixup! '* | 'squash! '* | 'amend! '*) exit 0 ;;
+esac
+if grep -qi '^change-id: *[^ ]' "$message"; then
+	exit 0
+fi
+id=$({
+	git var GIT_COMMITTER_IDENT
+	cat "$message"
+	od -An -N20 -tx1 /dev/urandom
+} | git hash-object --stdin)
+git interpret-trailers --in-place --no-divider --trailer "Change-Id: I$id" "$message"

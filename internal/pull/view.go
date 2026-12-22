@@ -1,0 +1,372 @@
+package pull
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"database/sql"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/diff"
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+const ListSize = 50
+
+type Listed struct {
+	dbq.ListPullsRow
+	AuthorName string
+}
+
+// List returns open or closed pull requests, newest first.
+func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int64) ([]Listed, error) {
+	n := int64(0)
+	if open {
+		n = 1
+	}
+	if before <= 0 {
+		before = 1 << 60
+	}
+	rows, err := s.db.Read().ListPulls(ctx, dbq.ListPullsParams{RepoID: r.ID, Open: n, Before: before, N: ListSize})
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]bool{}
+	for _, row := range rows {
+		ids[row.AuthorID] = true
+	}
+	names, err := s.Names(ctx, ids)
+	var out []Listed
+	for _, row := range rows {
+		out = append(out, Listed{row, names[row.AuthorID]})
+	}
+	return out, err
+}
+
+// Proposal is what a new pull request would contain.
+type Proposal struct {
+	Branches       []string
+	Source, Target string
+	Commits        []gitobj.Commit
+	More           bool
+	Title, Body    string
+	Problem        string // why it cannot be opened
+	StackProblem   string // why it cannot be opened as a stack
+}
+
+// Propose previews a pull request. Without a source it only lists branches.
+func (s *Service) Propose(ctx context.Context, r *repo.Repo, source, target string) (*Proposal, error) {
+	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
+	defer cancel()
+	branches, err := s.branches(ctx, r.ID)
+	if err != nil {
+		return nil, busy(ctx, err)
+	}
+	pr := &Proposal{Source: source, Target: target}
+	for b := range branches {
+		pr.Branches = append(pr.Branches, b)
+	}
+	slices.Sort(pr.Branches)
+	if target == "" {
+		for _, b := range []string{"main", "master", "trunk"} {
+			if branches[b] != "" {
+				pr.Target = b
+				break
+			}
+		}
+	}
+	if source == "" {
+		return pr, nil
+	}
+	err = s.propose(ctx, r.ID, pr)
+	var inv fail.Invalid
+	if errors.As(err, &inv) {
+		pr.Problem, err = inv.Error(), nil
+	}
+	return pr, busy(ctx, err)
+}
+
+func (s *Service) propose(ctx context.Context, repoID string, pr *Proposal) error {
+	head, onto, err := s.tips(ctx, repoID, pr.Source, pr.Target)
+	if err != nil {
+		return err
+	}
+	if err := s.free(ctx, repoID, pr.Source); err != nil {
+		return err
+	}
+	base, err := s.mergeBase(ctx, repoID, onto, head)
+	if err != nil {
+		return err
+	}
+	if base == "" {
+		return errUnrelated
+	}
+	if pr.Commits, pr.More, err = s.commits(ctx, repoID, base, head, MaxCommits); err != nil {
+		return err
+	}
+	if len(pr.Commits) == 0 {
+		return fail.Invalidf("%s has no commits that %s does not have already.", pr.Source, pr.Target)
+	}
+	pr.Title = cut(pr.Source, maxTitle)
+	if len(pr.Commits) == 1 {
+		pr.Title, pr.Body = message(pr.Commits[0])
+	}
+	_, err = s.series(ctx, repoID, onto, head)
+	var inv fail.Invalid
+	if errors.As(err, &inv) {
+		pr.StackProblem, err = inv.Error(), nil
+	}
+	return err
+}
+
+// StackRow is one line of a stack overview, bottom first.
+type StackRow struct {
+	Number   int64
+	Title    string
+	State    string
+	Verdicts map[string]string
+}
+
+// View is a pull request with everything its pages show.
+type View struct {
+	*Pull
+	Stack     []StackRow // open entries, bottom first; empty without a stack
+	Past      []StackRow // merged or dropped entries of the same stack
+	InStack   bool
+	Names     map[string]string
+	Commits   []gitobj.Commit
+	More      bool
+	Places    map[string]Place // by comment, in the current revision
+	Problem   string           // why the last push could not be applied
+	Conflicts []string         // with the target branch
+	Mergeable bool             // the check ran and found no conflicts
+	CheckNote string           // why the check did not run
+	Branches  []string         // possible targets
+}
+
+func (v *View) Name(id string) string {
+	if n := v.Names[id]; n != "" {
+		return n
+	}
+	return "deleted user"
+}
+
+// Get loads a pull request. checks also compares it with its target branch,
+// which costs Git processes the first time.
+func (s *Service) Get(ctx context.Context, r *repo.Repo, number int64) (*View, error) {
+	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
+	defer cancel()
+	v, err := s.get(ctx, r, number)
+	return v, busy(ctx, err)
+}
+
+func (s *Service) get(ctx context.Context, r *repo.Repo, number int64) (*View, error) {
+	p, stackID, err := s.byNumber(ctx, r.ID, number)
+	if err != nil {
+		return nil, err
+	}
+	v := &View{Pull: p, InStack: stackID != "", Places: map[string]Place{}}
+	ids := map[string]bool{p.Author: true}
+	for _, it := range p.Items {
+		ids[it.Actor] = true
+	}
+	st, err := s.stackByID(ctx, r.ID, stackID)
+	if err != nil {
+		return nil, err
+	}
+	object := p.ID
+	if st != nil {
+		object = st.ID
+		if err := s.overview(ctx, r.ID, st, v, ids); err != nil {
+			return nil, err
+		}
+	}
+	if v.Names, err = s.Names(ctx, ids); err != nil {
+		return nil, err
+	}
+	v.Problem, err = s.db.Read().PullProblem(ctx, dbq.PullProblemParams{RepoID: r.ID, ObjectID: object})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if len(p.Revisions) == 0 { // written by a newer version
+		return v, nil
+	}
+	last := p.Last()
+	v.Commits, v.More, err = s.commits(ctx, r.ID, last.Base, last.Head, MaxCommits)
+	if err != nil && !errors.Is(err, errTooLarge) {
+		return nil, err
+	}
+	for _, it := range p.Items {
+		if it.Location != nil && !it.Deleted {
+			if v.Places[it.ID], err = s.place(ctx, r.ID, *it.Location, last); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if p.State == Open {
+		return v, s.check(ctx, r.ID, st, v)
+	}
+	return v, nil
+}
+
+func (s *Service) overview(ctx context.Context, repoID string, st *Stack, v *View, ids map[string]bool) error {
+	row := func(id string) (StackRow, error) {
+		p := v.Pull
+		if id != p.ID {
+			var err error
+			if p, err = s.byID(ctx, repoID, id); err != nil {
+				return StackRow{}, err
+			}
+		}
+		out := StackRow{Number: p.Number, Title: p.Title, State: p.State, Verdicts: p.Verdicts()}
+		for u := range out.Verdicts {
+			ids[u] = true
+		}
+		return out, nil
+	}
+	for _, e := range st.Entries {
+		x, err := row(e.Pull)
+		if err != nil {
+			return err
+		}
+		v.Stack = append(v.Stack, x)
+	}
+	for _, id := range st.Known {
+		if st.position(id) < 0 {
+			x, err := row(id)
+			if err != nil {
+				return err
+			}
+			v.Past = append(v.Past, x)
+		}
+	}
+	slices.SortFunc(v.Past, func(a, b StackRow) int { return int(a.Number - b.Number) })
+	return nil
+}
+
+// check looks for conflicts with the target branch. In a stack it covers
+// everything below too, because that is what a merge would bring in.
+func (s *Service) check(ctx context.Context, repoID string, st *Stack, v *View) error {
+	branches, err := s.branches(ctx, repoID)
+	if err != nil {
+		return err
+	}
+	for b := range branches {
+		if b != v.Source {
+			v.Branches = append(v.Branches, b)
+		}
+	}
+	slices.Sort(v.Branches)
+	target := branches[v.Target]
+	if target == "" {
+		v.CheckNote = "The target branch no longer exists."
+		return nil
+	}
+	head := v.Last().Head
+	known := head
+	base := ""
+	if st != nil && len(st.Entries) > 0 {
+		known = st.Head()
+		bottom, err := s.commit(ctx, repoID, st.Entries[0].Commit)
+		if err != nil {
+			return err
+		}
+		base = bottom.Parents()[0]
+	} else if base, err = s.mergeBase(ctx, repoID, target, head); err != nil {
+		return err
+	}
+	if tip := branches[v.Source]; tip != "" && tip != known && v.Problem == "" {
+		v.CheckNote = "A push to this branch is still being processed. Reload the page in a moment."
+		return nil
+	}
+	switch base {
+	case "":
+		v.CheckNote = errUnrelated.Error()
+		return nil
+	case head:
+		v.CheckNote = "The target branch already contains these changes."
+		return nil
+	}
+	m, err := s.mergeTree(ctx, repoID, base, target, head)
+	v.Conflicts, v.Mergeable = m.conflicts, err == nil && len(m.conflicts) == 0
+	return err
+}
+
+// Changes is a diff to show: of one revision, or between two.
+type Changes struct {
+	*View
+	Revision int // the one shown
+	From     int // the older one of an interdiff, or 0
+	Files    []diff.File
+	Markers  []string // files where the interdiff contains conflict markers
+	TooLarge bool
+	Threads  []Thread
+}
+
+// Thread is a line comment with its replies.
+type Thread struct {
+	Item    *Item
+	Place   Place
+	Replies []*Item
+	Inline  bool // Files shows its lines
+}
+
+func (s *Service) Changes(ctx context.Context, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
+	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
+	defer cancel()
+	c, err := s.changes(ctx, r, number, rev, from)
+	return c, busy(ctx, err)
+}
+
+func (s *Service) changes(ctx context.Context, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
+	v, err := s.get(ctx, r, number)
+	if err != nil {
+		return nil, err
+	}
+	n := len(v.Revisions)
+	if rev == 0 {
+		rev = n
+	}
+	if rev < 1 || rev > n || from < 0 || from >= rev {
+		return nil, fail.ErrNotFound
+	}
+	c := &Changes{View: v, Revision: rev, From: from}
+	to := v.Revisions[rev-1]
+	if from > 0 {
+		c.Files, c.Markers, err = s.interdiff(ctx, r.ID, v.Revisions[from-1], to)
+	} else {
+		c.Files, err = s.diff(ctx, r.ID, to.Base, to.Head, contextSize)
+	}
+	if errors.Is(err, errTooLarge) {
+		c.TooLarge, err = true, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]int{}
+	for i := range v.Items {
+		it := &v.Items[i]
+		if it.Type != "comment" {
+			continue
+		}
+		if at, ok := byID[it.ReplyTo]; ok && it.ReplyTo != "" {
+			c.Threads[at].Replies = append(c.Threads[at].Replies, it)
+			continue
+		}
+		if it.Location == nil {
+			continue
+		}
+		t := Thread{Item: it}
+		if t.Place, err = s.place(ctx, r.ID, *it.Location, to); err != nil {
+			return nil, err
+		}
+		if !t.Place.Outdated && !(from > 0 && t.Place.Old) { // the old side of an interdiff is not the base
+			t.Inline = shown(c.Files, &LineRef{Path: t.Place.Path, Old: t.Place.Old, Start: t.Place.Start, End: t.Place.End})
+		}
+		byID[it.ID] = len(c.Threads)
+		c.Threads = append(c.Threads, t)
+	}
+	return c, nil
+}

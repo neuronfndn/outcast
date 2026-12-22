@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; }
+body { max-width: 72rem; margin: 0 auto; padding: 0 1rem 4rem; font: 1rem/1.5 system-ui, sans-serif; }
+pre { overflow-x: auto; }
+textarea { box-sizing: border-box; width: 100%; min-height: 6rem; font: inherit; }
+form { margin: .5rem 0; }
+nav form { display: inline; }
+.entry, .thread, [data-file] { border: 1px solid #8886; border-radius: 6px; margin: 1rem 0; padding: .5rem .75rem; overflow-wrap: anywhere; }
+.thread, [data-comment-form] { font-family: system-ui, sans-serif; background: Canvas; color: CanvasText; white-space: normal; }
+.reply { border-top: 1px solid #8886; margin-top: .5rem; }
+.warn { border-left: 4px solid #c80; padding-left: .75rem; }
+[data-file] { scroll-margin-top: .5rem; }
+[data-tree] { height: 40vh; border: 1px solid #8886; border-radius: 6px; overflow: hidden; }
+[data-tree][hidden] { display: none; }
+@media (min-width: 60rem) {
+	body:has([data-tree]) { max-width: 96rem; }
+	.changes:has([data-tree]:not([hidden])) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+	[data-tree] { position: sticky; top: 1rem; height: calc(100vh - 2rem); margin-top: 1rem; }
+}

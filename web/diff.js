@@ -1,0 +1,93 @@
+// Draws the diffs of a pull request. The page already contains each patch as
+// text and each comment thread as HTML, so it also works without this script.
+import { FileDiff, getFiletypeFromFileName, processFile } from "@pierre/diffs";
+import { bundledLanguages } from "./langs.js";
+
+const sideOf = { old: "deletions", new: "additions" };
+
+function pickLanguage(name) {
+  const lang = getFiletypeFromFileName(name);
+  return Object.hasOwn(bundledLanguages, lang) ? lang : "text";
+}
+
+function commentForm(file, range, done) {
+  const details = file.querySelector("details[data-comment]").cloneNode(true);
+  const form = details.querySelector("form");
+  // A selection that crosses sides has no single place in a file.
+  const endSide = range.endSide ?? range.side ?? "additions";
+  const start = (range.side ?? endSide) === endSide ? range.start : range.end;
+  form.elements.side.value = endSide === "deletions" ? "old" : "new";
+  form.elements.start.value = Math.min(start, range.end);
+  form.elements.end.value = Math.max(start, range.end);
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", done);
+  form.append(cancel);
+  return { form, side: endSide, line: Math.max(start, range.end) };
+}
+
+function draw(file) {
+  const pre = file.querySelector("pre[data-patch]");
+  const fileDiff = pre && processFile(pre.textContent, { isGitDiff: true });
+  if (!fileDiff || fileDiff.hunks.length === 0) return;
+  fileDiff.lang = pickLanguage(file.dataset.name);
+
+  const threads = [...file.querySelectorAll("[data-thread][data-line]")].map((node) => ({
+    side: sideOf[node.dataset.side],
+    lineNumber: Number(node.dataset.line),
+    metadata: { node },
+  }));
+  let open = null;
+  const annotations = () => (open ? [...threads, open] : [...threads]);
+
+  const canComment = file.querySelector("details[data-comment]") !== null;
+  const view = new FileDiff({
+    diffStyle: "unified",
+    disableFileHeader: true,
+    overflow: "wrap",
+    preferredHighlighter: "shiki-js",
+    renderAnnotation: (a) => a.metadata.node,
+    enableGutterUtility: canComment,
+    lineHoverHighlight: canComment ? "number" : "disabled",
+    onGutterUtilityClick: canComment
+      ? (range) => {
+          const close = () => {
+            open = null;
+            view.setSelectedLines(null);
+            view.setLineAnnotations(annotations());
+            view.rerender();
+          };
+          const { form, side, line } = commentForm(file, range, close);
+          open = { side, lineNumber: line, metadata: { node: form } };
+          view.setLineAnnotations(annotations());
+          view.rerender();
+          form.elements.body.focus();
+        }
+      : undefined,
+  });
+  const box = document.createElement("div");
+  pre.before(box);
+  try {
+    view.render({ fileDiff, containerWrapper: box, lineAnnotations: annotations() });
+    pre.hidden = true;
+  } catch (err) {
+    console.error(err);
+    box.remove(); // the text is still there
+  }
+}
+
+// Large pull requests stay quick: a file is drawn when it comes near the screen.
+const seen = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      seen.unobserve(e.target);
+      draw(e.target);
+    }
+  },
+  { rootMargin: "800px" },
+);
+for (const file of document.querySelectorAll("[data-file]")) seen.observe(file);
+
+if (document.querySelector("[data-tree]")) import("./tree.js");

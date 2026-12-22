@@ -1,0 +1,44 @@
+# Outcast
+
+A Git forge made of independent servers. One server is a **Cast**. This is an
+early alpha: accounts, repositories, pull requests and stacks.
+
+## Run a Cast
+
+You need Go 1.27 to build it and Git 2.43 or later on the server.
+
+    make build
+    OUTCAST_DATA_DIR=./data OUTCAST_PUBLIC_URL=https://cast.example.com bin/outcast
+
+Passkeys need HTTPS: put a proxy in front, or set `OUTCAST_TLS_AUTOCERT=true`.
+
+The first start prints a one-time link for creating the admin. Admins invite
+others from the admin panel; no mail server is needed. If you lose access,
+`outcast admin-link` prints a new link.
+
+Settings come from a TOML file (`-config`), and `OUTCAST_*` variables override
+it. [`internal/config`](internal/config/config.go) lists all of them. Git over
+SSH listens on port 2222 unless you change it.
+
+## Pull requests and stacks
+
+Push a branch, then choose "Pull requests" on the repo page. A branch is one
+ordinary pull request, or, if each commit is a change of its own, a stack with
+one pull request per commit.
+
+A stack recognises a change after you amend, reorder or rebase it by its change
+ID. Jujutsu adds one by itself. For plain Git, install the hook that every Cast
+serves:
+
+    curl -fo .git/hooks/commit-msg https://cast.example.com/-/static/commit-msg
+    chmod +x .git/hooks/commit-msg
+
+Push the branch again to submit a new revision. Stacks merge from the bottom up.
+
+[How pull requests are stored](docs/pull-request-storage.md)
+
+## Develop
+
+    make check      # everything CI runs
+    make web        # rebuild the diff view and file tree; needs Node 22 or later
+    test/load/run.sh  # load test with 1 CPU and 1 GB of RAM; needs Docker

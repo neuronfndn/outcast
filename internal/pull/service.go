@@ -1,0 +1,567 @@
+package pull
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/neuronfndn/outcast/internal/config"
+	"github.com/neuronfndn/outcast/internal/db"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/events"
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/settings"
+)
+
+const (
+	// EventChanged says that a pull request changed. Its payload is Changed.
+	EventChanged = "pull.changed"
+
+	// indexVersion is raised whenever the meaning of the index changes; all
+	// repos are then indexed again from Git.
+	indexVersion = 1
+
+	maxTitle   = 256
+	maxBody    = 64 << 10
+	maxChanges = 10_000
+	maxBytes   = 8 << 20 // of all text in one pull request
+	MaxCommits = 250
+	MaxStack   = 50
+
+	pageTimeout = 30 * time.Second
+	workTimeout = 5 * time.Minute
+)
+
+type Changed struct {
+	Numbers []int64 `json:"numbers"`
+}
+
+type Service struct {
+	db       *db.DB
+	repos    *repo.Manager
+	store    repo.Store
+	settings *settings.Store
+	host     string
+	log      *slog.Logger
+	wake     func()
+	locks    locks
+	cache    *cache
+}
+
+func New(d *db.DB, repos *repo.Manager, store repo.Store, st *settings.Store, cfg *config.Config, log *slog.Logger, wake func()) *Service {
+	return &Service{db: d, repos: repos, store: store, settings: st, host: cfg.Host(), log: log, wake: wake,
+		locks: locks{m: map[string]*lock{}}, cache: newCache(32 << 20)}
+}
+
+// locks lets one writer at a time change the pull requests of a repo.
+type locks struct {
+	mu sync.Mutex
+	m  map[string]*lock
+}
+
+type lock struct {
+	ch   chan struct{}
+	refs int
+}
+
+func (l *locks) take(ctx context.Context, key string) (func(), error) {
+	l.mu.Lock()
+	k := l.m[key]
+	if k == nil {
+		k = &lock{ch: make(chan struct{}, 1)}
+		l.m[key] = k
+	}
+	k.refs++
+	l.mu.Unlock()
+	drop := func() {
+		l.mu.Lock()
+		if k.refs--; k.refs == 0 {
+			delete(l.m, key)
+		}
+		l.mu.Unlock()
+	}
+	select {
+	case k.ch <- struct{}{}:
+		return func() { <-k.ch; drop() }, nil
+	case <-ctx.Done():
+		drop()
+		return nil, ctx.Err()
+	}
+}
+
+// busy turns running out of time into an answer for the user.
+func busy(ctx context.Context, err error) error {
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fail.ErrBusy
+	}
+	return err
+}
+
+// write runs fn as the only writer of a repo's pull requests, with an
+// up-to-date index.
+func (s *Service) write(ctx context.Context, repoID, actor string, fn func(ctx context.Context, b *batch) error) error {
+	ctx, cancel := context.WithTimeout(ctx, workTimeout)
+	defer cancel()
+	unlock, err := s.locks.take(ctx, repoID)
+	if err != nil {
+		return busy(ctx, err)
+	}
+	defer unlock()
+	r, err := s.db.Read().RepoByID(ctx, repoID)
+	if err != nil {
+		return err
+	}
+	if r.PullsIndex != indexVersion {
+		if err := s.reindex(ctx, repoID, r.PullsIndex != -indexVersion); err != nil {
+			return busy(ctx, err)
+		}
+	}
+	return busy(ctx, fn(ctx, &batch{
+		s: s, repo: r, actor: actor, now: time.Now(), have: map[string]bool{},
+		tips: map[string]string{}, pulls: map[string]*Pull{}, stacks: map[string]*Stack{}, problems: map[string]string{},
+	}))
+}
+
+// batch collects changes that become visible together.
+type batch struct {
+	s        *Service
+	repo     dbq.Repo
+	actor    string
+	now      time.Time
+	objs     []gitobj.Object
+	have     map[string]bool
+	tips     map[string]string // ref to its value before the batch
+	order    []string          // refs in the order they were touched
+	pulls    map[string]*Pull
+	stacks   map[string]*Stack
+	problems map[string]string // by object; empty clears
+}
+
+func (b *batch) add(objs ...gitobj.Object) {
+	for _, o := range objs {
+		if !b.have[o.OID] {
+			b.have[o.OID] = true
+			b.objs = append(b.objs, o)
+		}
+	}
+}
+
+// flush stores objects early, for Git commands that need them.
+func (b *batch) flush(ctx context.Context) error {
+	err := b.s.store.WriteObjects(ctx, b.repo.ID, b.objs)
+	if err == nil {
+		b.objs = nil
+	}
+	return err
+}
+
+func (b *batch) touch(kind, id, tip string) {
+	r := ref(kind, id)
+	if _, ok := b.tips[r]; !ok {
+		if tip == "" {
+			tip = repo.ZeroOID
+		}
+		b.tips[r] = tip
+		b.order = append(b.order, r)
+	}
+}
+
+func (b *batch) change(kind, prev string, actions []Action) (change, error) {
+	c := change{prev: prev, kind: kind, repo: b.repo.ID, actor: b.actor, at: b.now, actions: actions}
+	for _, a := range actions {
+		if a.Type == "revision" {
+			c.keep = append(c.keep, a.Head, a.Base)
+		}
+	}
+	objs, err := c.encode()
+	if err != nil {
+		return c, err
+	}
+	b.add(objs...)
+	return c, nil
+}
+
+func (b *batch) pull(p *Pull, actions ...Action) error {
+	if p.Unreadable {
+		return errNewer
+	}
+	if p.Changes >= maxChanges || p.Bytes >= maxBytes {
+		return fail.Invalid("This pull request has reached its size limit.")
+	}
+	old := p.Tip
+	c, err := b.change(kindPull, old, actions)
+	if err != nil {
+		return err
+	}
+	p.apply(c)
+	b.touch(kindPull, p.ID, old)
+	b.pulls[p.ID] = p
+	return nil
+}
+
+func (b *batch) stack(st *Stack, a Action) error {
+	if st.Unreadable {
+		return errNewer
+	}
+	old := st.Tip
+	c, err := b.change(kindStack, old, []Action{a})
+	if err != nil {
+		return err
+	}
+	st.apply(c)
+	b.touch(kindStack, st.ID, old)
+	b.stacks[st.ID] = st
+	return nil
+}
+
+const errMoved = fail.Invalid("Someone changed this at the same moment. Reload the page and try again.")
+
+const errNewer = fail.Invalid("This pull request was changed by a newer version of Outcast, so this Cast can only show it.")
+
+// commit writes to Git, then to the index. If the server stops in between, the
+// repo stays marked and Reconcile indexes it again.
+func (b *batch) commit(ctx context.Context, branches ...repo.RefUpdate) error {
+	s := b.s
+	if len(b.order) == 0 {
+		return b.saveProblems(ctx)
+	}
+	if b.repo.SizeBytes > s.settings.Get().MaxBytesPerRepo {
+		return fail.Invalid("This repo is over its storage limit.")
+	}
+	if err := b.flush(ctx); err != nil {
+		return err
+	}
+	var updates []repo.RefUpdate
+	for _, r := range b.order {
+		u := repo.RefUpdate{Ref: r, Old: b.tips[r]}
+		kind, id, _ := strings.Cut(strings.TrimPrefix(r, refPrefix), "/")
+		if kind == kindPull {
+			u.New = b.pulls[id].Tip
+		} else {
+			u.New = b.stacks[id].Tip
+		}
+		updates = append(updates, u)
+	}
+	// A negative version means that a write may not have reached the index.
+	mark := func(v int64) func(q *dbq.Queries) error {
+		return func(q *dbq.Queries) error {
+			return q.SetPullsIndex(ctx, dbq.SetPullsIndexParams{PullsIndex: v, ID: b.repo.ID})
+		}
+	}
+	if err := s.db.Tx(ctx, mark(-indexVersion)); err != nil {
+		return err
+	}
+	if err := s.repos.MoveRefs(ctx, b.actor, b.repo.ID, branches, updates); err != nil {
+		if errors.Is(err, repo.ErrStale) {
+			return errMoved
+		}
+		return err
+	}
+	// Git has it now, so finish even if the client is gone.
+	ctx = context.WithoutCancel(ctx)
+	err := s.db.Tx(ctx, func(q *dbq.Queries) error {
+		if err := b.index(ctx, q); err != nil {
+			return err
+		}
+		return mark(indexVersion)(q)
+	})
+	s.wake()
+	return err
+}
+
+func (b *batch) index(ctx context.Context, q *dbq.Queries) error {
+	var numbers []int64
+	for _, r := range b.order {
+		kind, id, _ := strings.Cut(strings.TrimPrefix(r, refPrefix), "/")
+		if kind != kindPull {
+			continue
+		}
+		p := b.pulls[id]
+		if err := savePull(ctx, q, b.repo.ID, p); err != nil {
+			return err
+		}
+		numbers = append(numbers, p.Number)
+	}
+	for _, st := range b.stacks {
+		if err := saveStack(ctx, q, b.repo.ID, st); err != nil {
+			return err
+		}
+	}
+	if err := setProblems(ctx, q, b.repo.ID, b.problems); err != nil {
+		return err
+	}
+	return events.Emit(ctx, q, EventChanged, b.repo.ID, b.actor, Changed{numbers})
+}
+
+func (b *batch) saveProblems(ctx context.Context) error {
+	if len(b.problems) == 0 {
+		return nil
+	}
+	return b.s.db.Tx(ctx, func(q *dbq.Queries) error { return setProblems(ctx, q, b.repo.ID, b.problems) })
+}
+
+func setProblems(ctx context.Context, q *dbq.Queries, repoID string, m map[string]string) error {
+	for id, msg := range m {
+		var err error
+		if msg == "" {
+			err = q.ClearPullProblem(ctx, dbq.ClearPullProblemParams{RepoID: repoID, ObjectID: id})
+		} else {
+			err = q.SetPullProblem(ctx, dbq.SetPullProblemParams{RepoID: repoID, ObjectID: id, Message: msg})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func savePull(ctx context.Context, q *dbq.Queries, repoID string, p *Pull) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return q.UpsertPull(ctx, dbq.UpsertPullParams{
+		RepoID: repoID, ID: p.ID, Tip: p.Tip, Number: p.Number, State: p.State, Title: p.Title, AuthorID: p.Author,
+		Target: p.Target, Source: p.Source, ChangeID: p.ChangeID, UpdatedAt: p.Updated, Data: string(data),
+	})
+}
+
+func saveStack(ctx context.Context, q *dbq.Queries, repoID string, st *Stack) error {
+	data, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	open := int64(0)
+	if len(st.Entries) > 0 {
+		open = 1
+	}
+	if err := q.UpsertStack(ctx, dbq.UpsertStackParams{RepoID: repoID, ID: st.ID, Tip: st.Tip, Source: st.Source, Open: open, Data: string(data)}); err != nil {
+		return err
+	}
+	for _, id := range st.Known {
+		if err := q.SetPullStack(ctx, dbq.SetPullStackParams{StackID: st.ID, RepoID: repoID, ID: id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadPull(row dbq.Pull) (*Pull, error) {
+	p := &Pull{}
+	return p, json.Unmarshal([]byte(row.Data), p)
+}
+
+func loadStack(row dbq.Stack) (*Stack, error) {
+	st := &Stack{}
+	return st, json.Unmarshal([]byte(row.Data), st)
+}
+
+func (s *Service) byNumber(ctx context.Context, repoID string, n int64) (*Pull, string, error) {
+	row, err := s.db.Read().PullByNumber(ctx, dbq.PullByNumberParams{RepoID: repoID, Number: n})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fail.ErrNotFound
+	} else if err != nil {
+		return nil, "", err
+	}
+	p, err := loadPull(row)
+	return p, row.StackID, err
+}
+
+func (s *Service) byID(ctx context.Context, repoID, id string) (*Pull, error) {
+	row, err := s.db.Read().PullByID(ctx, dbq.PullByIDParams{RepoID: repoID, ID: id})
+	if err != nil {
+		return nil, err
+	}
+	return loadPull(row)
+}
+
+// stackByID is nil for a pull request without a stack.
+func (s *Service) stackByID(ctx context.Context, repoID, id string) (*Stack, error) {
+	if id == "" {
+		return nil, nil
+	}
+	row, err := s.db.Read().StackByID(ctx, dbq.StackByIDParams{RepoID: repoID, ID: id})
+	if err != nil {
+		return nil, err
+	}
+	return loadStack(row)
+}
+
+// Reconcile indexes repos whose index is missing or was left unfinished.
+func (s *Service) Reconcile(ctx context.Context) error {
+	ids, err := s.db.Read().ReposToIndex(ctx, indexVersion)
+	errs := []error{err}
+	for _, id := range ids {
+		err := s.write(ctx, id, "", func(context.Context, *batch) error { return nil })
+		if err != nil && ctx.Err() == nil {
+			errs = append(errs, fmt.Errorf("index pull requests of %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// reindex makes the index match Git. Unless all is set, objects that are
+// already indexed up to their last change are left alone.
+func (s *Service) reindex(ctx context.Context, repoID string, all bool) error {
+	indexed := map[string]string{}
+	if !all {
+		rows, err := s.db.Read().PullTips(ctx, repoID)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			indexed[r.ID] = r.Tip
+		}
+	}
+	refs, err := s.store.Refs(ctx, repoID, refPrefix)
+	if err != nil {
+		return err
+	}
+	pulls, stacks := []*Pull{}, []*Stack{}
+	for _, r := range refs {
+		kind, id, _ := strings.Cut(strings.TrimPrefix(r.Name, refPrefix), "/")
+		if indexed[id] == r.OID {
+			continue
+		}
+		history, err := s.history(ctx, repoID, r.OID)
+		if err != nil {
+			return fmt.Errorf("%s: %w", r.Name, err)
+		}
+		if history[0].oid != id || history[0].repo != repoID {
+			return fmt.Errorf("%s: history belongs to another object", r.Name)
+		}
+		switch kind {
+		case kindPull:
+			p := &Pull{}
+			for _, c := range history {
+				p.apply(c)
+			}
+			pulls = append(pulls, p)
+		case kindStack:
+			st := &Stack{}
+			for _, c := range history {
+				st.apply(c)
+			}
+			stacks = append(stacks, st)
+		}
+	}
+	return s.db.Tx(ctx, func(q *dbq.Queries) error {
+		if all {
+			if err := errors.Join(q.DeletePullsOf(ctx, repoID), q.DeleteStacksOf(ctx, repoID)); err != nil {
+				return err
+			}
+		}
+		var numbers []int64
+		for _, p := range pulls {
+			if err := savePull(ctx, q, repoID, p); err != nil {
+				return err
+			}
+			numbers = append(numbers, p.Number)
+		}
+		for _, st := range stacks {
+			if err := saveStack(ctx, q, repoID, st); err != nil {
+				return err
+			}
+		}
+		if len(numbers) > 0 {
+			if err := events.Emit(ctx, q, EventChanged, repoID, "", Changed{numbers}); err != nil {
+				return err
+			}
+		}
+		return q.SetPullsIndex(ctx, dbq.SetPullsIndexParams{PullsIndex: indexVersion, ID: repoID})
+	})
+}
+
+const historyPage = 500
+
+// history returns the changes that lead to tip, oldest first.
+func (s *Service) history(ctx context.Context, repoID, tip string) ([]change, error) {
+	var out []change
+	for next := tip; next != ""; {
+		oids, err := s.store.RevList(ctx, repoID, repo.RevQuery{To: next, FirstParent: true, Max: historyPage})
+		if err != nil {
+			return nil, err
+		}
+		commits, err := s.store.ReadObjects(ctx, repoID, oids, historyPage*(maxBody+4096))
+		if err != nil {
+			return nil, err
+		}
+		var page []change
+		var trees []string
+		// The first parent of the first change can be a code commit, which is
+		// why outcast-prev decides where the history goes on.
+		for _, o := range commits {
+			if o.OID != next {
+				break
+			}
+			c, tree, err := decodeHead(o)
+			if err != nil {
+				return nil, err
+			}
+			page, trees, next = append(page, c), append(trees, tree), c.prev
+			if next == "" {
+				break
+			}
+		}
+		if len(page) == 0 || len(out)+len(page) > 2*maxChanges {
+			return nil, errors.New("broken history")
+		}
+		if err := s.bodies(ctx, repoID, page, trees); err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
+	}
+	slices.Reverse(out)
+	return out, nil
+}
+
+func (s *Service) bodies(ctx context.Context, repoID string, page []change, trees []string) error {
+	objs, err := s.store.ReadObjects(ctx, repoID, trees, math.MaxInt32)
+	if err != nil {
+		return err
+	}
+	var oids []string
+	var counts []int
+	for _, t := range objs {
+		entries, err := gitobj.ParseTree(t.Data)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			oids = append(oids, e.OID)
+		}
+		counts = append(counts, len(entries))
+	}
+	blobs, err := s.store.ReadObjects(ctx, repoID, oids, math.MaxInt32)
+	if err != nil {
+		return err
+	}
+	for i := range page {
+		if err := page[i].decodeBody(blobs[:counts[i]]); err != nil {
+			return fmt.Errorf("change %s: %w", page[i].oid, err)
+		}
+		blobs = blobs[counts[i]:]
+	}
+	return nil
+}
+
+// Names maps user IDs to usernames. Deleted users are missing.
+func (s *Service) Names(ctx context.Context, ids map[string]bool) (map[string]string, error) {
+	rows, err := s.db.Read().UserNames(ctx, slices.Collect(maps.Keys(ids)))
+	out := map[string]string{}
+	for _, r := range rows {
+		out[r.ID] = r.Username
+	}
+	return out, err
+}

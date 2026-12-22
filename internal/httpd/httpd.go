@@ -7,7 +7,6 @@ package httpd
 import (
 	"bytes"
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,13 +24,11 @@ import (
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
-
-//go:embed static
-var static embed.FS
 
 const maxForm = 256 << 10
 
@@ -42,6 +39,7 @@ type Deps struct {
 	Settings *settings.Store
 	GitLimit *ratelimit.Limiter // shared with SSH
 	Repos    *repo.Manager
+	Pulls    *pull.Service
 	Health   func(ctx context.Context) ui.Health
 }
 
@@ -54,6 +52,8 @@ type Server struct {
 // limits are per client address, except git, which is per user when known.
 type limits struct {
 	signup, login, recover, address, badToken *ratelimit.Limiter
+	write                                     *ratelimit.Limiter // per user: comments, reviews and merges
+	compare                                   *ratelimit.Limiter // pages that can start Git processes
 }
 
 func newLimits() limits {
@@ -63,6 +63,8 @@ func newLimits() limits {
 		recover:  ratelimit.New(15, time.Minute),
 		address:  ratelimit.New(3, 10*time.Minute), // recovery mails to one address
 		badToken: ratelimit.New(30, 5*time.Second),
+		write:    ratelimit.New(60, 2*time.Second),
+		compare:  ratelimit.New(120, 500*time.Millisecond),
 	}
 }
 
@@ -113,11 +115,7 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
-	files := http.StripPrefix("/-/", http.FileServerFS(static))
-	m.HandleFunc("GET /-/static/{file}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		files.ServeHTTP(w, r)
-	})
+	m.HandleFunc("GET /-/static/{file...}", serveStatic)
 	m.HandleFunc("/-/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 
 	m.HandleFunc("GET /-/setup/{code}", s.page(s.limit(s.limits.signup, s.signupPage("setup"))))
@@ -383,10 +381,14 @@ func (c *reqCtx) redirect(to string) error {
 	return nil
 }
 
+func csp(style string) string {
+	return "default-src 'none'; script-src 'self'; style-src " + style + "; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+}
+
 func secure(https bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", csp("'self'"))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")

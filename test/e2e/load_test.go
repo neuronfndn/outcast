@@ -48,6 +48,56 @@ func TestLoad(t *testing.T) {
 	})
 	step("one clone", func() { amy.git("", "clone", "-q", "--bare", c.sshURL(r), "one") })
 
+	// Pull requests with two revisions on different bases, so that each has a
+	// diff, an interdiff and a merge check to compute.
+	const pulls = 20
+	step("open pull requests", func() {
+		amy.git("", "clone", "-q", c.sshURL(r), "work")
+		for i := range pulls {
+			b := fmt.Sprint("p", i)
+			amy.git("work", "switch", "-q", "-c", b, "origin/main~"+strconv.Itoa(i+1))
+			amy.commit("work", b, numbered(1, 2000), b)
+			amy.git("work", "push", "-q", "origin", b)
+			amy.post("/"+r+"/pulls", "source", b, "target", "main", "title", b).want(t, 200)
+			amy.git("work", "rebase", "-q", "origin/main")
+			amy.commit("work", b, numbered(5, 2100), "more")
+			amy.git("work", "push", "-q", "-f", "origin", b)
+			head := amy.git("work", "rev-parse", "HEAD")
+			c.eventually("the second revision", func() bool {
+				return strings.Contains(amy.get(fmt.Sprintf("/%s/pulls/%d", r, i+1)).body, head[:10])
+			})
+		}
+	})
+	view := func(when string) {
+		var mu sync.Mutex
+		var times []time.Duration
+		var wg sync.WaitGroup
+		work := make(chan string)
+		for range 4 { // reviewers
+			wg.Go(func() {
+				for path := range work {
+					start := time.Now()
+					p := amy.get(path)
+					if p.status != 200 {
+						t.Errorf("%s: status %d", path, p.status)
+					}
+					mu.Lock()
+					times = append(times, time.Since(start))
+					mu.Unlock()
+				}
+			})
+		}
+		for i := range pulls {
+			for _, q := range []string{"", "/files", "/files?rev=2&from=1"} {
+				work <- fmt.Sprintf("/%s/pulls/%d%s", r, i+1, q)
+			}
+		}
+		close(work)
+		wg.Wait()
+		slices.Sort(times)
+		t.Logf("%-28s median %s, slowest %s", when, times[len(times)/2].Round(time.Millisecond), times[len(times)-1].Round(time.Millisecond))
+	}
+
 	var mu sync.Mutex
 	var took []time.Duration
 	var wg sync.WaitGroup
@@ -68,6 +118,7 @@ func TestLoad(t *testing.T) {
 				mu.Unlock()
 			})
 		}
+		wg.Go(func() { view("reviews during clones") })
 		// The site must stay usable meanwhile.
 		var slowest time.Duration
 		done := make(chan struct{})
@@ -84,6 +135,7 @@ func TestLoad(t *testing.T) {
 		}
 		t.Logf("slowest page during clones   %s", slowest.Round(time.Millisecond))
 	})
+	view("reviews afterwards, cached")
 	slices.Sort(took)
 	t.Logf("clone times: first %s, median %s, last %s", took[0].Round(time.Millisecond), took[len(took)/2].Round(time.Millisecond), took[len(took)-1].Round(time.Millisecond))
 }

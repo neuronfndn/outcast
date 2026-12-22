@@ -114,6 +114,28 @@ type Passkey struct {
 	LastUsedAt *int64
 }
 
+type Pull struct {
+	RepoID    string
+	ID        string
+	Tip       string
+	Number    int64
+	State     string
+	Title     string
+	AuthorID  string
+	Target    string
+	Source    string
+	ChangeID  string
+	StackID   string
+	UpdatedAt int64
+	Data      string
+}
+
+type PullProblem struct {
+	RepoID   string
+	ObjectID string
+	Message  string
+}
+
 type PushIntent struct {
 	ID        string
 	RepoID    string
@@ -141,6 +163,7 @@ type Repo struct {
 	MaintainedAt     *int64
 	FullMaintainedAt *int64
 	MaintainAfter    int64
+	PullsIndex       int64
 }
 
 type Session struct {
@@ -166,6 +189,15 @@ type SshKey struct {
 	PublicKey   string
 	CreatedAt   int64
 	LastUsedAt  *int64
+}
+
+type Stack struct {
+	RepoID string
+	ID     string
+	Tip    string
+	Source string
+	Open   int64
+	Data   string
 }
 
 type User struct {

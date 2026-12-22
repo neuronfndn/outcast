@@ -1,0 +1,196 @@
+package httpd
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+func (s *Server) pullRoutes(m *http.ServeMux) {
+	page := func(need repo.Access, h func(*reqCtx, *repo.Repo) error) http.HandlerFunc {
+		return s.page(s.repo(need, func(c *reqCtx, r *repo.Repo) error {
+			// After the access check, so that being limited reveals nothing.
+			return s.limit(s.limits.compare, func(c *reqCtx) error { return h(c, r) })(c)
+		}))
+	}
+	post := func(need repo.Access, h func(*reqCtx, *repo.Repo) error) http.HandlerFunc {
+		return s.page(s.repo(need, func(c *reqCtx, r *repo.Repo) error {
+			if c.actor().Anonymous() {
+				return c.redirect("/-/login")
+			}
+			if !s.limits.write.Allow(c.actor().UserID) {
+				return fail.ErrBusy
+			}
+			return h(c, r)
+		}))
+	}
+	m.HandleFunc("GET /{owner}/{repo}/pulls", s.page(s.repo(repo.Read, s.pullList)))
+	m.HandleFunc("GET /{owner}/{repo}/pulls/new", page(repo.Write, s.pullNew))
+	m.HandleFunc("POST /{owner}/{repo}/pulls", post(repo.Write, s.pullOpen))
+	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}", page(repo.Read, s.pullShow))
+	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}/files", page(repo.Read, s.pullFiles))
+	m.HandleFunc("POST /{owner}/{repo}/pulls/{number}/{action}", post(repo.Read, s.pullAction))
+}
+
+func (s *Server) pullPage(c *reqCtx, r *repo.Repo) ui.PullPage {
+	return ui.PullPage{Repo: r, Actor: c.actor(), Hook: s.Config.PublicURL + "/-/static/commit-msg"}
+}
+
+func pullNumber(c *reqCtx) (int64, error) {
+	n, err := strconv.ParseInt(c.r.PathValue("number"), 10, 64)
+	if err != nil || n < 1 {
+		return 0, fail.ErrNotFound
+	}
+	return n, nil
+}
+
+// count reads an optional number. Anything malformed does not exist.
+func count(s string) (int, error) {
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0, fail.ErrNotFound
+	}
+	return n, nil
+}
+
+func (s *Server) pullList(c *reqCtx, r *repo.Repo) error {
+	q := c.r.URL.Query()
+	before, err := count(q.Get("before"))
+	if err != nil {
+		return err
+	}
+	open := q.Get("state") != "closed"
+	list, err := s.Pulls.List(c.ctx(), r, open, int64(before))
+	if err != nil {
+		return err
+	}
+	return s.render(c, r.Path()+" pull requests", ui.PullList(r, list, open))
+}
+
+func (s *Server) pullNew(c *reqCtx, r *repo.Repo) error {
+	q := c.r.URL.Query()
+	p, err := s.Pulls.Propose(c.ctx(), r, q.Get("source"), q.Get("target"))
+	if err != nil {
+		return err
+	}
+	return s.render(c, "New pull request", ui.PullNew(s.pullPage(c, r), p))
+}
+
+func pullURL(r *repo.Repo, n int64) string {
+	return "/" + r.Path() + "/pulls/" + strconv.FormatInt(n, 10)
+}
+
+func (s *Server) pullOpen(c *reqCtx, r *repo.Repo) error {
+	v := c.r.PostFormValue
+	var n int64
+	var err error
+	if v("stack") == "1" {
+		n, err = s.Pulls.OpenStack(c.ctx(), c.actor(), r, v("source"), v("target"))
+	} else {
+		n, err = s.Pulls.Open(c.ctx(), c.actor(), r, v("source"), v("target"), v("title"), v("body"))
+	}
+	return c.then(err, pullURL(r, n))
+}
+
+func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, err := s.Pulls.Get(c.ctx(), r, n)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(s.pullPage(c, r), v))
+}
+
+func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	q := c.r.URL.Query()
+	rev, err := count(q.Get("rev"))
+	if err != nil {
+		return err
+	}
+	from, err := count(q.Get("from"))
+	if err != nil {
+		return err
+	}
+	if rev > 0 && from >= rev { // easy to pick in the form
+		return fail.Invalid("Compare a revision with an older one.")
+	}
+	ch, err := s.Pulls.Changes(c.ctx(), r, n, rev, from)
+	if err != nil {
+		return err
+	}
+	// The diff viewer sets its colors with inline styles. Scripts, images and
+	// connections stay limited to this Cast, so styles have nowhere to send data.
+	c.w.Header().Set("Content-Security-Policy", csp("'self' 'unsafe-inline'"))
+	return s.render(c, "#"+strconv.FormatInt(n, 10)+" "+ch.Title, ui.PullFiles(s.pullPage(c, r), ch))
+}
+
+func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	a, back, v := c.actor(), pullURL(r, n), c.r.PostFormValue
+	switch c.r.PathValue("action") {
+	case "comment":
+		var at *pull.LineRef
+		if v("rev") != "" {
+			if at, err = lineRef(v); err != nil {
+				return err
+			}
+			back += "/files?rev=" + strconv.Itoa(at.Revision)
+		} else if strings.HasPrefix(v("back"), "/files?") {
+			back = safeNext(back + v("back"))
+		}
+		err = s.Pulls.Comment(c.ctx(), a, r, n, v("body"), v("reply_to"), at)
+	case "comment-edit":
+		err = s.Pulls.EditComment(c.ctx(), a, r, n, v("comment"), v("body"))
+	case "comment-delete":
+		err = s.Pulls.DeleteComment(c.ctx(), a, r, n, v("comment"))
+	case "review":
+		err = s.Pulls.Review(c.ctx(), a, r, n, v("verdict"), v("body"), v("head"))
+	case "edit":
+		err = s.Pulls.Edit(c.ctx(), a, r, n, v("title"), v("body"), v("target"))
+	case "close":
+		err = s.Pulls.Close(c.ctx(), a, r, n)
+	case "reopen":
+		err = s.Pulls.Reopen(c.ctx(), a, r, n)
+	case "merge":
+		err = s.Pulls.Merge(c.ctx(), a, r, n, v("method"), v("head"))
+	default:
+		return fail.ErrNotFound
+	}
+	return c.then(err, back)
+}
+
+func lineRef(v func(string) string) (*pull.LineRef, error) {
+	rev, err1 := strconv.Atoi(v("rev"))
+	start, err2 := strconv.Atoi(v("start"))
+	end := start
+	var err3 error
+	if v("end") != "" {
+		end, err3 = strconv.Atoi(v("end"))
+	}
+	if err1 != nil || err2 != nil || err3 != nil {
+		return nil, fail.Invalid("Choose the lines to comment on.")
+	}
+	at := &pull.LineRef{Revision: rev, Old: v("side") == "old", Path: v("new_path"), Start: start, End: end}
+	if at.Old {
+		at.Path = v("old_path")
+	}
+	return at, nil
+}

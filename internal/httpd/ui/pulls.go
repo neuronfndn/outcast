@@ -1,0 +1,134 @@
+package ui
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/a-h/templ"
+
+	"github.com/neuronfndn/outcast/internal/diff"
+	"github.com/neuronfndn/outcast/internal/markdown"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+// PullPage is what every page about one pull request needs.
+type PullPage struct {
+	Repo  *repo.Repo
+	Actor repo.Actor
+	Hook  string // address of the commit-msg hook
+}
+
+func (p PullPage) url(n int64, rest string) templ.SafeURL {
+	return repoURL(p.Repo, "/pulls/"+num(n)+rest)
+}
+
+func (p PullPage) signedIn() bool { return !p.Actor.Anonymous() }
+func (p PullPage) write() bool    { return p.Repo.Access >= repo.Write }
+
+func md(s string) templ.Component { return templ.Raw(markdown.HTML(s)) }
+
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
+}
+
+func reviewers(m map[string]string) []string { return slices.Sorted(maps.Keys(m)) }
+
+func verdict(v string) string {
+	if v == pull.Approve {
+		return "approved"
+	}
+	return "requested changes"
+}
+
+func matched(how string) string {
+	switch how {
+	case "restack":
+		return "moved by a merge below it"
+	case "target":
+		return "the target branch changed"
+	}
+	return "pushed"
+}
+
+func stateText(it pull.Item) string {
+	switch {
+	case it.State == pull.Closed && it.Reason == "dropped":
+		return "closed this: the change is no longer in the stack (dropped, or squashed into another)"
+	case it.State == pull.Closed:
+		return "closed this"
+	case it.Reason == "returned":
+		return "reopened this: the change is back in the stack"
+	}
+	return "reopened this"
+}
+
+func lines(from, to int) string {
+	if from == to {
+		return fmt.Sprintf("line %d", from)
+	}
+	return fmt.Sprintf("lines %d to %d", from, to)
+}
+
+func placeText(p pull.Place) string {
+	s := p.Path + ", " + lines(p.Start, p.End)
+	if p.Old {
+		s += " (old)"
+	}
+	return s
+}
+
+func locationText(l *pull.Location) string {
+	return placeText(pull.Place{Path: l.Path, Old: l.Side == "old", Start: l.Start, End: l.End})
+}
+
+func sideName(old bool) string {
+	if old {
+		return "old"
+	}
+	return "new"
+}
+
+func fileTitle(f diff.File) string {
+	if f.Status == "renamed" {
+		return f.Old + " → " + f.New
+	}
+	return f.New
+}
+
+// patchText keeps every line of a patch on one line in HTML and JavaScript,
+// which both see line breaks where Git does not.
+var patchText = strings.NewReplacer("\r\n", "\n", "\r", "␍", "\u2028", "␤", "\u2029", "␤", "\x00", "␀").Replace
+
+// inlineThreads are the ones to show in a file; the rest go in a list.
+func inlineThreads(c *pull.Changes, f diff.File) []pull.Thread {
+	var out []pull.Thread
+	for _, t := range c.Threads {
+		if t.Inline && (t.Place.Old && f.Old == t.Place.Path || !t.Place.Old && f.New == t.Place.Path) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func otherThreads(c *pull.Changes) []pull.Thread {
+	var out []pull.Thread
+	for _, t := range c.Threads {
+		if !t.Inline {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func filesQuery(rev, from int) string {
+	if from > 0 {
+		return fmt.Sprintf("/files?rev=%d&from=%d", rev, from)
+	}
+	return fmt.Sprintf("/files?rev=%d", rev)
+}

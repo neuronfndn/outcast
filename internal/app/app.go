@@ -23,6 +23,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/httpd"
 	"github.com/neuronfndn/outcast/internal/mail"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/repo/local"
@@ -45,6 +46,7 @@ type App struct {
 	ln       net.Listener
 	store    *local.Store
 	repos    *repo.Manager
+	pulls    *pull.Service
 	ssh      *sshd.Server
 	sshLn    net.Listener
 	offered  bool // a setup link was printed; used only by offerSetup
@@ -117,12 +119,13 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 		return nil, err
 	}
 	a.repos = repo.New(a.db, a.store, st, a.accounts, log, func() { a.bus.Wake() })
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter())
+	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower())
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +175,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
 
 	work.Go(func() { a.every(workCtx, time.Minute, "reconcile", a.repos.Reconcile) })
+	work.Go(func() { a.every(workCtx, time.Minute, "index pull requests", a.pulls.Reconcile) })
 
 	work.Go(func() { a.repos.RunMaintenance(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })

@@ -2,7 +2,11 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"io"
+
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/gitproc"
 )
 
 // Store keeps Git repositories. Callers see IDs, never paths, so a store on
@@ -20,14 +24,49 @@ type Store interface {
 
 	// Refs lists refs that start with prefix.
 	Refs(ctx context.Context, id, prefix string) ([]Ref, error)
-	// UpdateRefs applies all updates or none. Each Old must still match.
+	// UpdateRefs applies all updates or none. Each Old must still match, or
+	// it fails with ErrStale.
 	UpdateRefs(ctx context.Context, id string, updates []RefUpdate) error
+
+	// WriteObjects stores objects. Nothing refers to them until UpdateRefs.
+	WriteObjects(ctx context.Context, id string, objs []gitobj.Object) error
+	// ReadObjects returns objects in the order asked for, up to max bytes.
+	ReadObjects(ctx context.Context, id string, oids []string, max int) ([]gitobj.Object, error)
+	RevList(ctx context.Context, id string, q RevQuery) ([]string, error)
+	// MergeBase is empty when the commits share no history.
+	MergeBase(ctx context.Context, id, a, b string) (string, error)
+	// Diff compares two commits or trees, or fails with ErrTooLarge.
+	Diff(ctx context.Context, id, from, to string, o DiffOptions) ([]byte, error)
+	// MergeTree applies base..theirs to ours. The tree has conflict markers in
+	// the files it lists as conflicts.
+	MergeTree(ctx context.Context, id, base, ours, theirs string) (tree string, conflicts []string, err error)
 
 	// Maintain repacks and writes indexes that make serving clones cheap.
 	Maintain(ctx context.Context, id string, full bool) error
 	Size(ctx context.Context, id string) (int64, error)
 	// Sweep cleans up after crashes, in all repositories.
 	Sweep(ctx context.Context) error
+}
+
+var (
+	// ErrStale means a ref moved in the meantime.
+	ErrStale    = errors.New("a ref has moved")
+	ErrTooLarge = gitproc.ErrTooLarge
+	// ErrMissing means the repo does not have an object.
+	ErrMissing = errors.New("object not found")
+)
+
+// RevQuery lists commits reachable from To but not From, newest first.
+type RevQuery struct {
+	From, To    string // From may be empty
+	FirstParent bool
+	Max         int
+}
+
+type DiffOptions struct {
+	Context int
+	Max     int  // bytes
+	Stat    bool // only file names, without contents
 }
 
 type Service string

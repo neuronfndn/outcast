@@ -9,7 +9,8 @@ templ Layout(p Page, body templ.Component) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ p.Title } · { p.Cast }</title>
-			<script src="/-/static/passkey.js" defer></script>
+			<link rel="stylesheet" href={ asset("style.css") }/>
+			<script src={ asset("passkey.js") } defer></script>
 		</head>
 		<body>
 			<nav>
