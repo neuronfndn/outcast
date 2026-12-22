@@ -178,12 +178,58 @@ func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 		if source != "" && source != known {
 			return fail.Invalidf("The branch %s has moved on. Reload the page to see what was pushed.", p.Source)
 		}
+		if err := s.reviewed(ctx, r.ID, st, p); err != nil {
+			return err
+		}
+		b.reviewed = heads + p.Target
 		m := &merger{s: s, b: b, who: s.identity(a, b), tip: target, trees: map[string]string{}}
 		if st != nil {
 			return s.mergeStack(ctx, m, st, p, method, target, source)
 		}
 		return s.mergeOne(ctx, m, p, method, target)
 	})
+}
+
+// reviewed fails unless p, and what a stack has below it, has the approvals
+// that the target branch needs.
+func (s *Service) reviewed(ctx context.Context, repoID string, st *Stack, p *Pull) error {
+	rules, err := s.repos.Rules(ctx, repoID)
+	if err != nil || repo.Approvals(rules, p.Target) == 0 {
+		return err
+	}
+	below, err := s.upTo(ctx, repoID, st, p)
+	if err != nil {
+		return err
+	}
+	for _, p := range below {
+		a, err := s.approval(ctx, repoID, rules, p)
+		if err != nil {
+			return err
+		}
+		if !a.OK() {
+			return fail.Invalidf("%s %s takes changes only once enough people who can write have approved them.", a.Missing(), p.Target)
+		}
+	}
+	return nil
+}
+
+// upTo lists what merging p would merge, bottom first.
+func (s *Service) upTo(ctx context.Context, repoID string, st *Stack, p *Pull) ([]*Pull, error) {
+	if st == nil {
+		return []*Pull{p}, nil
+	}
+	var out []*Pull
+	for _, e := range st.Entries {
+		if e.Pull == p.ID {
+			return append(out, p), nil
+		}
+		x, err := s.byID(ctx, repoID, e.Pull)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return nil, errNewer
 }
 
 func (s *Service) mergeOne(ctx context.Context, m *merger, p *Pull, method, target string) error {

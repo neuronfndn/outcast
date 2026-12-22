@@ -232,7 +232,11 @@ func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list))
+	rules, err := s.Repos.Rules(c.ctx(), r.ID)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list, rules))
 }
 
 func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
@@ -249,6 +253,14 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back+"#collaborators")
 	case "remove-collaborator":
 		return c.then(s.Repos.RemoveCollaborator(c.ctx(), r, v("user_id")), back+"#collaborators")
+	case "review-rule":
+		n, err := count(v("approvals"))
+		if err != nil {
+			return fail.Invalid("Choose between 1 and 10 approvals.")
+		}
+		return c.then(s.Repos.SetRule(c.ctx(), r, v("branch"), n), back+"#reviews")
+	case "remove-review-rule":
+		return c.then(s.Repos.RemoveRule(c.ctx(), r, v("branch")), back+"#reviews")
 	case "retry":
 		return c.then(s.Repos.RetryFill(c.ctx(), r), "/"+r.Path())
 	case "delete":

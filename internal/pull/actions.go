@@ -220,9 +220,8 @@ func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, number i
 			if base == "" {
 				return errUnrelated
 			}
-			if base != last.Base {
-				acts = append(acts, Action{Type: "revision", Base: base, Head: last.Head, Match: "target"})
-			}
+			// Always a new revision: approvals were for the old target.
+			acts = append(acts, Action{Type: "revision", Base: base, Head: last.Head, Match: "target"})
 			b.problems[p.ID] = ""
 		}
 		return b.pull(p, acts...)

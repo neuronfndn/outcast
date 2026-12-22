@@ -331,6 +331,14 @@ templ pullActions(pg PullPage, v *pull.View) {
 				{ verdict(v.Verdicts()[u]) }.
 			</p>
 		}
+		if v.Approval.Need > 0 {
+			<p>
+				<code>{ v.Target }</code> needs { plural(v.Approval.Need, "approval") } from people who can write to this repo, other than the author and whoever pushed last. This has { num(int64(v.Approval.Have)) }.
+			</p>
+			for _, m := range v.Missing {
+				<p class="warn">{ m }</p>
+			}
+		}
 		if len(v.Conflicts) > 0 {
 			<p class="warn">This conflicts with { v.Target } in:</p>
 			<ul>
@@ -343,7 +351,7 @@ templ pullActions(pg PullPage, v *pull.View) {
 			<p>{ v.CheckNote }</p>
 		} else if v.Mergeable {
 			<p>No conflicts with { v.Target }.</p>
-			if pg.write() {
+			if pg.write() && len(v.Missing) == 0 {
 				if len(v.Stack) > 1 {
 					<p>This merges the stack from the bottom up to #{ num(v.Number) }. 
 						if v.From == "" {

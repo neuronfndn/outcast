@@ -84,12 +84,35 @@ func (p *Pull) revision(id string) int {
 	return 1 + slices.IndexFunc(p.Revisions, func(r Revision) bool { return r.ID == id })
 }
 
+// pushed is the number of the newest revision that a person made. Those after
+// it only moved the same change onto a merge below it.
+func (p *Pull) pushed() int {
+	n := len(p.Revisions)
+	for n > 1 && p.Revisions[n-1].Match == "restack" {
+		n--
+	}
+	return n
+}
+
+// pusher is who brought the current code.
+func (p *Pull) pusher() string {
+	n := p.pushed()
+	for n > 1 && p.Revisions[n-1].Match == "target" {
+		n--
+	}
+	if n == 0 {
+		return ""
+	}
+	return p.Revisions[n-1].Actor
+}
+
 // Verdicts returns each reviewer's latest verdict that is about the current
-// revision. Older ones may no longer hold.
+// code. Older ones may no longer hold.
 func (p *Pull) Verdicts() map[string]string {
 	out := map[string]string{}
+	since := p.pushed()
 	for _, it := range p.Items {
-		if it.Type == "review" && it.Revision == len(p.Revisions) {
+		if it.Type == "review" && it.Revision >= since {
 			out[it.Actor] = it.Verdict
 		}
 	}

@@ -218,6 +218,12 @@ type RepoAccess struct {
 	Level  int64
 }
 
+type ReviewRule struct {
+	RepoID    string
+	Branch    string
+	Approvals int64
+}
+
 type Session struct {
 	Hash      string
 	UserID    string

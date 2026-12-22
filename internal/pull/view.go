@@ -217,6 +217,8 @@ type View struct {
 	Conflicts []string         // with the target branch
 	Mergeable bool             // the check ran and found no conflicts
 	CheckNote string           // why the check did not run
+	Approval  Approval         // of this one
+	Missing   []string         // approvals that a merge still needs, here and below in the stack
 	Branches  []string         // possible targets
 	Fork      string           // full name of the repo it comes from, if that is another one the reader can see
 }
@@ -287,6 +289,9 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 		}
 	}
 	if p.State == Open {
+		if err := s.checkApprovals(ctx, r.ID, st, v); err != nil {
+			return nil, err
+		}
 		return v, s.check(ctx, r.ID, st, v)
 	}
 	return v, nil
@@ -324,6 +329,30 @@ func (s *Service) overview(ctx context.Context, repoID string, st *Stack, v *Vie
 		}
 	}
 	slices.SortFunc(v.Past, func(a, b StackRow) int { return int(a.Number - b.Number) })
+	return nil
+}
+
+func (s *Service) checkApprovals(ctx context.Context, repoID string, st *Stack, v *View) error {
+	rules, err := s.repos.Rules(ctx, repoID)
+	if err != nil || repo.Approvals(rules, v.Target) == 0 || v.Unreadable {
+		return err
+	}
+	below, err := s.upTo(ctx, repoID, st, v.Pull)
+	if err != nil {
+		return err
+	}
+	for _, p := range below {
+		a, err := s.approval(ctx, repoID, rules, p)
+		if err != nil {
+			return err
+		}
+		if !a.OK() {
+			v.Missing = append(v.Missing, a.Missing())
+		}
+		if p == v.Pull {
+			v.Approval = a
+		}
+	}
 	return nil
 }
 

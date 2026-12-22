@@ -46,7 +46,7 @@ func (m *Manager) Serve(ctx context.Context, a Actor, r *Repo, svc Service, s St
 		ID:       pushID,
 		MaxBytes: m.settings.Get().MaxPushBytes,
 		Before: func(ctx context.Context, u []RefUpdate, incoming int64) error {
-			return m.beforePush(ctx, a, r.ID, pushID, u, incoming)
+			return m.beforePush(ctx, a, r.ID, pushID, u, incoming, "")
 		},
 		After: func(ctx context.Context, u []RefUpdate) error { return m.finishPush(ctx, pushID, u, nil) },
 	}, s)
@@ -76,7 +76,7 @@ func checkPushRef(ref string) error {
 	return nil
 }
 
-func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string, updates []RefUpdate, incoming int64) error {
+func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string, updates []RefUpdate, incoming int64, reviewed string) error {
 	if len(updates) > maxRefsPerPush {
 		return fail.Invalidf("A push can change up to %d refs.", maxRefsPerPush)
 	}
@@ -112,6 +112,13 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 		if f, err := q.FillOf(ctx, repoID); err == nil && f.State != "failed" {
 			return fail.Invalid("This repo is still being filled. Try again when that is done.")
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		rules, err := q.ReviewRules(ctx, repoID)
+		if err != nil {
+			return err
+		}
+		if err := checkRules(rules, updates, reviewed); err != nil {
 			return err
 		}
 		if err := m.checkQuota(ctx, q, row, owner, incoming); err != nil {
@@ -249,6 +256,7 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 type Move struct {
 	Branches []RefUpdate // recorded and announced like a push
 	Others   []RefUpdate
+	Reviewed string // the branch that a push request with enough approvals changes
 	Credit   *Credit
 }
 
@@ -267,7 +275,7 @@ func (m *Manager) MoveRefs(ctx context.Context, actorID, repoID string, mv Move)
 	pushID := id.New()
 	m.setActive(pushID, true)
 	defer m.setActive(pushID, false)
-	if err := m.beforePush(ctx, Actor{UserID: actorID}, repoID, pushID, mv.Branches, 0); err != nil {
+	if err := m.beforePush(ctx, Actor{UserID: actorID}, repoID, pushID, mv.Branches, 0, mv.Reviewed); err != nil {
 		return err
 	}
 	err := m.store.UpdateRefs(ctx, repoID, all)

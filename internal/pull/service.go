@@ -148,6 +148,7 @@ type batch struct {
 	pulls    map[string]*Pull
 	stacks   map[string]*Stack
 	problems map[string]string // by object; empty clears
+	reviewed string            // the branch that approvals were checked for
 	credit   *repo.Credit      // for the branches that move
 }
 
@@ -265,7 +266,7 @@ func (b *batch) commit(ctx context.Context, branches ...repo.RefUpdate) error {
 	if err := s.db.Tx(ctx, mark(-indexVersion)); err != nil {
 		return err
 	}
-	if err := s.repos.MoveRefs(ctx, b.actor, b.repo.ID, repo.Move{Branches: branches, Others: updates, Credit: b.credit}); err != nil {
+	if err := s.repos.MoveRefs(ctx, b.actor, b.repo.ID, repo.Move{Branches: branches, Others: updates, Reviewed: b.reviewed, Credit: b.credit}); err != nil {
 		if errors.Is(err, repo.ErrStale) {
 			return errMoved
 		}

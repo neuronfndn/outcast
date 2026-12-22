@@ -203,6 +203,12 @@ An organization has the same page as a person, with these differences (`internal
 - A push request from a fork shows the full `owner/repo:branch`. If the reader cannot see the fork, it says that instead of naming it.
 - **Import it** is a link under "New repo". It takes public `https` addresses only, and never asks for a password.
 
+## Required reviews
+
+- Set per branch in the repo settings. Nobody can push to such a branch directly, owners included; an owner can take the rule away.
+- Approvals count from people who can write, for the current code only. The author's and the last pusher's do not. One open "request changes" from someone who can write blocks the merge.
+- The push request page says how many approvals it has and needs. The merge buttons are gone until it has them. In a stack, everything below needs them too.
+
 ## Using it in Outcast
 
 - **Fonts:** serve them from the Cast, never from Google or another site. Inter is in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the 48 kB Latin file, and the second one only for letters outside it. Check each font's licence when adding it. Add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.
