@@ -1,0 +1,76 @@
+package repo
+
+import (
+	"context"
+	"io"
+)
+
+// Store keeps Git repositories. Callers see IDs, never paths, so a store on
+// another machine can replace the local one.
+type Store interface {
+	// Create makes an empty repository. Creating one that exists is fine.
+	Create(ctx context.Context, id string) error
+	// Delete removes a repository. Deleting one that is gone is fine.
+	Delete(ctx context.Context, id string) error
+
+	// AdvertiseRefs writes the first response of the smart HTTP protocol.
+	AdvertiseRefs(ctx context.Context, id string, svc Service, s Stream) error
+	UploadPack(ctx context.Context, id string, s Stream) error
+	ReceivePack(ctx context.Context, id string, p Push, s Stream) error
+
+	// Refs lists refs that start with prefix.
+	Refs(ctx context.Context, id, prefix string) ([]Ref, error)
+	// UpdateRefs applies all updates or none. Each Old must still match.
+	UpdateRefs(ctx context.Context, id string, updates []RefUpdate) error
+
+	// Maintain repacks and writes indexes that make serving clones cheap.
+	Maintain(ctx context.Context, id string, full bool) error
+	Size(ctx context.Context, id string) (int64, error)
+	// Sweep cleans up after crashes, in all repositories.
+	Sweep(ctx context.Context) error
+}
+
+type Service string
+
+const (
+	UploadPack  Service = "git-upload-pack"
+	ReceivePack Service = "git-receive-pack"
+)
+
+func ParseService(s string) (Service, bool) {
+	svc := Service(s)
+	return svc, svc == UploadPack || svc == ReceivePack
+}
+
+// Stream is a Git client on the other end of a connection.
+type Stream struct {
+	In       io.Reader
+	Out      io.Writer
+	Protocol string // the client's GIT_PROTOCOL value
+	// Stateless is set for HTTP, where one request is one round trip.
+	Stateless bool
+	// Light marks requests known to be cheap, such as listing refs.
+	Light bool
+}
+
+// Push describes a push to the store, which calls back as it progresses.
+type Push struct {
+	ID       string
+	MaxBytes int64 // largest pack to accept
+	// Before runs when all objects have arrived but no ref has moved. An error
+	// rejects the push; fail.Invalid messages reach the user.
+	Before func(ctx context.Context, updates []RefUpdate, incoming int64) error
+	// After runs once refs have moved, with those that did.
+	After func(ctx context.Context, updates []RefUpdate) error
+}
+
+type Ref struct{ Name, OID string }
+
+// ZeroOID stands for "does not exist" in a RefUpdate.
+const ZeroOID = "0000000000000000000000000000000000000000"
+
+type RefUpdate struct {
+	Ref string `json:"ref"`
+	Old string `json:"old"`
+	New string `json:"new"`
+}

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/app"
 	"github.com/neuronfndn/outcast/internal/config"
+	"github.com/neuronfndn/outcast/internal/hook"
 )
 
 const usage = `Usage: outcast [command] [-config file]
@@ -32,6 +34,12 @@ func run(args []string) error {
 	cmd := "serve"
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
 		cmd, args = args[0], args[1:]
+	}
+	if cmd == "hook" {
+		if len(args) != 1 {
+			return errors.New("hook needs a name")
+		}
+		return hook.Run(args[0], os.Stdin, os.Getenv)
 	}
 	fs := flag.NewFlagSet("outcast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }

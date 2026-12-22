@@ -26,10 +26,12 @@ type Settings struct {
 }
 
 type Health struct {
-	Version, Git        string
+	Git                 string
 	DiskFree, DiskTotal uint64
 	Database            int64
 	Jobs, DeadJobs      int64
+	GitHeavy, GitLight  int
+	GitWaiting          int
 	Problems            []string
 }
 

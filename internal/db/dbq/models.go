@@ -33,6 +33,13 @@ type Ceremony struct {
 	ExpiresAt int64
 }
 
+type Collaborator struct {
+	RepoID    string
+	UserID    string
+	CanWrite  int64
+	CreatedAt int64
+}
+
 type Email struct {
 	ID         string
 	UserID     string
@@ -107,10 +114,30 @@ type Passkey struct {
 	LastUsedAt *int64
 }
 
+type PushIntent struct {
+	ID        string
+	RepoID    string
+	ActorID   string
+	Updates   string
+	Incoming  int64
+	CreatedAt int64
+}
+
 type RecoveryCode struct {
 	UserID string
 	Hash   string
 	UsedAt *int64
+}
+
+type Repo struct {
+	ID        string
+	OwnerID   string
+	Name      string
+	Private   int64
+	State     string
+	SizeBytes int64
+	CreatedAt int64
+	PushedAt  *int64
 }
 
 type Session struct {

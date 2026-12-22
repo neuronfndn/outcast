@@ -25,6 +25,8 @@ func (a *App) health(ctx context.Context) ui.Health {
 			h.Database += st.Size()
 		}
 	}
+	g := a.store.GitStats()
+	h.GitHeavy, h.GitLight, h.GitWaiting = g.Heavy, g.Light, g.Waiting
 	if n, err := a.db.Read().CountDeliveries(ctx); err == nil {
 		h.Jobs, h.DeadJobs = n.Total-n.Dead, n.Dead
 		if n.Dead > 0 {

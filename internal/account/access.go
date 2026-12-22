@@ -88,14 +88,15 @@ func (s *Service) RemoveSSHKey(ctx context.Context, sess *Session, keyID string)
 	})
 }
 
-// UserForKey finds the active user an SSH key belongs to.
-func (s *Service) UserForKey(ctx context.Context, k ssh.PublicKey) (dbq.User, error) {
+// UserForKey finds the active user an SSH key belongs to. Set used only once
+// the client has proved that it holds the key.
+func (s *Service) UserForKey(ctx context.Context, k ssh.PublicKey, used bool) (dbq.User, error) {
 	r, err := s.db.Read().SSHKeyUser(ctx, ssh.FingerprintSHA256(k))
 	if err != nil {
 		return dbq.User{}, notFound(err)
 	}
 	now := s.unix()
-	if stale(r.SshKey.LastUsedAt, now) {
+	if used && stale(r.SshKey.LastUsedAt, now) {
 		err := s.db.Tx(ctx, func(q *dbq.Queries) error {
 			return q.TouchSSHKey(ctx, dbq.TouchSSHKeyParams{LastUsedAt: &now, ID: r.SshKey.ID})
 		})

@@ -1,0 +1,122 @@
+package httpd
+
+import (
+	"net"
+	"net/http"
+
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+func (s *Server) repoRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /{owner}/{repo}/info/refs", s.git(func(r *http.Request) string { return r.URL.Query().Get("service") }, s.gitRefs))
+	for _, svc := range []repo.Service{repo.UploadPack, repo.ReceivePack} {
+		m.HandleFunc("POST /{owner}/{repo}/"+string(svc), s.git(func(*http.Request) string { return string(svc) }, s.gitService))
+	}
+	m.HandleFunc("GET /{$}", s.page(s.home))
+	m.HandleFunc("GET /{owner}/{repo}", s.page(s.repo(repo.Read, s.repoPage)))
+	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
+	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
+	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
+}
+
+func (c *reqCtx) actor() repo.Actor {
+	if c.sess == nil || c.sess.Recovery {
+		return repo.Actor{}
+	}
+	return repo.Actor{UserID: c.sess.User.ID, Username: c.sess.User.Username}
+}
+
+// repo resolves the repo in the path and checks access to it.
+func (s *Server) repo(need repo.Access, h func(c *reqCtx, r *repo.Repo) error) handler {
+	return func(c *reqCtx) error {
+		r, err := s.Repos.Find(c.ctx(), c.actor(), c.r.PathValue("owner"), c.r.PathValue("repo"), need)
+		if err != nil {
+			return err
+		}
+		return h(c, r)
+	}
+}
+
+func (s *Server) clone(r *repo.Repo) ui.CloneURLs {
+	host := s.Config.Host()
+	u := ui.CloneURLs{HTTP: s.Config.PublicURL + "/" + r.Path() + ".git"}
+	if port := s.Config.SSHPort(); port == "22" {
+		u.SSH = "git@" + host + ":" + r.Path() + ".git"
+	} else {
+		u.SSH = "ssh://git@" + net.JoinHostPort(host, port) + "/" + r.Path() + ".git"
+	}
+	return u
+}
+
+func (s *Server) repoNew(c *reqCtx) error { return s.render(c, "New repo", ui.RepoNew()) }
+
+func (s *Server) repoCreate(c *reqCtx) error {
+	name := c.r.PostFormValue("name")
+	if err := s.Repos.Create(c.ctx(), c.sess.User, name, c.r.PostFormValue("visibility") != "public"); err != nil {
+		return err
+	}
+	return c.redirect("/" + c.sess.User.Username + "/" + name)
+}
+
+func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
+	return s.render(c, r.Path(), ui.RepoPage(r, s.clone(r)))
+}
+
+func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
+	list, err := s.Repos.Collaborators(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return s.render(c, r.Path()+" settings", ui.RepoSettings(r, list))
+}
+
+func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
+	back := "/" + r.Path() + "/settings"
+	v := c.r.PostFormValue
+	switch c.r.PathValue("action") {
+	case "rename":
+		return c.then(s.Repos.Rename(c.ctx(), r, v("name")), "/"+r.Owner+"/"+v("name")+"/settings")
+	case "visibility":
+		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
+	case "collaborators":
+		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back)
+	case "remove-collaborator":
+		return c.then(s.Repos.RemoveCollaborator(c.ctx(), r, v("user_id")), back)
+	case "delete":
+		if v("confirm") != r.Name {
+			return fail.Invalid("Type the name of the repo to delete it.")
+		}
+		return c.then(s.Repos.Delete(c.ctx(), c.actor(), r), "/")
+	}
+	return fail.ErrNotFound
+}
+
+func (s *Server) adminRepos(c *reqCtx) error {
+	list, err := s.Repos.AdminList(c.ctx(), c.r.FormValue("after"), pageSize)
+	if err != nil {
+		return err
+	}
+	next := ""
+	if len(list) == pageSize {
+		next = list[len(list)-1].Repo.ID
+	}
+	return s.render(c, "Repos", ui.AdminRepos(list, next))
+}
+
+func (s *Server) adminRepoAction(c *reqCtx) error {
+	var err error
+	rid := c.r.PathValue("id")
+	switch c.r.PathValue("action") {
+	case "disable":
+		err = s.Repos.AdminSetDisabled(c.ctx(), c.sess, rid, true)
+	case "enable":
+		err = s.Repos.AdminSetDisabled(c.ctx(), c.sess, rid, false)
+	case "delete":
+		err = s.Repos.AdminDelete(c.ctx(), c.sess, rid)
+	default:
+		return fail.ErrNotFound
+	}
+	return c.then(err, "/-/admin/repos")
+}

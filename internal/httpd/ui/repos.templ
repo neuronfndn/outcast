@@ -1,0 +1,134 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+type CloneURLs struct{ HTTP, SSH string }
+
+func visibility(r dbq.Repo) string {
+	s := "public"
+	if r.Private == 1 {
+		s = "private"
+	}
+	if r.State == "disabled" {
+		s += ", disabled by an admin"
+	}
+	return s
+}
+
+func repoURL(r *repo.Repo, rest string) templ.SafeURL { return templ.URL("/" + r.Path() + rest) }
+
+templ RepoList(list []dbq.ListReposForRow) {
+	<h2>Repos</h2>
+	<ul>
+		for _, r := range list {
+			<li><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a> ({ visibility(r.Repo) })</li>
+		}
+	</ul>
+	<p><a href="/-/repos/new">New repo</a></p>
+}
+
+templ visibilityField(private bool) {
+	<p><label>Visibility
+		<select name="visibility">
+			<option value="private" selected?={ private }>Private</option>
+			<option value="public" selected?={ !private }>Public</option>
+		</select></label></p>
+}
+
+templ RepoNew() {
+	<form method="post" action="/-/repos">
+		<p><label>Name <input name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
+		@visibilityField(true)
+		<p><button>Create repo</button></p>
+	</form>
+}
+
+templ RepoPage(r *repo.Repo, u CloneURLs) {
+	<p>
+		{ visibility(r.Repo) }
+		if r.Access >= repo.Own {
+			| <a href={ repoURL(r, "/settings") }>Settings</a>
+		}
+	</p>
+	<h2>Clone</h2>
+	<pre>git clone { u.SSH }</pre>
+	<pre>git clone { u.HTTP }</pre>
+	<p>Over HTTPS, use an <a href="/-/settings">access token</a> as the password.</p>
+	if r.PushedAt == nil && r.Access >= repo.Write {
+		<h2>Push your first branch</h2>
+		<pre>git remote add origin { u.SSH }{ "\n" }git push -u origin main</pre>
+	}
+}
+
+templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
+	<p><a href={ repoURL(r, "") }>Back to { r.Path() }</a></p>
+	<h2>Name</h2>
+	<form method="post" action={ repoURL(r, "/settings/rename") }>
+		<p><label>Name <input name="name" required maxlength="100" value={ r.Name }/></label> <button>Rename</button></p>
+	</form>
+	<p>The old address stops working.</p>
+	<h2>Visibility</h2>
+	<form method="post" action={ repoURL(r, "/settings/visibility") }>
+		@visibilityField(r.Private == 1)
+		<p><button>Save</button></p>
+	</form>
+	<h2>Collaborators</h2>
+	<ul>
+		for _, c := range list {
+			<li>
+				{ c.Username }
+				if c.CanWrite == 1 {
+					(write)
+				} else {
+					(read)
+				}
+				<form method="post" action={ repoURL(r, "/settings/remove-collaborator") }>
+					<input type="hidden" name="user_id" value={ c.ID }/><button>Remove</button>
+				</form>
+			</li>
+		}
+	</ul>
+	<form method="post" action={ repoURL(r, "/settings/collaborators") }>
+		<p><label>Username <input name="username" required/></label>
+			<label>Access <select name="access"><option value="read">Read</option><option value="write">Write</option></select></label>
+			<button>Add</button></p>
+	</form>
+	<h2>Delete</h2>
+	<form method="post" action={ repoURL(r, "/settings/delete") }>
+		<p><label>Type { r.Name } to delete this repo permanently <input name="confirm" required autocomplete="off"/></label> <button>Delete repo</button></p>
+	</form>
+}
+
+templ AdminRepos(list []dbq.ListAllReposRow, next string) {
+	@adminNav()
+	<table>
+		<thead><tr><th>Repo</th><th>State</th><th>Size</th><th>Last push</th><th>Actions</th></tr></thead>
+		<tbody>
+			for _, r := range list {
+				<tr>
+					<td>{ r.Owner }/{ r.Repo.Name }</td>
+					<td>{ visibility(r.Repo) }</td>
+					<td>{ size(r.Repo.SizeBytes) }</td>
+					<td>{ dateOr(r.Repo.PushedAt, "never") }</td>
+					<td>
+						if r.Repo.State == "disabled" {
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/enable") }><button>Enable</button></form>
+						} else {
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/disable") }><button>Disable</button></form>
+						}
+						<details>
+							<summary>Delete</summary>
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/delete") }><button>Delete { r.Owner }/{ r.Repo.Name } permanently</button></form>
+						</details>
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	if next != "" {
+		<p><a href={ templ.URL("/-/admin/repos?after=" + next) }>Next page</a></p>
+	}
+}

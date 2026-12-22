@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
@@ -38,6 +39,7 @@ type Deps struct {
 	Config   *config.Config
 	Accounts *account.Service
 	Settings *settings.Store
+	Repos    *repo.Manager
 	Health   func(ctx context.Context) ui.Health
 }
 
@@ -66,8 +68,7 @@ func (s *Server) Handler() http.Handler {
 	sys := http.NewServeMux()
 	s.routes(sys)
 	repos := http.NewServeMux()
-	repos.HandleFunc("GET /{$}", s.page(s.home))
-	repos.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
+	s.repoRoutes(repos)
 
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/-/") {
@@ -127,6 +128,11 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/invites", s.user(s.inviteCreate))
 	m.HandleFunc("POST /-/invites/{id}/revoke", s.user(s.inviteRevoke))
 
+	m.HandleFunc("GET /-/repos/new", s.user(s.repoNew))
+	m.HandleFunc("POST /-/repos", s.user(s.repoCreate))
+
+	m.HandleFunc("GET /-/admin/repos", s.admin(s.adminRepos))
+	m.HandleFunc("POST /-/admin/repos/{id}/{action}", s.admin(s.adminRepoAction))
 	m.HandleFunc("GET /-/admin", s.admin(s.adminHealth))
 	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))

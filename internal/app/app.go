@@ -23,7 +23,10 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/httpd"
 	"github.com/neuronfndn/outcast/internal/mail"
+	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/repo/local"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/sshd"
 )
 
 const shutdownGrace = 20 * time.Second
@@ -39,6 +42,10 @@ type App struct {
 	accounts *account.Service
 	http     *http.Server
 	ln       net.Listener
+	store    *local.Store
+	repos    *repo.Manager
+	ssh      *sshd.Server
+	sshLn    net.Listener
 	offered  bool // a setup link was printed; used only by offerSetup
 }
 
@@ -94,8 +101,26 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if a.accounts, err = account.New(a.db, cfg, st, a.mail, log); err != nil {
 		return nil, err
 	}
-	a.bus = events.NewBus(a.db, log)
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Health: a.health})
+	binary, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	gitLimits := func() gitproc.Limits {
+		v := st.Get()
+		return gitproc.Limits{
+			Procs: int(v.GitProcs), PerRepo: int(v.GitProcsPerRepo), Queue: int(v.GitQueue),
+			Wait: time.Duration(v.GitQueueSeconds) * time.Second, Run: time.Duration(v.GitRunSeconds) * time.Second,
+		}
+	}
+	if a.store, err = local.Open(cfg.DataDir, gitPath, binary, gitLimits, log); err != nil {
+		return nil, err
+	}
+	a.repos = repo.New(a.db, a.store, st, a.accounts, log, func() { a.bus.Wake() })
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter())
+	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, func(net.Addr) bool { return true }); err != nil {
+		return nil, err
+	}
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +134,9 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if a.ln, err = net.Listen("tcp", cfg.HTTPAddr); err != nil {
 		return nil, fmt.Errorf("http_addr: %w", err)
 	}
+	if a.sshLn, err = net.Listen("tcp", cfg.SSHAddr); err != nil {
+		return nil, fmt.Errorf("ssh_addr: %w", err)
+	}
 	return a, nil
 }
 
@@ -117,6 +145,12 @@ func (a *App) HTTPAddr() net.Addr { return a.ln.Addr() }
 func (a *App) close() {
 	if a.ln != nil {
 		a.ln.Close()
+	}
+	if a.sshLn != nil {
+		a.sshLn.Close()
+	}
+	if a.store != nil {
+		a.store.Close()
 	}
 	if a.db != nil {
 		a.db.Close()
@@ -135,12 +169,20 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, 5*time.Second, "setup link", a.offerSetup) })
 	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
 
+	work.Go(func() { a.every(workCtx, time.Minute, "reconcile", a.repos.Reconcile) })
+
+	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })
+
 	failed := make(chan error, 2)
 	go func() { failed <- a.serveHTTP() }()
+	sshCtx, stopSSH := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopSSH()
+	sshDone := make(chan struct{})
+	go func() { defer close(sshDone); a.ssh.Serve(sshCtx, a.sshLn) }()
 	if a.cfg.Local() {
 		a.log.Info("this Cast is only reachable at localhost; set public_url to its https address before creating accounts elsewhere, because passkeys are tied to the domain")
 	}
-	a.log.Info("Cast is running", "url", a.cfg.PublicURL, "http", a.ln.Addr().String())
+	a.log.Info("Cast is running", "url", a.cfg.PublicURL, "http", a.ln.Addr().String(), "ssh", a.sshLn.Addr().String())
 
 	var err error
 	select {
@@ -154,6 +196,13 @@ func (a *App) Run(ctx context.Context) error {
 		a.log.Warn("closing busy connections", "err", serr)
 		a.http.Close()
 	}
+	a.sshLn.Close()
+	select {
+	case <-sshDone:
+	case <-stopCtx.Done():
+	}
+	stopSSH()
+	<-sshDone
 	stopWork()
 	work.Wait()
 	return err

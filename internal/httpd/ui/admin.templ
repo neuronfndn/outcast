@@ -7,7 +7,7 @@ import (
 
 templ adminNav() {
 	<p>
-		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/invites">Invites</a> |
+		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/repos">Repos</a> | <a href="/-/admin/invites">Invites</a> |
 		<a href="/-/admin/settings">Settings</a> | <a href="/-/admin/audit">Audit log</a>
 	</p>
 }
@@ -24,6 +24,8 @@ templ AdminHealth(h Health) {
 		<dd>{ size(h.DiskFree) } free of { size(h.DiskTotal) }</dd>
 		<dt>Database</dt>
 		<dd>{ size(h.Database) }</dd>
+		<dt>Git processes</dt>
+		<dd>{ num(int64(h.GitHeavy)) } heavy and { num(int64(h.GitLight)) } light running, { num(int64(h.GitWaiting)) } waiting</dd>
 		<dt>Background jobs</dt>
 		<dd>{ num(h.Jobs) } waiting, { num(h.DeadJobs) } given up</dd>
 	</dl>

@@ -24,6 +24,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/app"
 	"github.com/neuronfndn/outcast/internal/config"
+	"github.com/neuronfndn/outcast/internal/hook"
 )
 
 type syncBuffer struct {
@@ -216,8 +217,7 @@ func (b *browser) create(base string, fields map[string]any) page {
 		b.t.Fatal(err)
 	}
 	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
-	handle, _ := (func() ([]byte, error) { return []byte(opts.UserID), nil })()
-	b.auth.Options.UserHandle = handle
+	b.auth.Options.UserHandle = []byte(opts.UserID)
 	in := map[string]any{"credential": json.RawMessage(virtualwebauthn.CreateAttestationResponse(b.rp, b.auth, cred, *opts))}
 	for k, v := range fields {
 		in[k] = v
@@ -296,7 +296,15 @@ func (b *browser) userID(name string) string {
 	return regexp.MustCompile(`/-/admin/users/(\w+)/`).FindStringSubmatch(row)[1]
 }
 
+// TestMain also plays the outcast binary, because Git hooks call back into the
+// executable of the server, which here is this test.
 func TestMain(m *testing.M) {
-	fmt.Fprintln(os.Stderr, "e2e: running against real git")
+	if len(os.Args) == 3 && os.Args[1] == "hook" {
+		if err := hook.Run(os.Args[2], os.Stdin, os.Getenv); err != nil {
+			fmt.Fprintln(os.Stderr, "outcast:", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }

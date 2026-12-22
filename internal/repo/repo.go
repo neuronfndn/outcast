@@ -1,0 +1,280 @@
+// Package repo manages repositories: who may use them, their Git data through
+// a Store, and the events that pushes cause.
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/db"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/events"
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/id"
+	"github.com/neuronfndn/outcast/internal/settings"
+)
+
+const (
+	EventCreated = "repo.created"
+	EventDeleted = "repo.deleted"
+	EventPush    = "repo.push"
+
+	maxRefsPerPush   = 5000
+	maxCollaborators = 100
+	// keepDeletedUsers is how long repos outlive their deleted owner.
+	keepDeletedUsers = 7 * 24 * time.Hour
+	abandoned        = 10 * time.Minute
+)
+
+type Manager struct {
+	db       *db.DB
+	store    Store
+	settings *settings.Store
+	accounts *account.Service
+	log      *slog.Logger
+	wake     func()
+
+	mu     sync.Mutex
+	active map[string]bool // IDs of pushes running in this process
+}
+
+// New returns a Manager. wake tells event workers that there is something new.
+func New(d *db.DB, store Store, st *settings.Store, acc *account.Service, log *slog.Logger, wake func()) *Manager {
+	return &Manager{db: d, store: store, settings: st, accounts: acc, log: log, wake: wake, active: map[string]bool{}}
+}
+
+func (m *Manager) Find(ctx context.Context, a Actor, owner, name string, need Access) (*Repo, error) {
+	return Find(ctx, m.db, a, owner, name, need)
+}
+
+var nameRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
+
+func checkName(name string) error {
+	lower := strings.ToLower(name)
+	if !nameRE.MatchString(name) || strings.HasSuffix(lower, ".git") || strings.HasSuffix(name, ".") {
+		return fail.Invalid("Repo names use letters, digits, “-”, “_” and “.”, up to 100 characters. They cannot start with “-” or “.”, or end in “.git” or “.”.")
+	}
+	return nil
+}
+
+const errNameTaken = fail.Invalid("You already have a repo with that name.")
+
+func (m *Manager) Create(ctx context.Context, owner dbq.User, name string, private bool) error {
+	if err := checkName(name); err != nil {
+		return err
+	}
+	rid := id.New()
+	err := m.db.Tx(ctx, func(q *dbq.Queries) error {
+		u, err := q.UserByID(ctx, owner.ID)
+		if err != nil {
+			return err
+		}
+		use, err := q.OwnerUsage(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		if limit := or(u.MaxRepos, m.settings.Get().MaxReposPerUser); use.Repos >= limit {
+			return fail.Invalidf("You have reached your limit of %d repos.", limit)
+		}
+		err = q.CreateRepo(ctx, dbq.CreateRepoParams{ID: rid, OwnerID: u.ID, Name: name, Private: flag(private), CreatedAt: time.Now().Unix()})
+		if db.IsUnique(err) {
+			return errNameTaken
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// From here a crash leaves a row in state "creating", which Reconcile removes.
+	if err := m.store.Create(ctx, rid); err != nil {
+		ctx := context.WithoutCancel(ctx)
+		return errors.Join(err, m.remove(ctx, rid, owner.ID))
+	}
+	err = m.db.Tx(ctx, func(q *dbq.Queries) error {
+		if n, err := q.SetRepoState(ctx, dbq.SetRepoStateParams{State: "active", ID: rid, FromState: "creating"}); err != nil {
+			return err
+		} else if n == 0 {
+			return errors.New("repo vanished while it was being created")
+		}
+		return events.Emit(ctx, q, EventCreated, rid, owner.ID, nil)
+	})
+	m.wake()
+	return err
+}
+
+func or(v *int64, def int64) int64 {
+	if v != nil {
+		return *v
+	}
+	return def
+}
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (m *Manager) ListFor(ctx context.Context, userID string) ([]dbq.ListReposForRow, error) {
+	return m.db.Read().ListReposFor(ctx, userID)
+}
+
+func (m *Manager) Rename(ctx context.Context, r *Repo, name string) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	if err := checkName(name); err != nil {
+		return err
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		err := q.RenameRepo(ctx, dbq.RenameRepoParams{Name: name, ID: r.ID})
+		if db.IsUnique(err) {
+			return errNameTaken
+		}
+		return err
+	})
+}
+
+func (m *Manager) SetPrivate(ctx context.Context, r *Repo, private bool) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		return q.SetRepoPrivate(ctx, dbq.SetRepoPrivateParams{Private: flag(private), ID: r.ID})
+	})
+}
+
+func (m *Manager) Delete(ctx context.Context, a Actor, r *Repo) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.remove(ctx, r.ID, a.UserID)
+}
+
+// remove hides a repo at once and frees its name. A worker deletes the data.
+func (m *Manager) remove(ctx context.Context, rid, actorID string) error {
+	err := m.db.Tx(ctx, func(q *dbq.Queries) error { return markDeleting(ctx, q, rid, actorID) })
+	m.wake()
+	return err
+}
+
+func markDeleting(ctx context.Context, q *dbq.Queries, rid, actorID string) error {
+	n, err := q.MarkRepoDeleting(ctx, rid)
+	if err != nil || n == 0 {
+		return err
+	}
+	return events.Emit(ctx, q, EventDeleted, rid, actorID, nil)
+}
+
+type Collaborator = dbq.ListCollaboratorsRow
+
+func (m *Manager) Collaborators(ctx context.Context, r *Repo) ([]Collaborator, error) {
+	return m.db.Read().ListCollaborators(ctx, r.ID)
+}
+
+func (m *Manager) SetCollaborator(ctx context.Context, r *Repo, username string, write bool) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		u, err := q.UserByName(ctx, strings.TrimSpace(username))
+		if errors.Is(err, sql.ErrNoRows) || err == nil && u.State != "active" {
+			return fail.Invalid("There is no user with that name.")
+		} else if err != nil {
+			return err
+		}
+		if u.ID == r.OwnerID {
+			return fail.Invalid("The owner already has full access.")
+		}
+		have, err := q.ListCollaborators(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		if len(have) >= maxCollaborators {
+			return fail.Invalidf("A repo can have up to %d collaborators.", maxCollaborators)
+		}
+		return q.SetCollaborator(ctx, dbq.SetCollaboratorParams{RepoID: r.ID, UserID: u.ID, CanWrite: flag(write), CreatedAt: time.Now().Unix()})
+	})
+}
+
+func (m *Manager) RemoveCollaborator(ctx context.Context, r *Repo, userID string) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		n, err := q.RemoveCollaborator(ctx, dbq.RemoveCollaboratorParams{RepoID: r.ID, UserID: userID})
+		if err == nil && n == 0 {
+			return fail.ErrNotFound
+		}
+		return err
+	})
+}
+
+// AdminList shows admins that repos exist and how large they are, nothing of
+// their contents.
+func (m *Manager) AdminList(ctx context.Context, after string, n int64) ([]dbq.ListAllReposRow, error) {
+	return m.db.Read().ListAllRepos(ctx, dbq.ListAllReposParams{After: after, N: n})
+}
+
+func (m *Manager) AdminSetDisabled(ctx context.Context, sess *account.Session, rid string, disabled bool) error {
+	action, from, to := "repo.enable", "disabled", "active"
+	if disabled {
+		action, from, to = "repo.disable", "active", "disabled"
+	}
+	return m.accounts.AdminTx(ctx, sess, action, rid, nil, func(q *dbq.Queries) error {
+		n, err := q.SetRepoState(ctx, dbq.SetRepoStateParams{State: to, ID: rid, FromState: from})
+		if err == nil && n == 0 {
+			return fail.ErrNotFound
+		}
+		return err
+	})
+}
+
+func (m *Manager) AdminDelete(ctx context.Context, sess *account.Session, rid string) error {
+	if _, err := m.db.Read().RepoByID(ctx, rid); errors.Is(err, sql.ErrNoRows) {
+		return fail.ErrNotFound
+	}
+	err := m.accounts.AdminTx(ctx, sess, "repo.delete", rid, nil, func(q *dbq.Queries) error {
+		return markDeleting(ctx, q, rid, sess.User.ID)
+	})
+	m.wake()
+	return err
+}
+
+// Consumer: removes the data of deleted repos.
+
+type deleter struct{ m *Manager }
+
+func (m *Manager) Deleter() events.Consumer { return deleter{m} }
+
+func (deleter) Name() string { return "repo-delete" }
+
+func (d deleter) Handle(ctx context.Context, e events.Event) error {
+	if e.Type != EventDeleted {
+		return nil
+	}
+	if err := d.m.store.Delete(ctx, e.RepoID); err != nil {
+		return err
+	}
+	return d.m.db.Tx(ctx, func(q *dbq.Queries) error { return q.DeleteRepoRow(ctx, e.RepoID) })
+}
+
+// PushEvent is the payload of EventPush.
+type PushEvent struct {
+	PushID  string      `json:"push_id"`
+	Updates []RefUpdate `json:"updates"`
+}
+
+func decodeUpdates(s string) (u []RefUpdate, err error) {
+	err = json.Unmarshal([]byte(s), &u)
+	return u, err
+}

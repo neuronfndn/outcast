@@ -25,7 +25,11 @@ func (s *Server) home(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "Home", ui.Home(notices, len(keys) == 1))
+	repos, err := s.Repos.ListFor(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "Home", ui.Home(notices, len(keys) == 1, repos))
 }
 
 func via(kind, code string) account.Via {

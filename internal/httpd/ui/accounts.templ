@@ -43,7 +43,7 @@ templ Welcome() {
 	<p>This Cast is invite-only. <a href="/-/login">Sign in</a>, or open the invite link you were given.</p>
 }
 
-templ Home(notices []dbq.Notice, onePasskey bool) {
+templ Home(notices []dbq.Notice, onePasskey bool, repos []dbq.ListReposForRow) {
 	for _, n := range notices {
 		<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }>
 			<p>{ n.Body } ({ date(n.CreatedAt) }) <button>Dismiss</button></p>
@@ -52,6 +52,7 @@ templ Home(notices []dbq.Notice, onePasskey bool) {
 	if onePasskey {
 		<p>You have only one passkey. <a href="/-/passkeys/new">Add a second one</a> on another device so you do not get locked out.</p>
 	}
+	@RepoList(repos)
 }
 
 templ passkeyForm(base, mode, button string) {
