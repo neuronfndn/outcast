@@ -34,6 +34,7 @@ type Repo struct {
 	Owner       string
 	OwnerAvatar string
 	OwnerBadge  badge.Badge
+	OwnerOrg    bool // the owner is an organization
 	Access      Access
 }
 
@@ -51,15 +52,14 @@ func Find(ctx context.Context, d *db.DB, a Actor, owner, name string, need Acces
 	} else if err != nil {
 		return nil, err
 	}
-	r := &Repo{Repo: row.Repo, Owner: row.Owner, OwnerAvatar: row.OwnerAvatar, OwnerBadge: badge.Of(row.OwnerVerifiedAt, row.OwnerVouches)}
-	switch {
-	case !a.Anonymous() && r.OwnerID == a.UserID:
-		r.Access = Own
-	case !a.Anonymous() && row.GrantLevel == 2:
-		r.Access = Write
-	case !a.Anonymous() && row.GrantLevel == 1, r.Private == 0:
-		r.Access = Read
-	default:
+	r := &Repo{Repo: row.Repo, Owner: row.Owner, OwnerAvatar: row.OwnerAvatar, OwnerOrg: row.OwnerKind == "org", OwnerBadge: badge.Of(row.OwnerKind, row.OwnerVerifiedAt, row.OwnerVouches)}
+	if !a.Anonymous() {
+		r.Access = Access(row.Level)
+	}
+	if r.Private == 0 {
+		r.Access = max(r.Access, Read)
+	}
+	if r.Access < Read {
 		return nil, fail.ErrNotFound
 	}
 	if a.ReadOnly {

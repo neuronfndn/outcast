@@ -29,6 +29,7 @@ type Settings struct {
 	Tokens    []dbq.AccessToken
 	Emails    []dbq.Email
 	Mail      bool
+	Orgs      []dbq.OrgsOfRow
 }
 
 type Health struct {

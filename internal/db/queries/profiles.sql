@@ -19,22 +19,22 @@ SELECT type, data FROM avatars WHERE hash = ?;
 
 -- name: ProfileRepos :many
 SELECT * FROM repos r
-WHERE r.owner_id = sqlc.arg(owner_id) AND (r.state = 'active' OR (r.state = 'disabled' AND r.owner_id = sqlc.arg(viewer)))
-AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+WHERE r.owner_id = sqlc.arg(owner_id) AND (r.state = 'active' OR (r.state = 'disabled' AND EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer) AND a.level = 3)))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)))
 ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.name;
 
 -- name: CommitsByMonth :many
 SELECT CAST(strftime('%Y%m', x.authored_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM contributions x JOIN repos r ON r.id = x.repo_id
 WHERE x.user_id = sqlc.arg(user_id) AND x.authored_at >= sqlc.arg(since) AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)))
 GROUP BY month;
 
 -- name: PullsByMonth :many
 SELECT CAST(strftime('%Y%m', p.created_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM pulls p JOIN repos r ON r.id = p.repo_id
 WHERE p.author_id = sqlc.arg(user_id) AND p.created_at >= sqlc.arg(since) AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)))
 GROUP BY month;
 
 -- HiddenByMonth counts exactly what the queries above leave out because the
@@ -49,8 +49,8 @@ FROM (
     UNION ALL
     SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = sqlc.arg(user_id) AND o.created_at >= sqlc.arg(since)
 ) w JOIN repos r ON r.id = w.repo_id
-WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> sqlc.arg(viewer) AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer))
+WHERE r.state = 'active' AND r.private = 1 AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
+AND NOT EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer))
 GROUP BY month;
 
 -- name: AddContribution :exec
@@ -82,20 +82,17 @@ DELETE FROM showcase WHERE user_id = ?;
 SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.author_id = sqlc.arg(author_id) AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
-AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)))
 ORDER BY p.updated_at DESC, p.id LIMIT sqlc.arg(most);
 
 -- name: MergedPull :one
 SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.repo_id = sqlc.arg(repo_id) AND p.id = sqlc.arg(id) AND p.author_id = sqlc.arg(author_id) AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
-AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)));
-
--- Only people with an active account count.
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)));
 
 -- name: Vouchers :many
-SELECT w.username FROM vouches v JOIN users w ON w.id = v.by_id
-WHERE v.user_id = ? AND w.state = 'active' ORDER BY v.created_at DESC, w.username;
+SELECT v.by_name FROM valid_vouches v WHERE v.user_id = ? ORDER BY v.created_at DESC, v.by_name;
 
 -- name: Vouch :exec
 INSERT INTO vouches (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING;

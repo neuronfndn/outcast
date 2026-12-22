@@ -98,6 +98,7 @@ func (s *Server) adminSettingsSave(c *reqCtx) error {
 	}{
 		{"invite_days", &v.InviteDays, 1},
 		{"max_repos_per_user", &v.MaxReposPerUser, 1},
+		{"max_orgs_per_user", &v.MaxOrgsPerUser, 1},
 		{"max_mb_per_user", &v.MaxBytesPerUser, settings.MB},
 		{"max_mb_per_repo", &v.MaxBytesPerRepo, settings.MB},
 		{"max_push_mb", &v.MaxPushBytes, settings.MB},

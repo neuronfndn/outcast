@@ -242,6 +242,9 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Emails, err = s.Accounts.Emails(c.ctx(), uid); err != nil {
 		return err
 	}
+	if v.Orgs, err = s.Orgs.Of(c.ctx(), uid); err != nil {
+		return err
+	}
 	return s.render(c, "Settings", ui.SettingsPage(v))
 }
 

@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	MaxCards  = 6
+	showcase  = 6  // cards
+	bigCase   = 12 // cards of a verified organization
 	maxTitle  = 80
 	maxAbout  = 140
 	maxChoice = 50 // push requests to choose from
@@ -29,6 +30,13 @@ const (
 	KindCVE  = "cve"
 	KindLink = "link"
 )
+
+func maxCards(u dbq.User) int {
+	if u.Kind == "org" && u.VerifiedAt != nil {
+		return bigCase
+	}
+	return showcase
+}
 
 // Card is one thing in a showcase. Repo or Pull is set for those kinds.
 type Card struct {
@@ -147,6 +155,10 @@ func (s *Service) AddCard(ctx context.Context, userID string, n NewCard) error {
 				return err
 			}
 		}
+		u, err := q.UserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
 		rows, err := q.Showcase(ctx, userID)
 		if err != nil {
 			return err
@@ -157,8 +169,8 @@ func (s *Service) AddCard(ctx context.Context, userID string, n NewCard) error {
 			}
 			add.Position = max(add.Position, r.Position+1)
 		}
-		if len(rows) >= MaxCards {
-			return fail.Invalidf("A showcase holds up to %d things. Remove one first.", MaxCards)
+		if most := maxCards(u); len(rows) >= most {
+			return fail.Invalidf("A showcase holds up to %d things. Remove one first.", most)
 		}
 		return q.AddShowcase(ctx, add)
 	})

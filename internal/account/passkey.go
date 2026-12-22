@@ -126,7 +126,7 @@ func (s *Service) BeginSignup(ctx context.Context, v Via, username string) (*pro
 	if err := s.CheckVia(ctx, v); err != nil {
 		return nil, "", err
 	}
-	if err := checkUsername(username); err != nil {
+	if err := CheckUsername(username); err != nil {
 		return nil, "", err
 	}
 	if _, err := s.db.Read().UserByName(ctx, username); err == nil {

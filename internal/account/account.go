@@ -137,9 +137,10 @@ func oneRow(n int64, err error) error {
 
 var usernameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-func checkUsername(name string) error {
+// CheckUsername also covers organizations, which share the names of users.
+func CheckUsername(name string) error {
 	if len(name) > 39 || !usernameRE.MatchString(name) {
-		return fail.Invalid("Usernames use lowercase letters, digits and single hyphens, up to 39 characters.")
+		return fail.Invalid("Names use lowercase letters, digits and single hyphens, up to 39 characters.")
 	}
 	return nil
 }

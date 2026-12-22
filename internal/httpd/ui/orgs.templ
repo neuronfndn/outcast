@@ -1,0 +1,101 @@
+package ui
+
+import "github.com/neuronfndn/outcast/internal/db/dbq"
+
+// orgList is the part of the account settings about organizations.
+templ orgList(list []dbq.OrgsOfRow) {
+	@settingsSection("organizations", "Organizations", "Own repos together with other people.", "New organization", "new-org") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>You are not in any organization.</small></li>
+			}
+			for _, o := range list {
+				<li class="setting-row">
+					@avatar(o.Username, o.Avatar, true)
+					if o.AcceptedAt == nil {
+						<div><strong>{ o.Username }</strong><small>Invites you to join. Access: { roleName(o.Role) }.</small></div>
+						<form class="setting-control" method="post">
+							<button class="btn btn-small" formaction={ OrgURL(o.Username) + "/decline" }>Decline</button>
+							<button class="btn btn-small btn-active" formaction={ OrgURL(o.Username) + "/accept" }>Join</button>
+						</form>
+					} else {
+						<div><strong><a href={ templ.URL(profileURL(o.Username)) }>{ o.Username }</a></strong><small>{ roleName(o.Role) }</small></div>
+						if o.Role == 3 {
+							<a class="btn btn-small" href={ templ.URL(OrgURL(o.Username) + "/settings") }>Settings</a>
+						}
+						@remove("leave-"+o.ID, templ.URL(OrgURL(o.Username)+"/leave"), "Leave", "Leave "+o.Username+"?", "You lose the access it gives you. To come back, you need a new invitation.")
+					}
+				</li>
+			}
+		</ul>
+		@dialog("new-org", "New organization") {
+			<form method="post" action="/-/orgs">
+				<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+				<small>Lowercase letters, digits and hyphens. It can't be changed later.</small>
+				@dialogActions("new-org", "Create", "btn-active")
+			</form>
+		}
+	}
+}
+
+templ OrgSettings(o dbq.User, list []dbq.MembersRow, me string) {
+	<div class="settings">
+		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"danger", "trash", "Delete"}})
+		<div>
+			@profileSettings(o)
+			@settingsSection("people", "People", "What they may do with every repo here. Owners also manage repos, people and these settings.", "Invite someone", "invite-person") {
+				<ul class="group">
+					for _, m := range list {
+						<li class="setting-row">
+							@avatar(m.Username, m.Avatar, false)
+							<div>
+								<strong>{ m.Username }</strong>
+								if m.AcceptedAt == nil {
+									<small>Invited, not joined yet</small>
+								}
+							</div>
+							<form class="segments" method="post" action={ templ.URL(OrgURL(o.Username) + "/role") } aria-label={ "Access of " + m.Username }>
+								<input type="hidden" name="user_id" value={ m.ID }/>
+								<button name="role" value="1" aria-pressed={ pressed(m.Role == 1) }>Read</button>
+								<button name="role" value="2" aria-pressed={ pressed(m.Role == 2) }>Write</button>
+								<button name="role" value="3" aria-pressed={ pressed(m.Role == 3) }>Owner</button>
+							</form>
+							if m.ID != me {
+								@remove("remove-"+m.ID, templ.URL(OrgURL(o.Username)+"/remove"), "Remove", "Remove "+m.Username+"?", "They lose the access "+o.Username+" gives them.") {
+									<input type="hidden" name="user_id" value={ m.ID }/>
+								}
+							}
+						</li>
+					}
+				</ul>
+				@dialog("invite-person", "Invite someone") {
+					<form method="post" action={ templ.URL(OrgURL(o.Username) + "/invite") }>
+						<label class="stacked">Username <input class="field" name="username" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+						<fieldset class="options">
+							<legend class="sr">Access</legend>
+							@option("role", "1", "book", "Read", "See and clone every repo, also private ones.", false)
+							@option("role", "2", "push", "Write", "Also push and merge.", true)
+							@option("role", "3", "key", "Owner", "Also manage repos, people and settings.", false)
+						</fieldset>
+						@dialogActions("invite-person", "Invite", "btn-active")
+					</form>
+				}
+			}
+			@settingsSection("danger", "Delete organization", "There is no way back from this.", "", "") {
+				<div class="group is-danger">
+					<div class="setting-row">
+						<div><strong>Delete { o.Username }</strong><small>Removes all its repos for good. Nobody can use the name again.</small></div>
+						<button type="button" class="btn btn-evil" popovertarget="delete-org">Delete</button>
+					</div>
+				</div>
+				@dialog("delete-org", "Delete "+o.Username+"?") {
+					<p>All its repos, push requests and comments will be gone for good.</p>
+					<form method="post" action={ templ.URL(OrgURL(o.Username) + "/delete") }>
+						<label class="stacked"><span>Type <b>{ o.Username }</b> to confirm</span> <input class="field" name="confirm" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+						@dialogActions("delete-org", "Delete", "btn-evil")
+					</form>
+				}
+			}
+		</div>
+	</div>
+}

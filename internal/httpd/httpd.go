@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/org"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
@@ -44,6 +45,7 @@ type Deps struct {
 	Pulls    *pull.Service
 	Browse   *browse.Service
 	Profiles *profile.Service
+	Orgs     *org.Service
 	Health   func(ctx context.Context) ui.Health
 }
 
@@ -145,12 +147,22 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/reauth/begin", s.api(s.signedIn(s.reauthBegin)))
 	m.HandleFunc("POST /-/reauth/finish", s.api(s.signedIn(s.reauthFinish)))
 	m.HandleFunc("GET /-/settings", s.user(s.settingsPage))
-	m.HandleFunc("POST /-/settings/profile", s.user(s.profileSave))
-	m.HandleFunc(avatarRoute, s.user(s.limit(s.limits.write, s.avatarSave)))
-	m.HandleFunc("POST /-/settings/avatar/remove", s.user(s.avatarRemove))
+	m.HandleFunc("POST /-/settings/profile", s.user(s.self(s.profileSave)))
+	m.HandleFunc(avatarRoute, s.user(s.limit(s.limits.write, s.self(s.avatarSave))))
+	m.HandleFunc("POST /-/settings/avatar/remove", s.user(s.self(s.avatarRemove)))
 	m.HandleFunc("POST /-/vouch/{name}", s.user(s.vouch))
-	m.HandleFunc("POST /-/settings/showcase", s.user(s.showcaseAdd))
-	m.HandleFunc("POST /-/settings/showcase/{id}", s.user(s.showcaseChange))
+	m.HandleFunc("POST /-/settings/showcase", s.user(s.self(s.showcaseAdd)))
+	m.HandleFunc("POST /-/settings/showcase/{id}", s.user(s.self(s.showcaseChange)))
+
+	m.HandleFunc("POST /-/orgs", s.user(s.limit(s.limits.write, s.orgCreate)))
+	m.HandleFunc("GET /-/orgs/{org}/settings", s.user(s.orgSettings))
+	m.HandleFunc("POST /-/orgs/{org}/profile", s.user(s.self(s.profileSave)))
+	m.HandleFunc(orgAvatarRoute, s.user(s.limit(s.limits.write, s.self(s.avatarSave))))
+	m.HandleFunc("POST /-/orgs/{org}/avatar/remove", s.user(s.self(s.avatarRemove)))
+	m.HandleFunc("POST /-/orgs/{org}/showcase", s.user(s.self(s.showcaseAdd)))
+	m.HandleFunc("POST /-/orgs/{org}/showcase/{id}", s.user(s.self(s.showcaseChange)))
+	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.limit(s.limits.write, s.orgAction)))
+
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
 	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))
@@ -218,7 +230,7 @@ func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error
 		return c, fail.Invalid("This request came from another site, so it was refused.")
 	}
 	limit := int64(maxForm)
-	if r.Pattern == avatarRoute {
+	if r.Pattern == avatarRoute || r.Pattern == orgAvatarRoute {
 		limit += profile.MaxPicture
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)

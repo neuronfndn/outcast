@@ -25,6 +25,30 @@ func languageColor(l string) string { return cmp.Or(languageColors[l], "#8a8a8a"
 
 func profileURL(name string) string { return "/" + name }
 
+func OrgURL(name string) string { return "/-/orgs/" + name }
+
+// ownURL is where changes to a profile go.
+func ownURL(u dbq.User) string {
+	if u.Kind == "org" {
+		return OrgURL(u.Username)
+	}
+	return "/-/settings"
+}
+
+func editProfile(u dbq.User) string {
+	if u.Kind == "org" {
+		return OrgURL(u.Username) + "/settings"
+	}
+	return "/-/settings#profile"
+}
+
+func newRepo(u dbq.User) string {
+	if u.Kind == "org" {
+		return "/-/repos/new?owner=" + u.Username
+	}
+	return "/-/repos/new"
+}
+
 // linkSlots are the links of a user and empty places for more.
 func linkSlots(u dbq.User) []string {
 	out := make([]string, profile.MaxLinks)
@@ -36,8 +60,11 @@ func linkSlots(u dbq.User) []string {
 const sealPath = "M8.59 3.78Q12.00 -0.50 15.41 3.78Q20.84 3.16 20.22 8.59Q24.50 12.00 20.22 15.41Q20.84 20.84 15.41 20.22Q12.00 24.50 8.59 20.22Q3.16 20.84 3.78 15.41Q-0.50 12.00 3.78 8.59Q3.16 3.16 8.59 3.78z"
 
 func badgeText(b badge.Badge) string {
-	if b == badge.Verified {
+	switch b {
+	case badge.Verified:
 		return "Verified by an admin"
+	case badge.Org:
+		return "Organization verified by an admin"
 	}
 	return "Vouched for by " + strconv.Itoa(badge.Needed) + " or more people"
 }
@@ -215,3 +242,14 @@ func heights(v []int64, most int64) []int {
 }
 
 func lastOf(m []profile.Month, n int) []profile.Month { return m[max(0, len(m)-n):] }
+
+func bioLabel(u dbq.User) string {
+	if u.Kind == "org" {
+		return "Description"
+	}
+	return "Bio"
+}
+
+func roleName(role int64) string {
+	return map[int64]string{1: "Read", 2: "Write", 3: "Owner"}[role]
+}

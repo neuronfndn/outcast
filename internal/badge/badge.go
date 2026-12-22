@@ -7,14 +7,18 @@ const (
 	None     Badge = ""
 	Vouched  Badge = "vouched"  // by enough people on this Cast
 	Verified Badge = "verified" // by an admin
+	Org      Badge = "org"      // an organization verified by an admin
 )
 
 // Needed is how many people have to vouch for someone.
 const Needed = 10
 
-// Of takes when an admin verified someone and how many active people vouch.
-func Of(verifiedAt *int64, vouches int64) Badge {
+// Of takes the kind of a user, when an admin verified them and how many active
+// people vouch for them.
+func Of(kind string, verifiedAt *int64, vouches int64) Badge {
 	switch {
+	case verifiedAt != nil && kind == "org":
+		return Org
 	case verifiedAt != nil:
 		return Verified
 	case vouches >= Needed:

@@ -101,15 +101,11 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 		if row.State != "active" || owner.State != "active" {
 			return errDisabled
 		}
-		ok := a.UserID == row.OwnerID
-		if !ok {
-			got, err := q.RepoAccess(ctx, dbq.RepoAccessParams{UserID: a.UserID, Owner: owner.Username, Name: row.Name})
-			if err != nil {
-				return err
-			}
-			ok = got.GrantLevel == 2
+		got, err := q.RepoAccess(ctx, dbq.RepoAccessParams{UserID: a.UserID, Owner: owner.Username, Name: row.Name})
+		if err != nil {
+			return err
 		}
-		if !ok {
+		if a.Anonymous() || Access(got.Level) < Write {
 			return fail.Invalid("You no longer have write access to this repo.")
 		}
 		if err := m.checkQuota(ctx, q, row, owner, incoming); err != nil {
@@ -137,7 +133,7 @@ func (m *Manager) checkQuota(ctx context.Context, q *dbq.Queries, r dbq.Repo, ow
 	if err != nil {
 		return err
 	}
-	if limit := or(owner.MaxBytes, st.MaxBytesPerUser); use.Bytes+pending+incoming > limit {
+	if _, limit := limits(owner, st); use.Bytes+pending+incoming > limit {
 		return fail.Invalidf("This push would take %s over the storage limit of %d MB.", owner.Username, limit/settingsMB)
 	}
 	return nil

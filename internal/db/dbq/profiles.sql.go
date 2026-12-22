@@ -99,7 +99,7 @@ const commitsByMonth = `-- name: CommitsByMonth :many
 SELECT CAST(strftime('%Y%m', x.authored_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM contributions x JOIN repos r ON r.id = x.repo_id
 WHERE x.user_id = ?1 AND x.authored_at >= ?2 AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND (r.private = 0 OR r.owner_id = ?3 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?3))
 GROUP BY month
 `
 
@@ -156,8 +156,8 @@ FROM (
     UNION ALL
     SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = ?1 AND o.created_at >= ?2
 ) w JOIN repos r ON r.id = w.repo_id
-WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> ?3 AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3)
+WHERE r.state = 'active' AND r.private = 1 AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
+AND NOT EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?3)
 GROUP BY month
 `
 
@@ -201,7 +201,7 @@ const mergedPull = `-- name: MergedPull :one
 SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.repo_id = ?1 AND p.id = ?2 AND p.author_id = ?3 AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
-AND (r.private = 0 OR r.owner_id = ?4 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?4))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?4))
 `
 
 type MergedPullParams struct {
@@ -245,7 +245,7 @@ const mergedPulls = `-- name: MergedPulls :many
 SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.author_id = ?1 AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
-AND (r.private = 0 OR r.owner_id = ?2 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?2))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?2))
 ORDER BY p.updated_at DESC, p.id LIMIT ?3
 `
 
@@ -315,8 +315,8 @@ func (q *Queries) MoveShowcase(ctx context.Context, arg MoveShowcaseParams) erro
 const profileRepos = `-- name: ProfileRepos :many
 
 SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language FROM repos r
-WHERE r.owner_id = ?1 AND (r.state = 'active' OR (r.state = 'disabled' AND r.owner_id = ?2))
-AND (r.private = 0 OR r.owner_id = ?2 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?2))
+WHERE r.owner_id = ?1 AND (r.state = 'active' OR (r.state = 'disabled' AND EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?2 AND a.level = 3)))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?2))
 ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.name
 `
 
@@ -369,7 +369,7 @@ const pullsByMonth = `-- name: PullsByMonth :many
 SELECT CAST(strftime('%Y%m', p.created_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM pulls p JOIN repos r ON r.id = p.repo_id
 WHERE p.author_id = ?1 AND p.created_at >= ?2 AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
-AND (r.private = 0 OR r.owner_id = ?3 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3))
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?3))
 GROUP BY month
 `
 
@@ -594,12 +594,9 @@ func (q *Queries) Vouch(ctx context.Context, arg VouchParams) error {
 }
 
 const vouchers = `-- name: Vouchers :many
-
-SELECT w.username FROM vouches v JOIN users w ON w.id = v.by_id
-WHERE v.user_id = ? AND w.state = 'active' ORDER BY v.created_at DESC, w.username
+SELECT v.by_name FROM valid_vouches v WHERE v.user_id = ? ORDER BY v.created_at DESC, v.by_name
 `
 
-// Only people with an active account count.
 func (q *Queries) Vouchers(ctx context.Context, userID string) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, vouchers, userID)
 	if err != nil {
@@ -608,11 +605,11 @@ func (q *Queries) Vouchers(ctx context.Context, userID string) ([]string, error)
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var username string
-		if err := rows.Scan(&username); err != nil {
+		var by_name string
+		if err := rows.Scan(&by_name); err != nil {
 			return nil, err
 		}
-		items = append(items, username)
+		items = append(items, by_name)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -370,7 +370,7 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 			<div class="entry">
 				<p>
 					<strong>
-					@person(v.Person(it.Actor))
+						@person(v.Person(it.Actor))
 					</strong> { verdict(it.Verdict) } <small>on revision { num(int64(it.Revision)) }, { date(it.At) }</small>
 					if it.Revision < len(v.Revisions) {
 						<small>(there is a newer revision)</small>
@@ -388,17 +388,26 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 				</small>
 			</p>
 		case "state":
-			<p><small>
-			@person(v.Person(it.Actor))
-			{ stateText(*it) }, { date(it.At) }</small></p>
+			<p>
+				<small>
+					@person(v.Person(it.Actor))
+					{ stateText(*it) }, { date(it.At) }
+				</small>
+			</p>
 		case "merge":
-			<p><small>
-			@person(v.Person(it.Actor))
-			merged this into { v.Target } as <code>{ v.MergedAs[:10] }</code> ({ it.Method }), { date(it.At) }</small></p>
+			<p>
+				<small>
+					@person(v.Person(it.Actor))
+					merged this into { v.Target } as <code>{ v.MergedAs[:10] }</code> ({ it.Method }), { date(it.At) }
+				</small>
+			</p>
 		case "edit":
-			<p><small>
-			@person(v.Person(it.Actor))
-			edited the title or description, { date(it.At) }</small></p>
+			<p>
+				<small>
+					@person(v.Person(it.Actor))
+					edited the title or description, { date(it.At) }
+				</small>
+			</p>
 	}
 }
 
@@ -408,11 +417,13 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 	} else {
 		<p>
 			<strong>
-			@person(v.Person(it.Actor))
-			</strong> <small>{ date(it.At) }
-			if it.Edited {
-				(edited)
-			}
+				@person(v.Person(it.Actor))
+			</strong>
+			<small>
+				{ date(it.At) }
+				if it.Edited {
+					(edited)
+				}
 			</small>
 		</p>
 		@md(it.Body)

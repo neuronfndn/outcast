@@ -114,6 +114,15 @@ type Link struct {
 	ExpiresAt int64
 }
 
+type Member struct {
+	OrgID      string
+	UserID     string
+	Role       int64
+	InvitedBy  string
+	CreatedAt  int64
+	AcceptedAt *int64
+}
+
 type Notice struct {
 	ID        string
 	UserID    string
@@ -183,6 +192,12 @@ type Repo struct {
 	Language         string
 }
 
+type RepoAccess struct {
+	RepoID string
+	UserID string
+	Level  int64
+}
+
 type Session struct {
 	Hash      string
 	UserID    string
@@ -246,6 +261,13 @@ type User struct {
 	Avatar      string
 	ShowPrivate int64
 	VerifiedAt  *int64
+	Kind        string
+}
+
+type ValidVouch struct {
+	UserID    string
+	ByName    string
+	CreatedAt int64
 }
 
 type Vouch struct {

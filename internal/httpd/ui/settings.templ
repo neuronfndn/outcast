@@ -58,11 +58,12 @@ templ remove(id string, action templ.SafeURL, verb, title, about string) {
 	}
 }
 
-templ avatar(name, hash string) {
+// avatar is round for people and square for organizations.
+templ avatar(name, hash string, org bool) {
 	if hash == "" {
-		<span class="avatar" aria-hidden="true">{ initial(name) }</span>
+		<span class={ "avatar", templ.KV("is-org", org) } aria-hidden="true">{ initial(name) }</span>
 	} else {
-		<img class="avatar" src={ "/-/avatars/" + hash } alt="" width="256" height="256"/>
+		<img class={ "avatar", templ.KV("is-org", org) } src={ "/-/avatars/" + hash } alt="" width="256" height="256"/>
 	}
 }
 
@@ -77,7 +78,7 @@ templ option(name, value, iconName, title, about string, checked bool) {
 templ visibilityField(private bool) {
 	<fieldset class="options">
 		<legend class="sr">Visibility</legend>
-		@option("visibility", "private", "lock", "Private", "Only you and collaborators can see it.", private)
+		@option("visibility", "private", "lock", "Private", "Only people you give access can see it.", private)
 		@option("visibility", "public", "globe", "Public", "Everyone who can open this Cast can see and clone it.", !private)
 	</fieldset>
 }
@@ -109,13 +110,18 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
 			@settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge.", "Add someone", "add-person") {
 				<ul class="group">
 					<li class="setting-row">
-						@avatar(r.Owner, r.OwnerAvatar)
-						<div><strong>{ r.Owner }</strong></div>
+						@avatar(r.Owner, r.OwnerAvatar, r.OwnerOrg)
+						<div>
+							<strong>{ r.Owner }</strong>
+							if r.OwnerOrg {
+								<small>Everyone in it has the access they have there.</small>
+							}
+						</div>
 						<span class="tag">Owner</span>
 					</li>
 					for _, c := range list {
 						<li class="setting-row">
-							@avatar(c.Username, c.Avatar)
+							@avatar(c.Username, c.Avatar, false)
 							<div><strong>{ c.Username }</strong></div>
 							<form class="segments" method="post" action={ repoURL(r, "/settings/collaborators") } aria-label={ "Access of " + c.Username }>
 								<input type="hidden" name="username" value={ c.Username }/>
@@ -267,6 +273,7 @@ templ SettingsPage(s Settings) {
 					</form>
 				}
 			}
+			@orgList(s.Orgs)
 			if s.Mail {
 				@settingsSection("email", "Email", "Optional. A confirmed address can get you back into your account.", "Add address", "add-email") {
 					<ul class="group">

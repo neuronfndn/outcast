@@ -7,6 +7,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -58,14 +59,45 @@ func (s *Server) clone(r *repo.Repo) ui.CloneURLs {
 	return u
 }
 
-func (s *Server) repoNew(c *reqCtx) error { return s.render(c, "New repo", ui.RepoNew()) }
-
-func (s *Server) repoCreate(c *reqCtx) error {
-	name := c.r.PostFormValue("name")
-	if err := s.Repos.Create(c.ctx(), c.sess.User, name, c.r.PostFormValue("visibility") != "public"); err != nil {
+func (s *Server) repoNew(c *reqCtx) error {
+	owners, err := s.owners(c)
+	if err != nil {
 		return err
 	}
-	return c.redirect("/" + c.sess.User.Username + "/" + name)
+	return s.render(c, "New repo", ui.RepoNew(owners, c.r.URL.Query().Get("owner")))
+}
+
+// owners are the names that the user can create repos under.
+func (s *Server) owners(c *reqCtx) ([]string, error) {
+	out := []string{c.sess.User.Username}
+	orgs, err := s.Orgs.Of(c.ctx(), c.sess.User.ID)
+	for _, o := range orgs {
+		if o.AcceptedAt != nil && repo.Access(o.Role) == repo.Own {
+			out = append(out, o.Username)
+		}
+	}
+	return out, err
+}
+
+// newOwner is who a new repo will belong to.
+func (s *Server) newOwner(c *reqCtx) (dbq.User, error) {
+	name := c.r.PostFormValue("owner")
+	if name == "" || name == c.sess.User.Username {
+		return c.sess.User, nil
+	}
+	return s.Orgs.Owned(c.ctx(), c.sess.User.ID, name)
+}
+
+func (s *Server) repoCreate(c *reqCtx) error {
+	owner, err := s.newOwner(c)
+	if err != nil {
+		return err
+	}
+	name := c.r.PostFormValue("name")
+	if err := s.Repos.Create(c.ctx(), c.sess.User.ID, owner, name, c.r.PostFormValue("visibility") != "public"); err != nil {
+		return err
+	}
+	return c.redirect("/" + owner.Username + "/" + name)
 }
 
 func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {

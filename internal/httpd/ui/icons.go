@@ -15,6 +15,7 @@ var icons = map[string]string{
 	"book":     `<path d="M12 6c-2-1.500-5-2-8-1.500V18c3-.500 6 0 8 1.500 2-1.500 5-2 8-1.500V4.500C17 4 14 4.500 12 6zm0 0v13.500"/>`,
 	"link":     `<path d="M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l1-1"/>`,
 	"chevron":  `<path d="m9 6 6 6-6 6"/>`,
+	"org":      `<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M15 10h3a2 2 0 0 1 2 2v9M2 21h20M8 8h3M8 12h3M8 16h3"/>`,
 	"updown":   `<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>`,
 	"down":     `<path d="m6 9 6 6 6-6"/>`,
 	"lock":     `<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`,

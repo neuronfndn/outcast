@@ -40,8 +40,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@star()
 				</a>
 				<h1 class="repo-name">
-					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>{ n.Repo.Owner }
-					@checkmark(n.Repo.OwnerBadge)
+					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>
+						{ n.Repo.Owner }
+						@checkmark(n.Repo.OwnerBadge)
 					</a><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
 					if n.Repo.Private == 1 {
 						<span class="private" title="Private">
@@ -90,7 +91,7 @@ templ accountMenu(p Page) {
 				if p.Avatar == "" {
 					@icon("person")
 				} else {
-					@avatar(p.User, p.Avatar)
+					@avatar(p.User, p.Avatar, false)
 				}
 			</summary>
 			<div class="menu-body">
@@ -162,9 +163,11 @@ templ RepoCode(r *repo.Repo, v *browse.View, view string, blame []browse.Blamed)
 		</nav>
 		<div class="content">
 			if v.Folder && v.Path != "" {
-				<div class="content-head"><h2>
-					@crumbs(r, v)
-				</h2></div>
+				<div class="content-head">
+					<h2>
+						@crumbs(r, v)
+					</h2>
+				</div>
 				<ul class="listing">
 					for _, w := range v.Entries {
 						@fileRow(r, v, w)

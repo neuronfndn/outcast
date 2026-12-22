@@ -3,6 +3,8 @@ package account
 import (
 	"context"
 	"math"
+	"strings"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/events"
@@ -73,7 +75,7 @@ func (s *Service) SetAdmin(ctx context.Context, sess *Session, userID string, ad
 		action, v = "user.grant-admin", 1
 	}
 	return s.adminUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, u dbq.User) error {
-		if admin && u.State != "active" {
+		if admin && (u.State != "active" || u.Kind != "person") {
 			return fail.Invalid("Only active users can be admins.")
 		}
 		return q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: v, ID: u.ID})
@@ -111,35 +113,48 @@ func (s *Service) SetSuspended(ctx context.Context, sess *Session, userID string
 // EventUserDeleted tells the repository service to retire a user's repos.
 const EventUserDeleted = "user.deleted"
 
-// DeleteUser removes every way to sign in at once. The row stays so that the
-// username cannot be taken over.
+// DeleteUser also deletes organizations.
 func (s *Service) DeleteUser(ctx context.Context, sess *Session, userID string) error {
 	return s.adminUser(ctx, sess, userID, "user.delete", nil, func(q *dbq.Queries, u dbq.User) error {
-		now := s.unix()
-		for _, err := range []error{
-			q.DeleteUserSessions(ctx, dbq.DeleteUserSessionsParams{UserID: u.ID}),
-			q.DeleteUserIdentities(ctx, u.ID),
-			q.DeleteRecoveryCodes(ctx, u.ID),
-			q.DeleteUserEmails(ctx, u.ID),
-			q.DeleteUserSSHKeys(ctx, u.ID),
-			q.DeleteUserTokens(ctx, u.ID),
-			q.SetProfile(ctx, dbq.SetProfileParams{ID: u.ID}),
-			q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{ID: u.ID}),
-			q.DeleteAvatar(ctx, u.ID),
-			q.ClearShowcase(ctx, u.ID),
-			q.ClearVouches(ctx, u.ID),
-			q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: u.ID}),
-			q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &u.ID}),
-			q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: u.ID}),
-			q.SetUserState(ctx, dbq.SetUserStateParams{State: "deleted", DeletedAt: &now, ID: u.ID}),
-			events.Emit(ctx, q, EventUserDeleted, "", sess.User.ID, map[string]string{"user_id": u.ID}),
-		} {
-			if err != nil {
-				return err
-			}
+		orphans, err := q.OnlyOwnerOf(ctx, u.ID)
+		if err != nil {
+			return err
 		}
-		return nil
+		if len(orphans) > 0 {
+			return fail.Invalidf("%s is the only owner of %s. Delete that first, or have them add another owner.", u.Username, strings.Join(orphans, ", "))
+		}
+		return Retire(ctx, q, u.ID, sess.User.ID)
 	})
+}
+
+// Retire removes every way to sign in and everything shown on a profile. The
+// row stays so that the name cannot be taken over.
+func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
+	now := time.Now().Unix()
+	for _, err := range []error{
+		q.DeleteUserSessions(ctx, dbq.DeleteUserSessionsParams{UserID: userID}),
+		q.DeleteUserIdentities(ctx, userID),
+		q.DeleteRecoveryCodes(ctx, userID),
+		q.DeleteUserEmails(ctx, userID),
+		q.DeleteUserSSHKeys(ctx, userID),
+		q.DeleteUserTokens(ctx, userID),
+		q.SetProfile(ctx, dbq.SetProfileParams{ID: userID}),
+		q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{ID: userID}),
+		q.DeleteAvatar(ctx, userID),
+		q.ClearShowcase(ctx, userID),
+		q.ClearVouches(ctx, userID),
+		q.ClearMembers(ctx, userID),
+		q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: userID}),
+		q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &userID}),
+		q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: userID}),
+		q.SetUserState(ctx, dbq.SetUserStateParams{State: "deleted", DeletedAt: &now, ID: userID}),
+		events.Emit(ctx, q, EventUserDeleted, "", actorID, map[string]string{"user_id": userID}),
+	} {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetLimits overrides quotas for one user. nil restores the default.
@@ -157,8 +172,8 @@ func (s *Service) SetLimits(ctx context.Context, sess *Session, userID string, r
 // IssueRecovery returns a recovery link for the admin to pass on.
 func (s *Service) IssueRecovery(ctx context.Context, sess *Session, userID string) (link string, err error) {
 	err = s.adminUser(ctx, sess, userID, "user.recovery-link", nil, func(q *dbq.Queries, u dbq.User) error {
-		if u.State != "active" {
-			return fail.Invalid("That user is suspended.")
+		if u.State != "active" || u.Kind != "person" {
+			return fail.Invalid("Only active users can get one.")
 		}
 		if link, err = s.newRecoveryLink(ctx, q, u.ID); err != nil {
 			return err

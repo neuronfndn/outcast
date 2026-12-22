@@ -596,8 +596,7 @@ func (q *Queries) UpsertStack(ctx context.Context, arg UpsertStackParams) error 
 }
 
 const userNames = `-- name: UserNames :many
-SELECT u.id, u.username, u.verified_at,
-       CAST((SELECT COUNT(*) FROM vouches v JOIN users w ON w.id = v.by_id WHERE v.user_id = u.id AND w.state = 'active') AS INTEGER) AS vouches
+SELECT u.id, u.username, u.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = u.id) AS INTEGER) AS vouches
 FROM users u WHERE u.id IN (/*SLICE:ids*/?) AND u.state <> 'deleted'
 `
 

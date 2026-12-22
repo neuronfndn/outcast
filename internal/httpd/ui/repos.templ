@@ -30,8 +30,20 @@ templ RepoList(list []dbq.ListReposForRow) {
 	<p><a href="/-/repos/new">New repo</a></p>
 }
 
-templ RepoNew() {
+templ RepoNew(owners []string, owner string) {
 	<form method="post" action="/-/repos">
+		if len(owners) > 1 {
+			<p>
+				<label>
+					Owner
+					<select class="field" name="owner">
+						for _, o := range owners {
+							<option value={ o } selected?={ o == owner }>{ o }</option>
+						}
+					</select>
+				</label>
+			</p>
+		}
 		<p><label>Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
 		@visibilityField(true)
 		<p><button class="btn btn-active">Create repo</button></p>

@@ -74,14 +74,14 @@ DELETE FROM emails WHERE user_id = ?;
 
 -- name: UserByVerifiedEmail :one
 SELECT u.* FROM users u JOIN emails e ON e.user_id = u.id
-WHERE e.address = ? AND e.verified_at IS NOT NULL AND u.state = 'active';
+WHERE e.address = ? AND e.verified_at IS NOT NULL AND u.state = 'active' AND u.kind = 'person';
 
 -- name: CreateSession :exec
 INSERT INTO sessions (hash, user_id, created_at, expires_at, passkey_at, recovery) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: SessionUser :one
 SELECT sqlc.embed(s), sqlc.embed(u) FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.hash = ? AND s.expires_at > ? AND u.state = 'active';
+WHERE s.hash = ? AND s.expires_at > ? AND u.state = 'active' AND u.kind = 'person';
 
 -- name: MarkSessionPasskey :exec
 UPDATE sessions SET passkey_at = ?, recovery = 0 WHERE hash = ?;
@@ -157,7 +157,7 @@ DELETE FROM ssh_keys WHERE user_id = ?;
 
 -- name: SSHKeyUser :one
 SELECT sqlc.embed(k), sqlc.embed(u) FROM ssh_keys k JOIN users u ON u.id = k.user_id
-WHERE k.fingerprint = ? AND u.state = 'active';
+WHERE k.fingerprint = ? AND u.state = 'active' AND u.kind = 'person';
 
 -- name: TouchSSHKey :exec
 UPDATE ssh_keys SET last_used_at = ? WHERE id = ?;
@@ -176,7 +176,7 @@ DELETE FROM access_tokens WHERE user_id = ?;
 
 -- name: TokenUser :one
 SELECT sqlc.embed(t), sqlc.embed(u) FROM access_tokens t JOIN users u ON u.id = t.user_id
-WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > sqlc.arg(now)) AND u.state = 'active';
+WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > sqlc.arg(now)) AND u.state = 'active' AND u.kind = 'person';
 
 -- name: TouchToken :exec
 UPDATE access_tokens SET last_used_at = ? WHERE id = ?;

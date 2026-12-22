@@ -224,6 +224,7 @@ select.field {
 .repo-name .owner { color: var(--text); text-decoration: none; }
 .repo-name .owner:hover { text-decoration: underline; }
 img.avatar { object-fit: cover; }
+.avatar.is-org { border-radius: 20%; }
 .btn-small.is-picture { display: block; min-height: 0; padding: 0; border-radius: 50%; }
 .is-picture .avatar { width: 34px; height: 34px; }
 .count { padding: 0 8px; border-radius: var(--r-pill); background: var(--hover); font-size: 13px; line-height: 20px; }
@@ -254,12 +255,20 @@ img.avatar { object-fit: cover; }
 .checkmark .tick { stroke-width: 2.2; }
 .checkmark.is-verified path:first-child { fill: currentColor; }
 .checkmark.is-verified .tick { fill: none; stroke: var(--page); }
+.checkmark.is-org { color: var(--yellow); }
+.checkmark.is-org path:first-child { fill: currentColor; }
+.checkmark.is-org .tick { stroke: #000; }
 .person h1 .checkmark { font-size: .8em; }
 .fact-button { padding: 0; border: 0; background: none; color: var(--on-surface); font: inherit; cursor: pointer; }
 .fact-button:hover { text-decoration: underline; }
 .vouchers { display: grid; gap: 2px; max-height: 300px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .vouchers a { display: block; padding: 6px 0; color: var(--on-surface); text-decoration: none; }
 .vouchers a:hover { text-decoration: underline; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.people a { display: flex; align-items: center; gap: 12px; padding: 8px 0; color: var(--on-surface); text-decoration: none; }
+.people a:hover strong { text-decoration: underline; }
+.people strong { font-weight: 500; }
+.people small { display: block; color: var(--quiet); font-size: 13px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 28px 0 12px; }
 .page .section-head h2 { margin: 0; }
 .repo-card.is-editing { box-shadow: inset 0 0 0 1px var(--line); }

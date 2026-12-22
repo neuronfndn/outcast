@@ -569,7 +569,7 @@ func (s *Service) people(ctx context.Context, ids map[string]bool) (map[string]P
 	rows, err := s.db.Read().UserNames(ctx, slices.Collect(maps.Keys(ids)))
 	out := map[string]Person{}
 	for _, r := range rows {
-		out[r.ID] = Person{r.Username, badge.Of(r.VerifiedAt, r.Vouches)}
+		out[r.ID] = Person{r.Username, badge.Of("person", r.VerifiedAt, r.Vouches)}
 	}
 	return out, err
 }

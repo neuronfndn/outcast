@@ -59,7 +59,7 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 
 templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 	<header class="person">
-		@avatar(p.Username, p.Avatar)
+		@avatar(p.Username, p.Avatar, p.Org)
 		<div class="person-text">
 			<h1 class="h2">
 				{ p.Username }
@@ -71,7 +71,13 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			if p.Bio != "" {
 				<p>{ p.Bio }</p>
 			} else if p.Mine {
-				<p class="quiet">Add a bio so people know who you are.</p>
+				<p class="quiet">
+					if p.Org {
+						Add a description so people know what this is.
+					} else {
+						Add a bio so people know who you are.
+					}
+				</p>
 			}
 			<ul class="facts">
 				if p.Location != "" {
@@ -91,6 +97,15 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						</a>
 					</li>
 				}
+				for _, o := range p.Orgs {
+					<li>
+						@icon("org")
+						<a href={ templ.URL(profileURL(o.Username)) } title={ "Member of " + o.Username }>
+							<span class="sr">Member of </span>{ o.Username }
+						</a>
+						@checkmark(badge.Org)
+					</li>
+				}
 				if p.Vouches > 0 {
 					<li>
 						@icon("shield")
@@ -103,14 +118,23 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				}
 				<li>
 					@icon("calendar")
-					Joined { unixDay(p.CreatedAt) }
+					if p.Org {
+						Since { unixDay(p.CreatedAt) }
+					} else {
+						Joined { unixDay(p.CreatedAt) }
+					}
 				</li>
 			</ul>
 		</div>
 		if p.Mine {
-			<a class="btn btn-small" href="/-/settings#profile">
-				@icon("pencil")
-				Edit profile
+			<a class="btn btn-small" href={ templ.URL(editProfile(p.User)) }>
+				if p.Org {
+					@icon("settings")
+					Settings
+				} else {
+					@icon("pencil")
+					Edit profile
+				}
 			</a>
 		} else if p.CanVouch {
 			@vouchButton(p)
@@ -152,8 +176,8 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</ul>
 		} else if p.Mine {
 			<div class="nothing">
-				<p>You have no repos yet.</p>
-				<a class="btn btn-active" href="/-/repos/new">New repo</a>
+				<p>There are no repos here yet.</p>
+				<a class="btn btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
 			</div>
 		} else {
 			<div class="nothing">
@@ -161,10 +185,31 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</div>
 		}
 	</section>
-	<section>
-		<h2>Activity</h2>
-		@activity(p)
-	</section>
+	if !p.Org {
+		<section>
+			<h2>Activity</h2>
+			@activity(p)
+		</section>
+	} else if len(p.Members) > 0 {
+		<section>
+			<h2>People</h2>
+			<ul class="people">
+				for _, m := range p.Members {
+					<li>
+						<a href={ templ.URL(profileURL(m.Username)) }>
+							@avatar(m.Username, m.Avatar, false)
+							<span>
+								<strong>{ m.Username }</strong>
+								if m.Role == 3 {
+									<small>Owner</small>
+								}
+							</span>
+						</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
 }
 
 templ vouchButton(p *profile.Profile) {
@@ -210,7 +255,7 @@ templ profileRepos(p *profile.Profile) {
 	<div class="page-head">
 		<h1 class="h3">Repos</h1>
 		if p.Mine {
-			<a class="btn btn-small btn-active" href="/-/repos/new">New repo</a>
+			<a class="btn btn-small btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
 		}
 	</div>
 	if len(p.Repos) == 0 {
@@ -256,7 +301,7 @@ templ repoFacts(r dbq.Repo) {
 // cardBody is the same for every kind of thing. Only the icon and the last line
 // differ, so that nothing shouts.
 templ cardBody(p *profile.Profile, c profile.Card) {
-	switch {
+	switch  {
 		case c.Gone():
 			<h3>
 				@icon(cardIcon(c.Kind))
@@ -301,7 +346,7 @@ templ showcaseEditor(p *profile.Profile, add profile.Choices) {
 		for i, c := range p.Cards {
 			<li class="repo-card is-editing">
 				@cardBody(p, c)
-				<form class="card-tools" method="post" action={ templ.URL("/-/settings/showcase/" + c.ID) }>
+				<form class="card-tools" method="post" action={ templ.URL(ownURL(p.User) + "/showcase/" + c.ID) }>
 					<button name="do" value="earlier" aria-label={ "Move " + cardName(c) + " earlier" } title="Move earlier" disabled?={ i == 0 }>
 						@icon("earlier")
 					</button>
@@ -314,7 +359,7 @@ templ showcaseEditor(p *profile.Profile, add profile.Choices) {
 				</form>
 			</li>
 		}
-		if len(p.Cards) < profile.MaxCards {
+		if len(p.Cards) < p.MaxCards() {
 			<li>
 				<button type="button" class="add-card" popovertarget="add-card">
 					@icon("plus")
@@ -323,14 +368,14 @@ templ showcaseEditor(p *profile.Profile, add profile.Choices) {
 			</li>
 		}
 	</ul>
-	<p class="quiet">{ strconv.Itoa(len(p.Cards)) } of { strconv.Itoa(profile.MaxCards) } used. Changes are saved right away.</p>
+	<p class="quiet">{ strconv.Itoa(len(p.Cards)) } of { strconv.Itoa(p.MaxCards()) } used. Changes are saved right away.</p>
 	@dialog("add-card", "Add to showcase") {
 		<div class="kinds">
-			@kind("repo", "A repo", "One of yours on this Cast.") {
+			@kind("repo", "A repo", "From this profile.") {
 				if len(add.Repos) == 0 {
 					<p class="quiet">There are no more repos to add.</p>
 				}
-				<form class="choices" method="post" action="/-/settings/showcase">
+				<form class="choices" method="post" action={ templ.URL(ownURL(p.User) + "/showcase") }>
 					<input type="hidden" name="kind" value="repo"/>
 					for _, r := range add.Repos {
 						<button name="ref" value={ r.ID }>
@@ -344,27 +389,29 @@ templ showcaseEditor(p *profile.Profile, add profile.Choices) {
 					}
 				</form>
 			}
-			@kind("push", "A push request", "Something you got merged.") {
-				if len(add.Pulls) == 0 {
-					<p class="quiet">Nothing to add yet. Your merged push requests appear here.</p>
-				}
-				<form class="choices" method="post" action="/-/settings/showcase">
-					<input type="hidden" name="kind" value="pull"/>
-					for _, m := range add.Pulls {
-						<button name="ref" value={ m.RepoID + "/" + m.ID }>
-							<strong>{ m.Title }</strong>
-							<small>
-								{ m.Owner }/{ m.Repo }
-								if m.Private == 1 {
-									· Private, so only people with access see it.
-								}
-							</small>
-						</button>
+			if !p.Org {
+				@kind("push", "A push request", "Something you got merged.") {
+					if len(add.Pulls) == 0 {
+						<p class="quiet">Nothing to add yet. Your merged push requests appear here.</p>
 					}
-				</form>
+					<form class="choices" method="post" action={ templ.URL(ownURL(p.User) + "/showcase") }>
+						<input type="hidden" name="kind" value="pull"/>
+						for _, m := range add.Pulls {
+							<button name="ref" value={ m.RepoID + "/" + m.ID }>
+								<strong>{ m.Title }</strong>
+								<small>
+									{ m.Owner }/{ m.Repo }
+									if m.Private == 1 {
+										· Private, so only people with access see it.
+									}
+								</small>
+							</button>
+						}
+					</form>
+				}
 			}
 			@kind("shield", "A CVE", "A vulnerability you found or fixed.") {
-				<form method="post" action="/-/settings/showcase">
+				<form method="post" action={ templ.URL(ownURL(p.User) + "/showcase") }>
 					<input type="hidden" name="kind" value="cve"/>
 					<label class="stacked">Number <input class="field" name="title" required maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CVE-2026-12345"/></label>
 					<label class="stacked">What was it? <input class="field" name="about" maxlength="140" placeholder="Optional, in one line"/></label>
@@ -372,7 +419,7 @@ templ showcaseEditor(p *profile.Profile, add profile.Choices) {
 				</form>
 			}
 			@kind("link", "Something else", "A package, talk, post or paper.") {
-				<form method="post" action="/-/settings/showcase">
+				<form method="post" action={ templ.URL(ownURL(p.User) + "/showcase") }>
 					<input type="hidden" name="kind" value="link"/>
 					<label class="stacked">Title <input class="field" name="title" required maxlength="80"/></label>
 					<label class="stacked">Link <input class="field" name="url" required maxlength="200" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://"/></label>
@@ -409,7 +456,10 @@ templ activity(p *profile.Profile) {
 			<caption>Activity by month</caption>
 			<thead>
 				<tr>
-					<th>Month</th><th>Commits</th><th>Push requests</th><th>New repos</th>
+					<th>Month</th>
+					<th>Commits</th>
+					<th>Push requests</th>
+					<th>New repos</th>
 					if p.Hidden {
 						<th>Private</th>
 					}
@@ -418,7 +468,10 @@ templ activity(p *profile.Profile) {
 			<tbody>
 				for _, m := range p.Months {
 					<tr>
-						<th>{ m.Start.Format("January 2006") }</th><td>{ num(m.Commits) }</td><td>{ num(m.Pulls) }</td><td>{ num(m.Repos) }</td>
+						<th>{ m.Start.Format("January 2006") }</th>
+						<td>{ num(m.Commits) }</td>
+						<td>{ num(m.Pulls) }</td>
+						<td>{ num(m.Repos) }</td>
 						if p.Hidden {
 							<td>{ num(m.Hidden) }</td>
 						}
@@ -461,14 +514,14 @@ templ chartSVG(class string, c chart) {
 }
 
 templ profileSettings(u dbq.User) {
-	@settingsSection("profile", "Profile", "What people see on your page.", "", "") {
+	@settingsSection("profile", "Profile", "What people see on the page.", "", "") {
 		<div class="group">
 			<div class="setting-row">
-				@avatar(u.Username, u.Avatar)
+				@avatar(u.Username, u.Avatar, u.Kind == "org")
 				<div><strong>Picture</strong><small>Cut to a square. Location and other hidden data is removed.</small></div>
 				<div class="setting-control picture-buttons">
 					if u.Avatar != "" {
-						@remove("remove-picture", "/-/settings/avatar/remove", "Remove", "Remove your picture?", "People see the first letter of your name instead.")
+						@remove("remove-picture", templ.URL(ownURL(u)+"/avatar/remove"), "Remove", "Remove the picture?", "People see the first letter of the name instead.")
 					}
 					<button type="button" class="btn btn-small" popovertarget="new-picture">
 						if u.Avatar == "" {
@@ -479,12 +532,14 @@ templ profileSettings(u dbq.User) {
 					</button>
 				</div>
 			</div>
-			<form class="setting-block" method="post" action="/-/settings/profile" data-dirty>
-				<div class="pair">
-					<label class="stacked">Pronouns <input class="field" name="pronouns" maxlength="30" value={ u.Pronouns }/></label>
+			<form class="setting-block" method="post" action={ templ.URL(ownURL(u) + "/profile") } data-dirty>
+				<div class={ templ.KV("pair", u.Kind == "person") }>
+					if u.Kind == "person" {
+						<label class="stacked">Pronouns <input class="field" name="pronouns" maxlength="30" value={ u.Pronouns }/></label>
+					}
 					<label class="stacked">Location <input class="field" name="location" maxlength="60" value={ u.Location }/></label>
 				</div>
-				<label class="stacked">Bio <input class="field" name="bio" maxlength="200" value={ u.Bio }/></label>
+				<label class="stacked">{ bioLabel(u) } <input class="field" name="bio" maxlength="200" value={ u.Bio }/></label>
 				<fieldset class="link-fields">
 					<legend>Links</legend>
 					for i, l := range linkSlots(u) {
@@ -494,15 +549,17 @@ templ profileSettings(u dbq.User) {
 						</div>
 					}
 				</fieldset>
-				<label class="switch-row">
-					<input class="check" type="checkbox" name="show_private" value="1" checked?={ u.ShowPrivate == 1 }/>
-					<span><strong>Count private work in my activity</strong><small>People who can't see a private repo get one number a month. It never says which repos, or what you did.</small></span>
-				</label>
+				if u.Kind == "person" {
+					<label class="switch-row">
+						<input class="check" type="checkbox" name="show_private" value="1" checked?={ u.ShowPrivate == 1 }/>
+						<span><strong>Count private work in my activity</strong><small>People who can't see a private repo get one number a month. It never says which repos, or what you did.</small></span>
+					</label>
+				}
 				<button class="btn">Save profile</button>
 			</form>
 		</div>
 		@dialog("new-picture", "Choose a picture") {
-			<form method="post" action="/-/settings/avatar" enctype="multipart/form-data">
+			<form method="post" action={ templ.URL(ownURL(u) + "/avatar") } enctype="multipart/form-data">
 				<label class="stacked">PNG, JPEG or GIF, up to 8 MB <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/gif" required data-shrink/></label>
 				@dialogActions("new-picture", "Save", "btn-active")
 			</form>

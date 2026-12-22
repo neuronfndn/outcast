@@ -40,7 +40,8 @@ func New(d *db.DB, store repo.Store) *Service {
 
 type Profile struct {
 	dbq.User
-	Mine   bool // the viewer looks at their own
+	Mine   bool // the viewer looks at their own, or owns the organization
+	Org    bool
 	Repos  []dbq.Repo
 	Cards  []Card  // the showcase
 	Months []Month // oldest first, ending with this one
@@ -51,8 +52,16 @@ type Profile struct {
 	CanVouch bool // the viewer is someone else and signed in
 	Vouched  bool // the viewer vouches for them
 
+	// Members of an organization, unless the viewer is signed out.
+	Members []dbq.MembersRow
+	// Orgs are the verified organizations someone is in.
+	Orgs []dbq.PublicOrgsOfRow
+
 	Hidden bool // some work is in private repos, and its owner wants it counted
 }
+
+// MaxCards is how many things fit in the showcase.
+func (p *Profile) MaxCards() int { return maxCards(p.User) }
 
 // Month counts what someone did in it.
 type Month struct {
@@ -71,7 +80,7 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	} else if err != nil {
 		return nil, err
 	}
-	p := &Profile{User: u, Mine: !viewer.Anonymous() && viewer.UserID == u.ID}
+	p := &Profile{User: u, Mine: !viewer.Anonymous() && viewer.UserID == u.ID, Org: u.Kind == "org"}
 	if p.Repos, err = q.ProfileRepos(ctx, dbq.ProfileReposParams{OwnerID: u.ID, Viewer: viewer.UserID}); err != nil {
 		return nil, err
 	}
@@ -82,11 +91,34 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	if err != nil {
 		return nil, err
 	}
-	p.Vouches, p.Badge = len(vouchers), badge.Of(u.VerifiedAt, int64(len(vouchers)))
+	p.Vouches, p.Badge = len(vouchers), badge.Of(u.Kind, u.VerifiedAt, int64(len(vouchers)))
 	if !viewer.Anonymous() { // who has an account is not for everyone to know
 		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine, slices.Contains(vouchers, viewer.Username)
 	}
+	member := false
+	if p.Org && !viewer.Anonymous() {
+		all, err := q.Members(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range all {
+			if m.AcceptedAt == nil {
+				continue // they have not agreed to be shown here
+			}
+			p.Members = append(p.Members, m)
+			if m.ID == viewer.UserID {
+				member, p.Mine = true, repo.Access(m.Role) == repo.Own
+			}
+		}
+	}
+	p.CanVouch = p.CanVouch && !member
 	if p.Cards, err = cards(ctx, q, p, viewer.UserID); err != nil {
+		return nil, err
+	}
+	if p.Org {
+		return p, nil
+	}
+	if p.Orgs, err = q.PublicOrgsOf(ctx, u.ID); err != nil {
 		return nil, err
 	}
 	p.Months = lastMonths(time.Now())
@@ -202,6 +234,13 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 		}
 		if u.ID == by {
 			return fail.Invalid("You cannot vouch for yourself.")
+		}
+		if on && u.Kind == "org" {
+			if m, err := q.MemberOf(ctx, dbq.MemberOfParams{OrgID: u.ID, UserID: by}); err == nil && m.AcceptedAt != nil {
+				return fail.Invalid("You cannot vouch for an organization you are in.")
+			} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 		if !on {
 			return q.Unvouch(ctx, dbq.UnvouchParams{UserID: u.ID, ByID: by})

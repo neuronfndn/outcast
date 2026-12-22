@@ -229,7 +229,7 @@ func TestEmailInDevelopment(t *testing.T) {
 func TestSettingsPersist(t *testing.T) {
 	c := startCast(t, nil)
 	root := c.admin()
-	form := []string{"name", "Kelp", "users_can_invite", "on", "invite_days", "3", "max_repos_per_user", "5", "max_mb_per_user", "10",
+	form := []string{"name", "Kelp", "users_can_invite", "on", "invite_days", "3", "max_orgs_per_user", "3", "max_repos_per_user", "5", "max_mb_per_user", "10",
 		"max_mb_per_repo", "10", "max_push_mb", "5", "git_procs", "2", "git_procs_per_repo", "1", "git_queue", "9", "git_queue_seconds", "60", "git_run_seconds", "60"}
 	root.post("/-/admin/settings", form...).want(t, 200, "Kelp")
 	c.stop()

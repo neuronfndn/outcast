@@ -2,7 +2,7 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), and the [profile pages](#profiles). Home and organization pages only have the basic look and still need a design.
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), the [profile pages](#profiles) and [organizations](#organizations). Home only has the basic look and still needs a design.
 
 ## Where things are
 
@@ -179,11 +179,21 @@ The content follows Tangled's profile page, in the frame of the repo pages: the 
 - **Activity:** six months side by side, this month wider, with words. The height of a label is its number on a logarithmic scale; labels keep 40 apart. One grey line follows each kind of work. The icon and number carry the meaning, so it needs no colour. Phones get the last three months. Screen readers get a table.
 - **Only what the viewer may see** is shown or counted, the activity numbers included.
 - **Private work** is left out unless its owner turns it on in the settings. Then it gets a fourth line with a lock and one number a month, such as "12 private". It never tells repos or kinds of work apart. The owner sees their own work in full, with a note below the chart.
-- **Checkmarks** stand right after a name on profiles, in the bar of a repo and on push requests. An outline means that 10 or more active people vouch for someone; a filled one, black or white by theme, means that an admin verified them and replaces the outline. Hovering says which. Yellow is kept for organizations, which will also get square pictures. Pronouns cannot contain a checkmark, as they stand beside the name.
+- **Checkmarks** stand right after a name on profiles, in the bar of a repo and on push requests. An outline means that 10 or more active people vouch for someone; a filled one, black or white by theme, means that an admin verified them and replaces the outline. Hovering says which. A yellow one is for organizations that an admin verified. Pronouns cannot contain a checkmark, as they stand beside the name.
 - **Vouch** takes the place of "Edit profile" on other people's profiles. Who vouches is public to people with an account; others only see the number.
 - **Editing** is the first section of the account settings. Links are four separate boxes.
 - **Links** to a person on a known site show its logo in the text colour and their name there. Other links show a link icon and the address without `https://`, `www.` and anything after `?`. Logos are in `internal/httpd/ui/logos.go`, from Simple Icons (CC0).
 - **Language dots** are the one place with many colours. The name always stands beside the dot.
+
+### Organizations
+
+An organization has the same page as a person, with these differences (`internal/httpd/ui/orgs.templ`):
+
+- Its picture is **square** with soft corners (`.avatar.is-org`); people are always round.
+- People take the place of the activity chart. Visitors without an account do not see them, and nobody sees open invitations.
+- Its settings are a page of their own, `/-/orgs/<name>/settings`, in the layout of the other settings. Joining, leaving and making one are in the account settings.
+- **Verified** ones get the yellow checkmark, 12 places in the showcase, 4 times the default limits, and "Member of" on the profiles of their people. None of it changes who may do what.
+- Vouches of its own people do not count.
 
 ## Using it in Outcast
 

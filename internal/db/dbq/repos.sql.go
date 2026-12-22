@@ -294,7 +294,7 @@ func (q *Queries) ListPushIntents(ctx context.Context) ([]PushIntent, error) {
 const listReposFor = `-- name: ListReposFor :many
 SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
-AND (r.owner_id = ?1 OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = ?1))
+AND r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1)
 ORDER BY o.username, r.name
 `
 
@@ -432,8 +432,8 @@ func (q *Queries) RenameRepo(ctx context.Context, arg RenameRepoParams) error {
 
 const repoAccess = `-- name: RepoAccess :one
 SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner, o.avatar AS owner_avatar, o.verified_at AS owner_verified_at,
-       CAST((SELECT COUNT(*) FROM vouches v JOIN users w ON w.id = v.by_id WHERE v.user_id = o.id AND w.state = 'active') AS INTEGER) AS owner_vouches,
-       CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?1), 0) AS INTEGER) AS grant_level
+       o.kind AS owner_kind, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = o.id) AS INTEGER) AS owner_vouches,
+       CAST(COALESCE((SELECT MAX(a.level) FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1), 0) AS INTEGER) AS level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = ?2 AND r.name = ?3 AND o.state = 'active' AND r.state IN ('active', 'disabled')
 `
@@ -449,8 +449,9 @@ type RepoAccessRow struct {
 	Owner           string
 	OwnerAvatar     string
 	OwnerVerifiedAt *int64
+	OwnerKind       string
 	OwnerVouches    int64
-	GrantLevel      int64
+	Level           int64
 }
 
 func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAccessRow, error) {
@@ -474,8 +475,9 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 		&i.Owner,
 		&i.OwnerAvatar,
 		&i.OwnerVerifiedAt,
+		&i.OwnerKind,
 		&i.OwnerVouches,
-		&i.GrantLevel,
+		&i.Level,
 	)
 	return i, err
 }

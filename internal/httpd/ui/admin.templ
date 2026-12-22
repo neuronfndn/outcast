@@ -48,6 +48,9 @@ templ AdminUsers(list []dbq.User, next string) {
 					<td>{ u.Username }</td>
 					<td>
 						{ u.State }
+						if u.Kind == "org" {
+							, organization
+						}
 						if u.IsAdmin == 1 {
 							, admin
 						}
@@ -64,7 +67,9 @@ templ AdminUsers(list []dbq.User, next string) {
 						</form>
 					</td>
 					<td>
-						if u.IsAdmin == 1 {
+						if u.Kind == "org" {
+							// Nobody signs in as an organization.
+						} else if u.IsAdmin == 1 {
 							@userAction(u.ID, "revoke-admin", "Remove admin")
 						} else {
 							@userAction(u.ID, "grant-admin", "Make admin")
@@ -76,7 +81,9 @@ templ AdminUsers(list []dbq.User, next string) {
 						}
 						if u.State == "active" {
 							@userAction(u.ID, "suspend", "Suspend")
-							@userAction(u.ID, "recovery", "Create recovery link")
+							if u.Kind == "person" {
+								@userAction(u.ID, "recovery", "Create recovery link")
+							}
 						} else {
 							@userAction(u.ID, "unsuspend", "Unsuspend")
 						}
@@ -125,6 +132,7 @@ templ AdminSettings(v settings.Values) {
 		@numField("Days an invite lasts", "invite_days", v.InviteDays)
 		<h2>Quotas</h2>
 		@numField("Repos per user", "max_repos_per_user", v.MaxReposPerUser)
+		@numField("Organizations a user can own", "max_orgs_per_user", v.MaxOrgsPerUser)
 		@numField("Storage per user in MB", "max_mb_per_user", v.MaxBytesPerUser/settings.MB)
 		@numField("Storage per repo in MB", "max_mb_per_repo", v.MaxBytesPerRepo/settings.MB)
 		@numField("Largest push in MB", "max_push_mb", v.MaxPushBytes/settings.MB)

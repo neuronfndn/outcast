@@ -24,6 +24,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/httpd"
 	"github.com/neuronfndn/outcast/internal/mail"
+	"github.com/neuronfndn/outcast/internal/org"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
@@ -128,7 +129,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Browse: browse.New(a.store), Profiles: profiles, GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}

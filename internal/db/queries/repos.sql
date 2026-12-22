@@ -6,15 +6,15 @@ SELECT * FROM repos WHERE id = ?;
 
 -- name: RepoAccess :one
 SELECT sqlc.embed(r), o.username AS owner, o.avatar AS owner_avatar, o.verified_at AS owner_verified_at,
-       CAST((SELECT COUNT(*) FROM vouches v JOIN users w ON w.id = v.by_id WHERE v.user_id = o.id AND w.state = 'active') AS INTEGER) AS owner_vouches,
-       CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(user_id)), 0) AS INTEGER) AS grant_level
+       o.kind AS owner_kind, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = o.id) AS INTEGER) AS owner_vouches,
+       CAST(COALESCE((SELECT MAX(a.level) FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)), 0) AS INTEGER) AS level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = sqlc.arg(owner) AND r.name = sqlc.arg(name) AND o.state = 'active' AND r.state IN ('active', 'disabled');
 
 -- name: ListReposFor :many
 SELECT sqlc.embed(r), o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
-AND (r.owner_id = sqlc.arg(user_id) OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = sqlc.arg(user_id)))
+AND r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
 ORDER BY o.username, r.name;
 
 -- name: ListAllRepos :many

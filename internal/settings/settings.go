@@ -23,6 +23,7 @@ type Values struct {
 	UsersCanInvite  bool   `json:"users_can_invite"`
 	InviteDays      int64  `json:"invite_days"`
 	MaxReposPerUser int64  `json:"max_repos_per_user"`
+	MaxOrgsPerUser  int64  `json:"max_orgs_per_user"`
 	MaxBytesPerUser int64  `json:"max_bytes_per_user"`
 	MaxBytesPerRepo int64  `json:"max_bytes_per_repo"`
 	MaxPushBytes    int64  `json:"max_push_bytes"`
@@ -38,7 +39,7 @@ func Defaults() Values {
 	procs := int64(min(max(runtime.NumCPU()*2, 4), 32))
 	return Values{
 		Name: "Outcast", InviteDays: 7,
-		MaxReposPerUser: 100, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
+		MaxReposPerUser: 100, MaxOrgsPerUser: 3, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
 		GitProcs: procs, GitProcsPerRepo: max(procs*3/4, 1), GitQueue: 500, GitQueueSeconds: 900, GitRunSeconds: 3600,
 	}
 }
@@ -54,6 +55,7 @@ func (v Values) Validate() error {
 	}{
 		{"invite lifetime", v.InviteDays, 1, 90},
 		{"repos per user", v.MaxReposPerUser, 0, 1e6},
+		{"organizations per user", v.MaxOrgsPerUser, 0, 1e6},
 		{"storage per user", v.MaxBytesPerUser, 0, 1 << 50},
 		{"storage per repo", v.MaxBytesPerRepo, MB, 1 << 50},
 		{"push size", v.MaxPushBytes, MB, 1 << 50},

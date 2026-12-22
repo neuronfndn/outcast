@@ -66,9 +66,23 @@ func checkName(name string) error {
 	return nil
 }
 
-const errNameTaken = fail.Invalid("You already have a repo with that name.")
+const errNameTaken = fail.Invalid("There is already a repo with that name.")
 
-func (m *Manager) Create(ctx context.Context, owner dbq.User, name string, private bool) error {
+// verifiedOrg is how much more a verified organization can have by default.
+const verifiedOrg = 4
+
+// limits returns how many repos and bytes an owner can have.
+func limits(u dbq.User, st settings.Values) (repos, bytes int64) {
+	repos, bytes = st.MaxReposPerUser, st.MaxBytesPerUser
+	if u.Kind == "org" && u.VerifiedAt != nil {
+		repos, bytes = repos*verifiedOrg, bytes*verifiedOrg
+	}
+	return or(u.MaxRepos, repos), or(u.MaxBytes, bytes)
+}
+
+// Create makes a repo for owner, which is the actor or an organization that the
+// actor is an owner of.
+func (m *Manager) Create(ctx context.Context, actorID string, owner dbq.User, name string, private bool) error {
 	if err := checkName(name); err != nil {
 		return err
 	}
@@ -78,12 +92,22 @@ func (m *Manager) Create(ctx context.Context, owner dbq.User, name string, priva
 		if err != nil {
 			return err
 		}
+		if u.State != "active" {
+			return fail.ErrNotFound
+		}
+		if u.ID != actorID {
+			if by, err := q.MemberOf(ctx, dbq.MemberOfParams{OrgID: u.ID, UserID: actorID}); errors.Is(err, sql.ErrNoRows) || err == nil && (by.AcceptedAt == nil || Access(by.Role) < Own) {
+				return fail.ErrForbidden
+			} else if err != nil {
+				return err
+			}
+		}
 		use, err := q.OwnerUsage(ctx, u.ID)
 		if err != nil {
 			return err
 		}
-		if limit := or(u.MaxRepos, m.settings.Get().MaxReposPerUser); use.Repos >= limit {
-			return fail.Invalidf("You have reached your limit of %d repos.", limit)
+		if limit, _ := limits(u, m.settings.Get()); use.Repos >= limit {
+			return fail.Invalidf("%s has reached the limit of %d repos.", u.Username, limit)
 		}
 		err = q.CreateRepo(ctx, dbq.CreateRepoParams{ID: rid, OwnerID: u.ID, Name: name, Private: flag(private), CreatedAt: time.Now().Unix()})
 		if db.IsUnique(err) {
@@ -97,7 +121,7 @@ func (m *Manager) Create(ctx context.Context, owner dbq.User, name string, priva
 	// From here a crash leaves a row in state "creating", which Reconcile removes.
 	if err := m.store.Create(ctx, rid); err != nil {
 		ctx := context.WithoutCancel(ctx)
-		return errors.Join(err, m.remove(ctx, rid, owner.ID))
+		return errors.Join(err, m.remove(ctx, rid, actorID))
 	}
 	err = m.db.Tx(ctx, func(q *dbq.Queries) error {
 		if n, err := q.SetRepoState(ctx, dbq.SetRepoStateParams{State: "active", ID: rid, FromState: "creating"}); err != nil {
@@ -105,7 +129,7 @@ func (m *Manager) Create(ctx context.Context, owner dbq.User, name string, priva
 		} else if n == 0 {
 			return errors.New("repo vanished while it was being created")
 		}
-		return events.Emit(ctx, q, EventCreated, rid, owner.ID, nil)
+		return events.Emit(ctx, q, EventCreated, rid, actorID, nil)
 	})
 	m.wake()
 	return err
@@ -202,7 +226,7 @@ func (m *Manager) SetCollaborator(ctx context.Context, r *Repo, username string,
 	}
 	return m.db.Tx(ctx, func(q *dbq.Queries) error {
 		u, err := q.UserByName(ctx, strings.TrimSpace(username))
-		if errors.Is(err, sql.ErrNoRows) || err == nil && u.State != "active" {
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (u.State != "active" || u.Kind != "person") {
 			return fail.Invalid("There is no user with that name.")
 		} else if err != nil {
 			return err
