@@ -12,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -200,12 +199,8 @@ func (s *Service) Get(ctx context.Context, a repo.Actor, r *repo.Repo, aid strin
 		v.Fix = names[v.FixRepo]
 	}
 	if len(ids) > 0 {
-		rows, err := q.UserNames(ctx, ids)
-		if err != nil {
+		if v.People, err = pull.People(ctx, q, ids); err != nil {
 			return nil, err
-		}
-		for _, u := range rows {
-			v.People[u.ID] = pull.Person{Name: u.Username, Badge: badge.Of("person", u.VerifiedAt, u.Vouches)}
 		}
 	}
 	return v, nil

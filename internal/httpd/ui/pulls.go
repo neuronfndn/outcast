@@ -149,12 +149,64 @@ func sourceName(v *pull.View) string {
 }
 
 func pullLine(p pull.Listed) string {
-	s := orDeleted(p.AuthorName) + ", " + p.Source + fromFork(p.SourceRepo) + " into " + p.Target
+	s := "#" + num(p.Number) + " by " + orDeleted(p.AuthorName) + ", from " + p.Source + fromFork(p.SourceRepo)
 	if p.State != pull.Open {
-		s = p.State + ", " + s
+		s += ", " + p.State
 	}
-	if p.StackID != "" {
-		s += ", in a stack"
+	return s + ","
+}
+
+func stateIcon(state string) string {
+	switch state {
+	case pull.Merged:
+		return "merge"
+	case pull.Closed:
+		return "close"
 	}
-	return s + ", updated " + date(p.UpdatedAt)
+	return "push"
+}
+
+func verdictIcon(v string) string {
+	if v == pull.Approve {
+		return "check"
+	}
+	return "pencil"
+}
+
+func verdictClass(v string) string {
+	if v == pull.Approve {
+		return "is-good"
+	}
+	return "is-bad"
+}
+
+func matchedNote(how string) string {
+	if s := matched(how); s != "pushed" {
+		return " (" + s + ")"
+	}
+	return ""
+}
+
+func approvalState(a pull.Approval) string {
+	switch {
+	case a.OK():
+		return "ok"
+	case a.Objected:
+		return "bad"
+	}
+	return "wait"
+}
+
+func totals(files []diff.File) (added, removed int) {
+	for _, f := range files {
+		added, removed = added+f.Added, removed+f.Removed
+	}
+	return added, removed
+}
+
+func wants(state string) string {
+	if state == pull.Open {
+		return "wants"
+	}
+	return "asked"
 }

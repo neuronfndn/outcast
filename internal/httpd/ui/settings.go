@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"cmp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 )
 
 func accountSections(mail bool) []section {
@@ -74,4 +77,13 @@ func scopeName(scope string) string {
 		return "Read and write"
 	}
 	return "Read"
+}
+
+func titleOr(title, other string) string { return cmp.Or(title, other) }
+
+func membershipText(o dbq.OrgsOfRow) string {
+	if o.VerifiedAt != nil && o.Shown == 1 {
+		return roleName(o.Role) + " · on your profile"
+	}
+	return roleName(o.Role)
 }

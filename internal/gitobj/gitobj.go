@@ -156,8 +156,13 @@ func (c Commit) Body() string {
 }
 
 // AuthorName is for display only: anyone can write any name here.
-func (c Commit) AuthorName() string {
-	n, _, _ := strings.Cut(c.Get("author"), " <")
+func (c Commit) AuthorName() string { return nameIn(c.Get("author")) }
+
+// Committer is the name of who put the commit where it is, such as in a rebase.
+func (c Commit) Committer() string { return nameIn(c.Get("committer")) }
+
+func nameIn(ident string) string {
+	n, _, _ := strings.Cut(ident, " <")
 	return strings.ToValidUTF8(n, "\uFFFD")
 }
 

@@ -166,7 +166,7 @@ func TestStackedReview(t *testing.T) {
 	if got := amy.git("kelp", "ls-files"); got != "base.txt\none.txt\nother.txt\nthree.txt\ntwo.txt" {
 		t.Errorf("files are\n%s", got)
 	}
-	amy.get(pulls).want(t, 200, "None.")
+	amy.get(pulls).want(t, 200, "No open push requests")
 	amy.get(pulls+"?state=closed").want(t, 200, "#1", "#2", "#3")
 	// Pushing merged changes again is refused by name.
 	amy.git("kelp", "push", "-q", "-f", "origin", "topic:again")
@@ -187,13 +187,13 @@ func (u *gitUser) stack(repo, branch string, names ...string) {
 		u.commit(dir, n, n+"\n", n)
 	}
 	u.git(dir, "push", "-q", "origin", branch)
-	u.post("/"+repo+"/pulls", "source", branch, "target", "main", "stack", "1").want(u.t, 200, "<h2>Stack</h2>")
+	u.post("/"+repo+"/pulls", "source", branch, "target", "main", "stack", "1").want(u.t, 200, "<h3>Stack</h3>")
 }
 
 func (u *gitUser) order(repo string, n int) string {
 	u.t.Helper()
 	p := u.get(fmt.Sprintf("/%s/pulls/%d", repo, n)).want(u.t, 200)
-	_, list, _ := strings.Cut(p.body, "<ul data-stack>")
+	_, list, _ := strings.Cut(p.body, " data-stack>")
 	list, _, _ = strings.Cut(list, "</ul>")
 	var out []string
 	for _, m := range regexp.MustCompile(`#(\d+)`).FindAllStringSubmatch(list, -1) {
@@ -293,7 +293,7 @@ func TestStackMatching(t *testing.T) {
 	amy.post(pulls, "source", "copy", "target", "main", "stack", "1").want(t, 422, "already belongs to #1")
 	// Closing one closes all; reopening brings all back.
 	amy.post(pulls+"/2/close").want(t, 200, "Closed</strong>")
-	amy.get(pulls).want(t, 200, "None.")
+	amy.get(pulls).want(t, 200, "No open push requests")
 	amy.post(pulls+"/3/reopen").want(t, 200, "Open</strong>")
 	wantOrder(2, "3 2 1")
 	// A merged ID cannot be submitted again.
@@ -509,8 +509,10 @@ func TestPullPermissions(t *testing.T) {
 	eve.post(pulls+"/1/edit", "title", "x").want(t, 403)
 	eve.post(pulls+"/1/close").want(t, 403)
 	eve.post(pulls+"/1/merge", "method", "squash", "head", oid).want(t, 403)
-	eve.get(pulls+"/1").want(t, 200, "<summary>Edit or delete</summary>")
-	amy.get(pulls+"/1").want(t, 200, "<summary>Delete</summary>")
+	eve.get(pulls+"/1").want(t, 200, `popovertarget="edit-`+id, `popovertarget="delete-`+id)
+	if p := amy.get(pulls+"/1").want(t, 200, `popovertarget="delete-`+id); strings.Contains(p.body, `"edit-`+id) {
+		t.Error("an owner is offered to edit someone else's words")
+	}
 	amy.post(pulls+"/1/comment-edit", "comment", id, "body", "forged").want(t, 403)
 	amy.post(pulls+"/1/comment-delete", "comment", id).want(t, 200, "This comment was deleted")
 	// Another site cannot act for Amy.

@@ -2,4 +2,5 @@
 export const pageBackground = `:host, pre, [data-code] {
   --diffs-light-bg: #fff !important;
   --diffs-dark-bg: #141414 !important;
+  --diffs-gap-block: 0px;
 }`;

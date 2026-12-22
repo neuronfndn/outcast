@@ -26,8 +26,6 @@ const (
 	maxNames    = 8 << 20
 	keepMonths  = 12
 	workTimeout = 2 * time.Minute
-
-	emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 )
 
 // Follower counts pushed commits and notices what language a repo is in.
@@ -174,7 +172,7 @@ func (s *Service) language(ctx context.Context, repoID string) error {
 			}
 		}
 	}
-	out, err := s.store.Diff(ctx, repoID, emptyTree, tip, repo.DiffOptions{Stat: true, Max: maxNames})
+	out, err := s.store.Diff(ctx, repoID, repo.EmptyTree, tip, repo.DiffOptions{Stat: true, Max: maxNames})
 	if errors.Is(err, repo.ErrTooLarge) {
 		return nil
 	} else if err != nil {

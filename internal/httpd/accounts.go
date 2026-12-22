@@ -245,6 +245,9 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Orgs, err = s.Orgs.Of(c.ctx(), uid); err != nil {
 		return err
 	}
+	if v.Affiliations, err = s.Orgs.AffiliationsOf(c.ctx(), uid); err != nil {
+		return err
+	}
 	return s.render(c, "Settings", ui.SettingsPage(v))
 }
 

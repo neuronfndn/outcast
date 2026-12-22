@@ -300,7 +300,7 @@ templ SettingsPage(s Settings) {
 					</form>
 				}
 			}
-			@orgList(s.Orgs)
+			@orgList(s.Orgs, s.Affiliations)
 			if s.Mail {
 				@settingsSection("email", "Email", "Optional. A confirmed address can get you back into your account.", "Add address", "add-email") {
 					<ul class="group">

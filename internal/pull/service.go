@@ -562,16 +562,36 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 
 // Person is someone who did something here.
 type Person struct {
-	Name  string
-	Badge badge.Badge
+	Name   string
+	Avatar string
+	Badge  badge.Badge
+	At     badge.Affiliation // beside their name, or empty
 }
 
 // people looks up users by ID. Deleted users are missing.
 func (s *Service) people(ctx context.Context, ids map[string]bool) (map[string]Person, error) {
-	rows, err := s.db.Read().UserNames(ctx, slices.Collect(maps.Keys(ids)))
+	return People(ctx, s.db.Read(), slices.Collect(maps.Keys(ids)))
+}
+
+// People is for other packages that name people.
+func People(ctx context.Context, q *dbq.Queries, ids []string) (map[string]Person, error) {
 	out := map[string]Person{}
-	for _, r := range rows {
-		out[r.ID] = Person{r.Username, badge.Of("person", r.VerifiedAt, r.Vouches)}
+	rows, err := q.UserNames(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	at, err := q.AffiliationsByName(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ID] = Person{Name: r.Username, Avatar: r.Avatar, Badge: badge.Of("person", r.VerifiedAt, r.Vouches)}
+	}
+	for _, a := range at {
+		if p, ok := out[a.UserID]; ok {
+			p.At = badge.Affiliation{Org: a.Username, Avatar: a.Avatar, Title: a.Title}
+			out[a.UserID] = p
+		}
+	}
+	return out, nil
 }

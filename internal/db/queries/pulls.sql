@@ -73,7 +73,7 @@ DELETE FROM pull_problems WHERE repo_id = ? AND object_id = ?;
 SELECT message FROM pull_problems WHERE repo_id = ? AND object_id = ?;
 
 -- name: UserNames :many
-SELECT u.id, u.username, u.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = u.id) AS INTEGER) AS vouches
+SELECT u.id, u.username, u.avatar, u.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = u.id) AS INTEGER) AS vouches
 FROM users u WHERE u.id IN (sqlc.slice(ids)) AND u.state <> 'deleted';
 
 -- name: OpenStacks :many

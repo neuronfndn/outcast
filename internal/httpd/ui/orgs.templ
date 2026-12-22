@@ -3,7 +3,7 @@ package ui
 import "github.com/neuronfndn/outcast/internal/db/dbq"
 
 // orgList is the part of the account settings about organizations.
-templ orgList(list []dbq.OrgsOfRow) {
+templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
 	@settingsSection("organizations", "Organizations", "Own repos together with other people.", "New organization", "new-org") {
 		<ul class="group">
 			if len(list) == 0 {
@@ -19,7 +19,10 @@ templ orgList(list []dbq.OrgsOfRow) {
 							<button class="btn btn-small btn-active" formaction={ OrgURL(o.Username) + "/accept" }>Join</button>
 						</form>
 					} else {
-						<div><strong><a href={ templ.URL(profileURL(o.Username)) }>{ o.Username }</a></strong><small>{ roleName(o.Role) }</small></div>
+						<div><strong><a href={ templ.URL(profileURL(o.Username)) }>{ o.Username }</a></strong><small>{ membershipText(o) }</small></div>
+						if o.VerifiedAt != nil {
+							@onOff(OrgURL(o.Username)+"/show", o.Shown == 1, "Show on profile", "Hide from profile")
+						}
 						if o.Role == 3 {
 							<a class="btn btn-small" href={ templ.URL(OrgURL(o.Username) + "/settings") }>Settings</a>
 						}
@@ -28,6 +31,36 @@ templ orgList(list []dbq.OrgsOfRow) {
 				</li>
 			}
 		</ul>
+		if len(at) > 0 {
+			<h3 class="group-title">Affiliations</h3>
+			<ul class="group">
+				for _, a := range at {
+					<li class="setting-row">
+						@avatar(a.Username, a.Avatar, true)
+						if a.AcceptedAt == nil {
+							<div><strong>{ a.Username }</strong><small>Wants to confirm you as { titleOr(a.Title, "an affiliate") }. Your profile will say so. It gives you no access.</small></div>
+							<form class="setting-control" method="post">
+								<input type="hidden" name="title" value={ a.Title }/>
+								<button class="btn btn-small" formaction={ OrgURL(a.Username) + "/end-affiliation" }>Decline</button>
+								<button class="btn btn-small btn-active" formaction={ OrgURL(a.Username) + "/accept-affiliation" }>Accept</button>
+							</form>
+						} else {
+							<div>
+								<strong><a href={ templ.URL(profileURL(a.Username)) }>{ a.Username }</a></strong>
+								<small>
+									{ titleOr(a.Title, "Affiliate") }
+									if a.ByName == 1 {
+										<span>· beside your name</span>
+									}
+								</small>
+							</div>
+							@onOff(OrgURL(a.Username)+"/by-name", a.ByName == 1, "Put beside name", "Take off name")
+							@remove("end-"+a.ID, templ.URL(OrgURL(a.Username)+"/end-affiliation"), "End", "End your affiliation with "+a.Username+"?", "It goes from your profile. To get it back, they have to ask you again.")
+						}
+					</li>
+				}
+			</ul>
+		}
 		@dialog("new-org", "New organization") {
 			<form method="post" action="/-/orgs">
 				<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
@@ -38,9 +71,20 @@ templ orgList(list []dbq.OrgsOfRow) {
 	}
 }
 
-templ OrgSettings(o dbq.User, list []dbq.MembersRow, me string) {
+// onOff is a button that says what it will do.
+templ onOff(action string, on bool, turnOn, turnOff string) {
+	<form method="post" action={ templ.URL(action) }>
+		if on {
+			<button class="btn btn-small" name="on" value="0">{ turnOff }</button>
+		} else {
+			<button class="btn btn-small" name="on" value="1">{ turnOn }</button>
+		}
+	</form>
+}
+
+templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesRow, public bool, me string) {
 	<div class="settings">
-		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"danger", "trash", "Delete"}})
+		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"affiliates", "shield", "Affiliates"}, {"danger", "trash", "Delete"}})
 		<div>
 			@profileSettings(o)
 			@settingsSection("people", "People", "What they may do with every repo here. Owners also manage repos, people and these settings.", "Invite someone", "invite-person") {
@@ -79,6 +123,46 @@ templ OrgSettings(o dbq.User, list []dbq.MembersRow, me string) {
 						</fieldset>
 						@dialogActions("invite-person", "Invite", "btn-active")
 					</form>
+				}
+			}
+			if o.VerifiedAt == nil {
+				@settingsSection("affiliates", "Affiliates", "Confirm people as yours, with your picture beside their name.", "", "") {
+					<div class="group"><p class="setting-row"><small>Only organizations that an admin verified can do this.</small></p></div>
+				}
+			} else {
+				@settingsSection("affiliates", "Affiliates", "People you confirm as yours. Your picture stands beside their name. It gives them no access.", "Add someone", "add-affiliate") {
+					<ul class="group">
+						if len(affiliates) == 0 {
+							<li class="setting-row"><small>Nobody yet. Contributors and former members can be affiliates too.</small></li>
+						} else if !public {
+							<li class="setting-row"><small class="is-warning">Nobody can see this until { o.Username } has a public repo.</small></li>
+						}
+						for _, a := range affiliates {
+							<li class="setting-row">
+								@avatar(a.Username, a.Avatar, false)
+								<div>
+									<strong>{ a.Username }</strong>
+									<small>
+										{ titleOr(a.Title, "Affiliate") }
+										if a.AcceptedAt == nil {
+											<span>· has not accepted yet</span>
+										}
+									</small>
+								</div>
+								@remove("unaffiliate-"+a.ID, templ.URL(OrgURL(o.Username)+"/unaffiliate"), "Remove", "Remove "+a.Username+"?", "Your picture goes from their name and profile. Their access to repos stays as it is.") {
+									<input type="hidden" name="user_id" value={ a.ID }/>
+								}
+							</li>
+						}
+					</ul>
+					@dialog("add-affiliate", "Confirm someone") {
+						<form method="post" action={ templ.URL(OrgURL(o.Username) + "/affiliate") }>
+							<label class="stacked">Username <input class="field" name="username" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+							<label class="stacked">Title, if you like <input class="field" name="title" maxlength="40" placeholder="Maintainer" autocomplete="off"/></label>
+							<small>They have to agree. To change the title later, remove them and ask again.</small>
+							@dialogActions("add-affiliate", "Ask them", "btn-active")
+						</form>
+					}
 				}
 			}
 			@settingsSection("danger", "Delete organization", "There is no way back from this.", "", "") {

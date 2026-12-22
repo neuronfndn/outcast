@@ -121,7 +121,12 @@ func TestOrganizations(t *testing.T) {
 	bob.post("/-/orgs/kelpco/showcase", "kind", "cve", "title", "CVE-2026-10007").want(t, 200) // more room
 	anon.get("/"+secret).want(t, 200, yellow)
 	anon.get("/kelpco").want(t, 200, yellow)
-	bob.get("/bob").want(t, 200, "Member of", yellow)
+	if p := bob.get("/bob").want(t, 200); strings.Contains(p.body, "Member of") {
+		t.Error("shows a membership nobody chose to show")
+	}
+	bob.post("/-/orgs/kelpco/show", "on", "1").want(t, 200, "on your profile")
+	bob.get("/bob").want(t, 200, "Member of kelpco")
+	eve.post("/-/orgs/kelpco/show", "on", "1").want(t, 404)
 
 	// Suspending or deleting it takes its repos away from everyone.
 	root.post("/-/admin/users/"+oid+"/suspend").want(t, 200)

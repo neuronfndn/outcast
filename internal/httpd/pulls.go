@@ -2,10 +2,12 @@ package httpd
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -30,6 +32,7 @@ func (s *Server) pullRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /{owner}/{repo}/pulls", post(repo.Read, s.pullOpen))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}", page(repo.Read, s.pullShow))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}/files", page(repo.Read, s.pullFiles))
+	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}/commits/{oid}", page(repo.Read, s.pullCommit))
 	m.HandleFunc("POST /{owner}/{repo}/pulls/{number}/{action}", post(repo.Read, s.pullAction))
 }
 
@@ -117,6 +120,28 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(s.pullPage(c, r), v))
+}
+
+// pullCommit shows a commit of a push request, which may be on no branch here.
+func (s *Server) pullCommit(c *reqCtx, r *repo.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, err := s.Pulls.Get(c.ctx(), c.actor(), r, n)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(v.Commits, func(x gitobj.Commit) bool { return x.OID == c.r.PathValue("oid") })
+	if i < 0 {
+		return fail.ErrNotFound
+	}
+	x, err := s.Browse.Change(c.ctx(), r, v.Commits[i])
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderRepo(c, r, ui.TabPulls, x.Subject()+" · #"+strconv.FormatInt(n, 10), ui.RepoCommit(r, x, v))
 }
 
 func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {

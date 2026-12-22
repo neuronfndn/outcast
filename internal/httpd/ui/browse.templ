@@ -3,7 +3,7 @@ package ui
 import (
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
-	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -313,7 +313,7 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, 
 				<tr>
 					<th scope="row" title={ h.Subject + "\n" + h.OID }>
 						<strong>{ h.Subject }</strong>
-						<span>{ blameLine(h) }</span>
+						<span><a href={ commitURL(r, h.OID) }>{ h.OID[:7] }</a> { blameLine(h) }</span>
 					</th>
 					<td aria-hidden="true"><pre>{ "\n" + numbersFrom(h.Start, h.Lines) }</pre></td>
 					<td><pre>{ "\n" + h.Text }</pre></td>
@@ -342,29 +342,18 @@ templ fileView(r *repo.Repo, v *browse.View, f *browse.Content, view string, cur
 	>{ label }</a>
 }
 
-templ commitRow(c gitobj.Commit) {
-	<li>
-		<div>
-			<strong>{ c.Subject() }</strong>
-			<span class="caption">{ commitLine(c) }</span>
-		</div>
-		<code>{ c.OID[:10] }</code>
-	</li>
-}
-
 templ RepoCommits(r *repo.Repo, l *browse.Log) {
 	<div class="page-head">
 		<h2 class="h3">Commits</h2>
 		@branchPicker(r, l.Branches, l.Branch.Name, func(b string) templ.SafeURL { return commitsURL(r, b, 1) })
 	</div>
 	if len(l.Commits) == 0 {
-		<p>There are no more commits.</p>
+		<div class="nothing"><p>There are no more commits.</p></div>
 	}
-	<ul class="list">
-		for _, c := range l.Commits {
-			@commitRow(c)
-		}
-	</ul>
+	for _, d := range byDay(l.Commits) {
+		<h3 class="group-title">{ d.Day }</h3>
+		@commitRows(d.Commits, func(oid string) templ.SafeURL { return commitURL(r, oid) })
+	}
 	<p class="pager">
 		if l.Page > 1 {
 			<a class="btn btn-small" href={ commitsURL(r, l.Branch.Name, l.Page-1) }>Newer</a>
@@ -375,33 +364,115 @@ templ RepoCommits(r *repo.Repo, l *browse.Log) {
 	</p>
 }
 
-templ RepoBranches(r *repo.Repo, tips []browse.Tip, total int) {
-	<div class="page-head"><h2 class="h3">Branches</h2></div>
-	if len(tips) == 0 {
-		<p>No branches yet. They show up here when someone pushes.</p>
+// RepoCommit shows a commit, as part of a push request if v is not nil.
+templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View) {
+	<script src={ asset("diff/diff.js") } type="module"></script>
+	if v != nil {
+		<p class="back">
+			<a href={ repoURL(r, "/pulls/"+num(v.Number)) }>
+				@icon("earlier")
+				#{ num(v.Number) } { v.Title }
+			</a>
+		</p>
 	}
-	<ul class="list">
-		for _, t := range tips {
-			<li>
-				<div>
-					<strong><a href={ fileURL(r, t.Name, "") }>{ text(t.Name) }</a></strong>
-					if t.Default {
-						<span class="tag">default</span>
-					}
-					<span class="caption">
-						if t.Commit.OID != "" {
-							{ t.Commit.Subject() } · { commitLine(t.Commit) }
+	<div class="page-head">
+		<h2 class="h3">{ subjectOr(x.Commit) }</h2>
+	</div>
+	<div class="bubble commit">
+		if x.Body() != "" {
+			<pre class="message">{ x.Body() }</pre>
+		}
+		<div class="commit-facts">
+			<span class="line">
+				<strong>{ x.AuthorName() }</strong>
+				if !x.Authored().IsZero() {
+					<small>
+						wrote this
+						@when(x.Authored().Unix())
+					</small>
+				}
+				if x.Committer() != "" && x.Committer() != x.AuthorName() {
+					<small>· committed by { x.Committer() }</small>
+				}
+			</span>
+			<span class="line">
+				for i, p := range x.Parents {
+					<small>
+						if i == 0 {
+							Parent
+						}
+						<a href={ commitURL(r, p) }><code>{ p[:min(10, len(p))] }</code></a>
+					</small>
+				}
+				<small>Commit <code class="whole">{ x.OID }</code></small>
+			</span>
+		</div>
+	</div>
+	if len(x.Parents) > 1 {
+		<p class="caption">This is a merge. Below is what it brought to its first parent.</p>
+	}
+	if x.TooLarge {
+		<p class="warn">This diff is too large to show here. Clone the repo and look at it with Git.</p>
+	} else if len(x.Files) == 0 {
+		<div class="nothing"><p>This commit changes no files.</p></div>
+	} else {
+		@filesSummary(x.Files)
+		@changedFiles(x.Files, nil)
+	}
+}
+
+templ branchRow(r *repo.Repo, b, main BranchRow, signedIn bool) {
+	<li>
+		@icon("branch")
+		<div>
+			<strong><a href={ fileURL(r, b.Name, "") }>{ text(b.Name) }</a></strong>
+			if b.Default {
+				<span class="tag">default</span>
+			}
+			if b.Approvals > 0 {
+				<span class="tag" title={ "Changes need " + plural(int(b.Approvals), "approval") }>needs review</span>
+			}
+			if b.Commit.OID != "" {
+				<small>
+					<a href={ commitURL(r, b.Commit.OID) }>{ subjectOr(b.Commit) }</a>
+					<span>
+						· { b.Commit.AuthorName() }
+						if !b.Commit.When().IsZero() {
+							@when(b.Commit.When().Unix())
 						}
 					</span>
-				</div>
-				<a class="quiet" href={ commitsURL(r, t.Name, 1) }>Commits</a>
-				if !t.Default && r.Access >= repo.Write {
-					<a class="btn btn-small" href={ templ.URL("/" + r.Path() + "/pulls/new?" + query("source", t.Name, "target", tips[0].Name)) }>Open push request</a>
-				}
-			</li>
+				</small>
+			}
+		</div>
+		if b.Pull > 0 {
+			<a class="tag is-open" href={ repoURL(r, "/pulls/"+num(b.Pull)) }>#{ num(b.Pull) } open</a>
+		} else if !b.Default && b.OID != main.OID && signedIn && r.Access >= repo.Write {
+			<a class="btn-flat" href={ templ.URL("/" + r.Path() + "/pulls/new?" + query("source", b.Name, "target", main.Name)) }>Open push request</a>
 		}
-	</ul>
-	if total > len(tips) {
-		<p class="caption">Showing { num(int64(len(tips))) } of { num(int64(total)) } branches.</p>
+		<a class="btn-flat" href={ commitsURL(r, b.Name, 1) }>Commits</a>
+	</li>
+}
+
+templ RepoBranches(r *repo.Repo, rows []BranchRow, total int, signedIn bool) {
+	<div class="page-head">
+		<h2 class="h3">Branches <span class="secondary">{ num(int64(total)) }</span></h2>
+	</div>
+	if len(rows) == 0 {
+		<div class="nothing"><p>No branches yet. They show up here when someone pushes.</p></div>
+	} else {
+		<ul class="group rows">
+			@branchRow(r, rows[0], rows[0], signedIn)
+		</ul>
+		if len(rows) > 1 {
+			<h3 class="group-title">Newest first</h3>
+			<ul class="group rows">
+				for _, b := range rows[1:] {
+					@branchRow(r, b, rows[0], signedIn)
+				}
+			</ul>
+		}
+	}
+	if total > len(rows) {
+		<p class="caption">Showing { num(int64(len(rows))) } of { num(int64(total)) } branches.</p>
 	}
 }

@@ -24,12 +24,16 @@ func (s *Server) orgSettings(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, o.Username, ui.OrgSettings(o, list, c.sess.User.ID))
+	affiliates, public, err := s.Orgs.Affiliates(c.ctx(), o.ID)
+	if err != nil {
+		return err
+	}
+	return s.render(c, o.Username, ui.OrgSettings(o, list, affiliates, public, c.sess.User.ID))
 }
 
 func (s *Server) orgAction(c *reqCtx) error {
 	me, name, v := c.sess.User.ID, c.r.PathValue("org"), c.r.PostFormValue
-	people := ui.OrgURL(name) + "/settings#people"
+	people, affiliates := ui.OrgURL(name)+"/settings#people", ui.OrgURL(name)+"/settings#affiliates"
 	role, _ := strconv.Atoi(v("role"))
 	switch c.r.PathValue("action") {
 	case "accept":
@@ -47,6 +51,18 @@ func (s *Server) orgAction(c *reqCtx) error {
 		return c.then(s.Orgs.SetRole(c.ctx(), me, name, v("user_id"), repo.Access(role)), people)
 	case "remove":
 		return c.then(s.Orgs.Remove(c.ctx(), me, name, v("user_id")), people)
+	case "show":
+		return c.then(s.Orgs.ShowMembership(c.ctx(), me, name, v("on") == "1"), orgsList)
+	case "affiliate":
+		return c.then(s.Orgs.Affiliate(c.ctx(), c.sess, name, v("username"), v("title")), affiliates)
+	case "unaffiliate":
+		return c.then(s.Orgs.Unaffiliate(c.ctx(), me, name, v("user_id")), affiliates)
+	case "accept-affiliation":
+		return c.then(s.Orgs.AcceptAffiliation(c.ctx(), me, name, v("title")), orgsList)
+	case "end-affiliation":
+		return c.then(s.Orgs.EndAffiliation(c.ctx(), me, name), orgsList)
+	case "by-name":
+		return c.then(s.Orgs.SetByName(c.ctx(), me, name, v("on") == "1"), orgsList)
 	case "delete":
 		if v("confirm") != name {
 			return fail.Invalid("Type the name of the organization to delete it.")

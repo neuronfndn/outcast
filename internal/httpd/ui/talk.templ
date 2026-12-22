@@ -1,0 +1,131 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/diff"
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/pull"
+)
+
+// Pieces that push requests, advisories and commits share.
+
+// when is a time in words. Hovering tells it exactly.
+templ when(unix int64) {
+	{ " " }
+	<time title={ date(unix) }>{ ago(unix) }</time>
+	{ " " }
+}
+
+templ face(p pull.Person) {
+	@avatar(p.Name, p.Avatar, false)
+}
+
+templ person(p pull.Person) {
+	<span class="name">
+		{ p.Name }
+		@checkmark(p.Badge)
+		@affiliation(p.At)
+	</span>
+}
+
+// event is something that happened, on one line between the posts.
+templ event(iconName, kind string) {
+	<div class={ "event", kind }>
+		<span class="event-icon">
+			@icon(iconName)
+		</span>
+		<div class="line">
+			{ children... }
+		</div>
+	</div>
+}
+
+// check is a line of a status box: ok, wait or bad.
+templ check(state, title string) {
+	<div class={ "check-row", "is-" + state }>
+		<span class="event-icon">
+			@icon(checkIcon(state))
+		</span>
+		<div>
+			<strong>{ title }</strong>
+			{ children... }
+		</div>
+	</div>
+}
+
+func checkIcon(state string) string {
+	switch state {
+	case "ok":
+		return "check"
+	case "bad":
+		return "close"
+	}
+	return "clock"
+}
+
+// flatButton opens a dialog.
+templ flatButton(opens, label string) {
+	<button type="button" class="btn-flat" popovertarget={ opens }>{ label }</button>
+}
+
+templ commitRows(list []gitobj.Commit, url func(oid string) templ.SafeURL) {
+	<ul class="group rows">
+		for _, c := range list {
+			<li>
+				@icon("commit")
+				<div>
+					<strong><a href={ url(c.OID) }>{ subjectOr(c) }</a></strong>
+					<small>
+						{ c.AuthorName() }
+						if !c.When().IsZero() {
+							@when(c.When().Unix())
+						}
+					</small>
+				</div>
+				<a class="oid" href={ url(c.OID) }><code>{ c.OID[:10] }</code></a>
+			</li>
+		}
+	</ul>
+}
+
+func subjectOr(c gitobj.Commit) string {
+	if s := c.Subject(); s != "" {
+		return s
+	}
+	return "(no message)"
+}
+
+templ stat(added, removed int) {
+	<span class="stat"><b class="is-added">+{ num(int64(added)) }</b> <b class="is-removed">−{ num(int64(removed)) }</b></span>
+}
+
+// changedFiles needs the script diff.js on the page, which draws the patches.
+templ changedFiles(files []diff.File, below func(diff.File) templ.Component) {
+	<div class="changes">
+		if len(files) > 1 {
+			<nav data-tree hidden aria-label="Changed files"></nav>
+		}
+		<div>
+			for _, f := range files {
+				<section data-file data-name={ f.New } data-status={ f.Status } tabindex="-1">
+					<header>
+						<h2><code>{ fileTitle(f) }</code></h2>
+						if f.Status != "modified" {
+							<span class={ "tag", templ.KV("is-open", f.Status == "added"), templ.KV("is-closed", f.Status == "deleted") }>{ f.Status }</span>
+						}
+						@stat(f.Added, f.Removed)
+					</header>
+					if f.Binary {
+						<p class="note">Binary file.</p>
+					} else if len(f.Hunks) == 0 {
+						<p class="note">No lines changed.</p>
+					} else {
+						<pre data-patch>{ patchText(f.Patch) }</pre>
+					}
+					if below != nil {
+						@below(f)
+					}
+				</section>
+			}
+		</div>
+	</div>
+}

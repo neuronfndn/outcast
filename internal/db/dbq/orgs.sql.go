@@ -7,7 +7,35 @@ package dbq
 
 import (
 	"context"
+	"strings"
 )
+
+const acceptAffiliate = `-- name: AcceptAffiliate :execrows
+UPDATE affiliates SET accepted_at = ?1,
+    by_name = NOT EXISTS (SELECT 1 FROM affiliates b WHERE b.user_id = ?2 AND b.by_name = 1)
+WHERE affiliates.org_id = ?3 AND affiliates.user_id = ?2 AND affiliates.title = ?4 AND affiliates.accepted_at IS NULL
+`
+
+type AcceptAffiliateParams struct {
+	AcceptedAt *int64
+	UserID     string
+	OrgID      string
+	Title      string
+}
+
+// The title is the one they saw. The first affiliation goes beside the name.
+func (q *Queries) AcceptAffiliate(ctx context.Context, arg AcceptAffiliateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, acceptAffiliate,
+		arg.AcceptedAt,
+		arg.UserID,
+		arg.OrgID,
+		arg.Title,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
 
 const acceptMember = `-- name: AcceptMember :execrows
 UPDATE members SET accepted_at = ? WHERE org_id = ? AND user_id = ? AND accepted_at IS NULL
@@ -25,6 +53,27 @@ func (q *Queries) AcceptMember(ctx context.Context, arg AcceptMemberParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const addAffiliate = `-- name: AddAffiliate :exec
+INSERT INTO affiliates (org_id, user_id, title, created_at) VALUES (?, ?, ?, ?)
+`
+
+type AddAffiliateParams struct {
+	OrgID     string
+	UserID    string
+	Title     string
+	CreatedAt int64
+}
+
+func (q *Queries) AddAffiliate(ctx context.Context, arg AddAffiliateParams) error {
+	_, err := q.db.ExecContext(ctx, addAffiliate,
+		arg.OrgID,
+		arg.UserID,
+		arg.Title,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const addMember = `-- name: AddMember :exec
@@ -52,6 +101,162 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	return err
 }
 
+const affiliates = `-- name: Affiliates :many
+SELECT u.id, u.username, u.avatar, a.title, a.accepted_at FROM affiliates a JOIN users u ON u.id = a.user_id
+WHERE a.org_id = ? AND u.state = 'active' ORDER BY a.accepted_at IS NULL, u.username
+`
+
+type AffiliatesRow struct {
+	ID         string
+	Username   string
+	Avatar     string
+	Title      string
+	AcceptedAt *int64
+}
+
+func (q *Queries) Affiliates(ctx context.Context, orgID string) ([]AffiliatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, affiliates, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AffiliatesRow
+	for rows.Next() {
+		var i AffiliatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Avatar,
+			&i.Title,
+			&i.AcceptedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const affiliationsByName = `-- name: AffiliationsByName :many
+SELECT a.user_id, o.username, o.avatar, a.title FROM affiliates a JOIN public_orgs o ON o.id = a.org_id
+WHERE a.by_name = 1 AND a.user_id IN (/*SLICE:ids*/?)
+`
+
+type AffiliationsByNameRow struct {
+	UserID   string
+	Username string
+	Avatar   string
+	Title    string
+}
+
+// What stands beside the names of some people.
+func (q *Queries) AffiliationsByName(ctx context.Context, ids []string) ([]AffiliationsByNameRow, error) {
+	query := affiliationsByName
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AffiliationsByNameRow
+	for rows.Next() {
+		var i AffiliationsByNameRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Username,
+			&i.Avatar,
+			&i.Title,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const affiliationsOf = `-- name: AffiliationsOf :many
+SELECT o.id, o.username, o.avatar, a.title, a.accepted_at, a.by_name FROM affiliates a JOIN users o ON o.id = a.org_id
+WHERE a.user_id = ? AND o.state = 'active' AND o.verified_at IS NOT NULL ORDER BY o.username
+`
+
+type AffiliationsOfRow struct {
+	ID         string
+	Username   string
+	Avatar     string
+	Title      string
+	AcceptedAt *int64
+	ByName     int64
+}
+
+// Someone's affiliations and requests to agree to one.
+func (q *Queries) AffiliationsOf(ctx context.Context, userID string) ([]AffiliationsOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, affiliationsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AffiliationsOfRow
+	for rows.Next() {
+		var i AffiliationsOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Avatar,
+			&i.Title,
+			&i.AcceptedAt,
+			&i.ByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearAffiliates = `-- name: ClearAffiliates :exec
+DELETE FROM affiliates WHERE org_id = ?1 OR user_id = ?1
+`
+
+func (q *Queries) ClearAffiliates(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearAffiliates, id)
+	return err
+}
+
+const clearByName = `-- name: ClearByName :exec
+UPDATE affiliates SET by_name = 0 WHERE user_id = ? AND by_name = 1
+`
+
+func (q *Queries) ClearByName(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, clearByName, userID)
+	return err
+}
+
 const clearMembers = `-- name: ClearMembers :exec
 DELETE FROM members WHERE org_id = ?1 OR user_id = ?1
 `
@@ -59,6 +264,17 @@ DELETE FROM members WHERE org_id = ?1 OR user_id = ?1
 func (q *Queries) ClearMembers(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, clearMembers, id)
 	return err
+}
+
+const countAffiliates = `-- name: CountAffiliates :one
+SELECT COUNT(*) FROM affiliates WHERE org_id = ?
+`
+
+func (q *Queries) CountAffiliates(ctx context.Context, orgID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAffiliates, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countMembers = `-- name: CountMembers :one
@@ -117,8 +333,36 @@ func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) error {
 	return err
 }
 
+const hideByName = `-- name: HideByName :execrows
+UPDATE affiliates SET by_name = 0 WHERE org_id = ? AND user_id = ?
+`
+
+type HideByNameParams struct {
+	OrgID  string
+	UserID string
+}
+
+func (q *Queries) HideByName(ctx context.Context, arg HideByNameParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, hideByName, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const isPublicOrg = `-- name: IsPublicOrg :one
+SELECT EXISTS (SELECT 1 FROM public_orgs WHERE id = ?)
+`
+
+func (q *Queries) IsPublicOrg(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isPublicOrg, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const memberOf = `-- name: MemberOf :one
-SELECT org_id, user_id, role, invited_by, created_at, accepted_at FROM members WHERE org_id = ? AND user_id = ?
+SELECT org_id, user_id, role, invited_by, created_at, accepted_at, shown FROM members WHERE org_id = ? AND user_id = ?
 `
 
 type MemberOfParams struct {
@@ -136,6 +380,7 @@ func (q *Queries) MemberOf(ctx context.Context, arg MemberOfParams) (Member, err
 		&i.InvitedBy,
 		&i.CreatedAt,
 		&i.AcceptedAt,
+		&i.Shown,
 	)
 	return i, err
 }
@@ -215,7 +460,7 @@ func (q *Queries) OnlyOwnerOf(ctx context.Context, userID string) ([]string, err
 }
 
 const orgsOf = `-- name: OrgsOf :many
-SELECT o.id, o.username, o.avatar, o.verified_at, m.role, m.accepted_at, m.invited_by FROM members m JOIN users o ON o.id = m.org_id
+SELECT o.id, o.username, o.avatar, o.verified_at, m.role, m.accepted_at, m.invited_by, m.shown FROM members m JOIN users o ON o.id = m.org_id
 WHERE m.user_id = ? AND o.state = 'active' ORDER BY o.username
 `
 
@@ -227,6 +472,7 @@ type OrgsOfRow struct {
 	Role       int64
 	AcceptedAt *int64
 	InvitedBy  string
+	Shown      int64
 }
 
 // Someone's organizations and invitations.
@@ -247,6 +493,47 @@ func (q *Queries) OrgsOf(ctx context.Context, userID string) ([]OrgsOfRow, error
 			&i.Role,
 			&i.AcceptedAt,
 			&i.InvitedBy,
+			&i.Shown,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publicAffiliationsOf = `-- name: PublicAffiliationsOf :many
+SELECT o.username, o.avatar, a.title, a.by_name FROM affiliates a JOIN public_orgs o ON o.id = a.org_id
+WHERE a.user_id = ? AND a.accepted_at IS NOT NULL ORDER BY a.by_name DESC, o.username
+`
+
+type PublicAffiliationsOfRow struct {
+	Username string
+	Avatar   string
+	Title    string
+	ByName   int64
+}
+
+func (q *Queries) PublicAffiliationsOf(ctx context.Context, userID string) ([]PublicAffiliationsOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, publicAffiliationsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicAffiliationsOfRow
+	for rows.Next() {
+		var i PublicAffiliationsOfRow
+		if err := rows.Scan(
+			&i.Username,
+			&i.Avatar,
+			&i.Title,
+			&i.ByName,
 		); err != nil {
 			return nil, err
 		}
@@ -262,19 +549,18 @@ func (q *Queries) OrgsOf(ctx context.Context, userID string) ([]OrgsOfRow, error
 }
 
 const publicOrgsOf = `-- name: PublicOrgsOf :many
-SELECT o.id, o.username, o.avatar, o.verified_at FROM members m JOIN users o ON o.id = m.org_id
-WHERE m.user_id = ? AND m.accepted_at IS NOT NULL AND o.state = 'active' AND o.verified_at IS NOT NULL
-AND EXISTS (SELECT 1 FROM repos r WHERE r.owner_id = o.id AND r.state = 'active' AND r.private = 0) ORDER BY o.username
+SELECT o.username, o.avatar FROM members m JOIN public_orgs o ON o.id = m.org_id
+WHERE m.user_id = ?1 AND m.accepted_at IS NOT NULL AND m.shown = 1
+AND NOT EXISTS (SELECT 1 FROM affiliates a WHERE a.org_id = m.org_id AND a.user_id = m.user_id AND a.accepted_at IS NOT NULL)
+ORDER BY o.username
 `
 
 type PublicOrgsOfRow struct {
-	ID         string
-	Username   string
-	Avatar     string
-	VerifiedAt *int64
+	Username string
+	Avatar   string
 }
 
-// What a visitor without an account may know: verified ones with a public repo.
+// Organizations that someone shows being a member of.
 func (q *Queries) PublicOrgsOf(ctx context.Context, userID string) ([]PublicOrgsOfRow, error) {
 	rows, err := q.db.QueryContext(ctx, publicOrgsOf, userID)
 	if err != nil {
@@ -284,12 +570,7 @@ func (q *Queries) PublicOrgsOf(ctx context.Context, userID string) ([]PublicOrgs
 	var items []PublicOrgsOfRow
 	for rows.Next() {
 		var i PublicOrgsOfRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Username,
-			&i.Avatar,
-			&i.VerifiedAt,
-		); err != nil {
+		if err := rows.Scan(&i.Username, &i.Avatar); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -301,6 +582,23 @@ func (q *Queries) PublicOrgsOf(ctx context.Context, userID string) ([]PublicOrgs
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeAffiliate = `-- name: RemoveAffiliate :execrows
+DELETE FROM affiliates WHERE org_id = ? AND user_id = ?
+`
+
+type RemoveAffiliateParams struct {
+	OrgID  string
+	UserID string
+}
+
+func (q *Queries) RemoveAffiliate(ctx context.Context, arg RemoveAffiliateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeAffiliate, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const removeMember = `-- name: RemoveMember :execrows
@@ -320,6 +618,23 @@ func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int
 	return result.RowsAffected()
 }
 
+const setByName = `-- name: SetByName :execrows
+UPDATE affiliates SET by_name = 1 WHERE org_id = ? AND user_id = ? AND accepted_at IS NOT NULL
+`
+
+type SetByNameParams struct {
+	OrgID  string
+	UserID string
+}
+
+func (q *Queries) SetByName(ctx context.Context, arg SetByNameParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setByName, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setMemberRole = `-- name: SetMemberRole :execrows
 UPDATE members SET role = ? WHERE org_id = ? AND user_id = ?
 `
@@ -332,6 +647,24 @@ type SetMemberRoleParams struct {
 
 func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setMemberRole, arg.Role, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setMemberShown = `-- name: SetMemberShown :execrows
+UPDATE members SET shown = ? WHERE org_id = ? AND user_id = ? AND accepted_at IS NOT NULL
+`
+
+type SetMemberShownParams struct {
+	Shown  int64
+	OrgID  string
+	UserID string
+}
+
+func (q *Queries) SetMemberShown(ctx context.Context, arg SetMemberShownParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMemberShown, arg.Shown, arg.OrgID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/badge"
@@ -54,8 +53,11 @@ type Profile struct {
 
 	// Members of an organization, unless the viewer is signed out.
 	Members []dbq.MembersRow
-	// Orgs are the verified organizations someone is in.
+	// Orgs are the verified organizations someone shows being in.
 	Orgs []dbq.PublicOrgsOfRow
+	// Affiliations are the ones that confirm them. The first may stand by the name.
+	Affiliations []badge.Affiliation
+	At           badge.Affiliation
 
 	Hidden bool // some work is in private repos, and its owner wants it counted
 }
@@ -120,6 +122,16 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	if p.Orgs, err = q.PublicOrgsOf(ctx, u.ID); err != nil {
 		return nil, err
+	}
+	at, err := q.PublicAffiliationsOf(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range at {
+		p.Affiliations = append(p.Affiliations, badge.Affiliation{Org: a.Username, Avatar: a.Avatar, Title: a.Title})
+		if a.ByName == 1 {
+			p.At = p.Affiliations[len(p.Affiliations)-1]
+		}
 	}
 	p.Months = lastMonths(time.Now())
 	since := p.Months[0].Start.Unix()
@@ -207,7 +219,7 @@ func (s *Service) Update(ctx context.Context, userID string, d Details) error {
 			return err
 		}
 	}
-	if strings.ContainsAny(d.Pronouns, "✓✔☑✅🗸🗹") {
+	if badge.LooksLike(d.Pronouns) {
 		return fail.Invalid("Pronouns stand beside your name, so they cannot have a checkmark.")
 	}
 	links, err := cleanLinks(d.Links)

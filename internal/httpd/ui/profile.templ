@@ -76,6 +76,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			<h1 class="h2">
 				{ p.Username }
 				@checkmark(p.Badge)
+				@affiliation(p.At)
 				if p.Pronouns != "" {
 					<span class="pronouns">{ p.Pronouns }</span>
 				}
@@ -109,14 +110,11 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						</a>
 					</li>
 				}
+				for _, a := range p.Affiliations {
+					@orgFact(a.Org, a.Avatar, a.Text())
+				}
 				for _, o := range p.Orgs {
-					<li>
-						@icon("org")
-						<a href={ templ.URL(profileURL(o.Username)) } title={ "Member of " + o.Username }>
-							<span class="sr">Member of </span>{ o.Username }
-						</a>
-						@checkmark(badge.Org)
-					</li>
+					@orgFact(o.Username, o.Avatar, "Member of "+o.Username)
 				}
 				<li>
 					@icon("calendar")
@@ -261,6 +259,26 @@ templ vouchButton(p *profile.Profile) {
 				@dialogActions("vouch", "Vouch", "btn-active")
 			</form>
 		}
+	}
+}
+
+templ orgFact(name, picture, text string) {
+	<li>
+		<a href={ templ.URL(profileURL(name)) }>
+			@avatar(name, picture, true)
+			<span class="clip">{ text }</span>
+		</a>
+	</li>
+}
+
+// affiliation is the picture of an organization that confirms someone, after
+// their name and checkmark.
+templ affiliation(a badge.Affiliation) {
+	if a.Org != "" {
+		<a class="affiliation" href={ templ.URL(profileURL(a.Org)) } title={ a.Text() + ", confirmed by " + a.Org }>
+			@avatar(a.Org, a.Avatar, true)
+			<span class="sr">({ a.Text() })</span>
+		</a>
 	}
 }
 

@@ -45,6 +45,15 @@ type AdvisoryNote struct {
 	CreatedAt  int64
 }
 
+type Affiliate struct {
+	OrgID      string
+	UserID     string
+	Title      string
+	CreatedAt  int64
+	AcceptedAt *int64
+	ByName     int64
+}
+
 type AuditLog struct {
 	ID        int64
 	ActorID   *string
@@ -162,6 +171,7 @@ type Member struct {
 	InvitedBy  string
 	CreatedAt  int64
 	AcceptedAt *int64
+	Shown      int64
 }
 
 type Notice struct {
@@ -182,6 +192,12 @@ type Passkey struct {
 	Name       string
 	Credential string
 	LastUsedAt *int64
+}
+
+type PublicOrg struct {
+	ID       string
+	Username string
+	Avatar   string
 }
 
 type Pull struct {

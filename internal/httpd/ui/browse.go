@@ -10,7 +10,9 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -123,15 +125,52 @@ func day(t time.Time) string {
 	return t.UTC().Format("2 Jan 2006")
 }
 
-func commitLine(c gitobj.Commit) string {
-	if c.OID == "" {
-		return ""
+func commitURL(r *repo.Repo, oid string) templ.SafeURL { return repoURL(r, "/commit/"+oid) }
+
+// Day is a run of commits from the same day.
+type Day struct {
+	Day     string
+	Commits []gitobj.Commit
+}
+
+func byDay(list []gitobj.Commit) []Day {
+	var out []Day
+	for _, c := range list {
+		d := day(c.When())
+		if d == "" {
+			d = "No date"
+		}
+		if len(out) == 0 || out[len(out)-1].Day != d {
+			out = append(out, Day{Day: d})
+		}
+		last := &out[len(out)-1]
+		last.Commits = append(last.Commits, c)
 	}
-	s := c.AuthorName()
-	if d := day(c.When()); d != "" {
-		s += ", " + d
+	return out
+}
+
+// BranchRow is a branch with what goes on around it.
+type BranchRow struct {
+	browse.Tip
+	Approvals int64 // that changes to it need
+	Pull      int64 // number of an open push request from it, or 0
+}
+
+func BranchRows(tips []browse.Tip, rules []dbq.ReviewRule, open []pull.Listed) []BranchRow {
+	need, from := map[string]int64{}, map[string]int64{}
+	for _, r := range rules {
+		need[r.Branch] = r.Approvals
 	}
-	return s
+	for _, p := range open {
+		if p.SourceRepo == "" {
+			from[p.Source] = p.Number // the oldest one, which is the bottom of a stack
+		}
+	}
+	out := make([]BranchRow, len(tips))
+	for i, t := range tips {
+		out[i] = BranchRow{t, need[t.Name], from[t.Name]}
+	}
+	return out
 }
 
 func firstBranches(list []browse.Branch) []browse.Branch { return list[:min(len(list), 100)] }

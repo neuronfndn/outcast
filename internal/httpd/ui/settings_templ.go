@@ -1878,7 +1878,7 @@ func SettingsPage(s Settings) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = orgList(s.Orgs).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = orgList(s.Orgs, s.Affiliations).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

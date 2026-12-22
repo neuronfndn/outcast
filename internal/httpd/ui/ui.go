@@ -22,14 +22,15 @@ type Page struct {
 }
 
 type Settings struct {
-	User      dbq.User
-	Passkeys  []account.Passkey
-	CodesLeft int64
-	Keys      []dbq.SshKey
-	Tokens    []dbq.AccessToken
-	Emails    []dbq.Email
-	Mail      bool
-	Orgs      []dbq.OrgsOfRow
+	User         dbq.User
+	Passkeys     []account.Passkey
+	CodesLeft    int64
+	Keys         []dbq.SshKey
+	Tokens       []dbq.AccessToken
+	Emails       []dbq.Email
+	Mail         bool
+	Orgs         []dbq.OrgsOfRow
+	Affiliations []dbq.AffiliationsOfRow
 }
 
 type Health struct {

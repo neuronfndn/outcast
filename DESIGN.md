@@ -154,6 +154,12 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
 - **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Files switch between Code and Blame, and Markdown also has Preview. Blame groups lines by the commit that last changed them, newest text on the right, commit on the left.
 - **Other tabs** are one centred column, 1040 wide.
+- **Lists** of branches, commits, push requests and advisories are all the same card of rows: icon, title, one quiet line below, then what one can do. Titles are dark, not blue.
+- **Branches** has the default one on top and the rest newest first, each with its last commit. A row leads to its open push request or offers to make one.
+- **Commits** are grouped by day. A commit page has the whole message, who and when, its parents, and the diff. It only opens for commits that a branch or tag still has, because one that was force-pushed away may hold a mistake; commits of a push request open from there.
+- **Push requests and advisories** read the same way: posts on the left, facts on the right (stack, reviews and revisions, or severity and versions). What people wrote is in a box; what merely happened is one line with an icon. A status box says what is left before merging or publishing. One comment box at the end has every action in its row. On phones the facts follow the posts.
+- **Editing and deleting** open dialogs. Quiet actions are plain text buttons (`.btn-flat`).
+- **Times** are in words ("2 hours ago"); hovering shows the exact time.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
 
@@ -192,7 +198,8 @@ An organization has the same page as a person, with these differences (`internal
 - Its picture is **square** with soft corners (`.avatar.is-org`); people are always round.
 - People take the place of the activity chart. Visitors without an account do not see them, and nobody sees open invitations.
 - Its settings are a page of their own, `/-/orgs/<name>/settings`, in the layout of the other settings. Joining, leaving and making one are in the account settings.
-- **Verified** ones get the yellow checkmark, 12 places in the showcase, 4 times the default limits, and "Member of" on the profiles of their people. None of it changes who may do what.
+- **Verified** ones get the yellow checkmark, 12 places in the showcase, 4 times the default limits, and may confirm people. Members choose in the account settings whether their profile says "Member of". None of it changes who may do what.
+- **Affiliates** are people whom a verified organization confirms as its own, with a title such as "Maintainer" if it likes. The person has to agree, either side can end it, and it gives no access. The small square picture of the organization stands after the checkmark on profiles, push requests and advisories, and hovering says what it means. Someone with several chooses which one stands there; the profile lists them all in words. The bar of a repo leaves it out, for lack of room. Titles cannot contain a checkmark and never change after someone agreed to them. As with the organization itself, all this shows only once it has a public repo.
 - Vouches of its own people do not count.
 
 ## Forks and imports

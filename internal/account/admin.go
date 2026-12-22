@@ -144,6 +144,7 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.ClearShowcase(ctx, userID),
 		q.ClearVouches(ctx, userID),
 		q.ClearMembers(ctx, userID),
+		q.ClearAffiliates(ctx, userID),
 		q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: userID}),
 		q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &userID}),
 		q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: userID}),

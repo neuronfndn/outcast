@@ -23,6 +23,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/tree/{rest...}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/commits/{branch...}", s.gitPage(repo.Read, s.repoCommits))
+	m.HandleFunc("GET /{owner}/{repo}/commit/{oid}", s.gitPage(repo.Read, s.repoCommit))
 	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
 	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
 	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
@@ -198,12 +199,29 @@ func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {
 	return s.renderRepo(c, r, ui.TabCode, r.Path()+" commits", ui.RepoCommits(r, l))
 }
 
+func (s *Server) repoCommit(c *reqCtx, r *repo.Repo) error {
+	x, err := s.Browse.Commit(c.ctx(), r, c.r.PathValue("oid"))
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderRepo(c, r, ui.TabCode, x.Subject()+" · "+r.Path(), ui.RepoCommit(r, x, nil))
+}
+
 func (s *Server) repoBranches(c *reqCtx, r *repo.Repo) error {
 	tips, total, err := s.Browse.Branches(c.ctx(), r)
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabBranches, r.Path()+" branches", ui.RepoBranches(r, tips, total))
+	rules, err := s.Repos.Rules(c.ctx(), r.ID)
+	if err != nil {
+		return err
+	}
+	open, err := s.Pulls.List(c.ctx(), r, true, 0)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabBranches, r.Path()+" branches", ui.RepoBranches(r, ui.BranchRows(tips, rules, open), total, !c.actor().Anonymous()))
 }
 
 // gitPage wraps repo pages that can start Git processes.

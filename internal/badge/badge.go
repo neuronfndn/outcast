@@ -1,6 +1,8 @@
 // Package badge decides who has a checkmark beside their name.
 package badge
 
+import "strings"
+
 type Badge string
 
 const (
@@ -26,3 +28,22 @@ func Of(kind string, verifiedAt *int64, vouches int64) Badge {
 	}
 	return None
 }
+
+// Affiliation is an organization that confirms someone as its own, with their
+// agreement. Its picture stands after the checkmark.
+type Affiliation struct {
+	Org, Avatar string
+	Title       string // what they do there, or empty
+}
+
+// Text says it in words.
+func (a Affiliation) Text() string {
+	if a.Title == "" {
+		return "Affiliated with " + a.Org
+	}
+	return a.Title + " at " + a.Org
+}
+
+// LooksLike reports whether a text that stands near a name could be taken for a
+// checkmark.
+func LooksLike(text string) bool { return strings.ContainsAny(text, "✓✔☑✅🗸🗹") }

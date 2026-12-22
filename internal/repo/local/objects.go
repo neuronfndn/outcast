@@ -101,6 +101,16 @@ func (s *Store) MergeBase(ctx context.Context, rid, a, b string) (string, error)
 	return strings.TrimSpace(string(out)), err
 }
 
+func (s *Store) Published(ctx context.Context, rid, commit string) (bool, error) {
+	dir, err := s.in(rid, commit)
+	if err != nil {
+		return false, err
+	}
+	out, err := s.run.Output(ctx, 100, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir,
+		Args: []string{"rev-list", "--max-count=1", commit, "--not", "--branches", "--tags"}})
+	return err == nil && len(out) == 0, err
+}
+
 func (s *Store) Diff(ctx context.Context, rid, from, to string, o repo.DiffOptions) ([]byte, error) {
 	dir, err := s.in(rid, from, to)
 	if err != nil {

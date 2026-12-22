@@ -36,6 +36,9 @@ type Store interface {
 	RevList(ctx context.Context, id string, q RevQuery) ([]string, error)
 	// MergeBase is empty when the commits share no history.
 	MergeBase(ctx context.Context, id, a, b string) (string, error)
+	// Published reports whether a branch or tag leads to a commit. Others may
+	// exist too, such as ones that were replaced by a forced push.
+	Published(ctx context.Context, id, commit string) (bool, error)
 	// Diff compares two commits or trees, or fails with ErrTooLarge.
 	Diff(ctx context.Context, id, from, to string, o DiffOptions) ([]byte, error)
 	// Blame tells which commit last changed each line of a file, in order. path
@@ -79,6 +82,9 @@ type RevQuery struct {
 	ByDate    bool
 	Skip, Max int
 }
+
+// EmptyTree is what the first commit of a repo is compared with.
+const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 type DiffOptions struct {
 	Context int
