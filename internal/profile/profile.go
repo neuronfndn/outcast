@@ -20,7 +20,7 @@ const (
 	months      = 6 // in the activity chart
 	MaxLinks    = 4
 	maxLink     = 200
-	maxShown    = 4 // repos on a profile without pins
+	maxShown    = 4 // repos on a profile without a showcase
 	maxPronouns = 30
 	maxBio      = 200
 	maxLocation = 60
@@ -40,6 +40,7 @@ type Profile struct {
 	dbq.User
 	Mine   bool // the viewer looks at their own
 	Repos  []dbq.Repo
+	Cards  []Card  // the showcase
 	Months []Month // oldest first, ending with this one
 	Hidden bool    // some work is in private repos, and its owner wants it counted
 }
@@ -67,6 +68,9 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	if viewer.Anonymous() && len(p.Repos) == 0 {
 		return nil, fail.ErrNotFound
+	}
+	if p.Cards, err = cards(ctx, q, p, viewer.UserID); err != nil {
+		return nil, err
 	}
 	p.Months = lastMonths(time.Now())
 	since := p.Months[0].Start.Unix()
@@ -130,19 +134,7 @@ func (p *Profile) month(n int64) *Month {
 	return &p.Months[i]
 }
 
-// Pinned lists pinned repos in the order they were pinned.
-func (p *Profile) Pinned() []dbq.Repo {
-	var out []dbq.Repo
-	for _, r := range p.Repos {
-		if r.PinnedAt != nil {
-			out = append(out, r)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b dbq.Repo) int { return int(*a.PinnedAt - *b.PinnedAt) })
-	return out
-}
-
-// Recent lists a few repos for a profile without pins, public ones first.
+// Recent lists a few repos for a profile without a showcase, public ones first.
 func (p *Profile) Recent() []dbq.Repo {
 	list := slices.Clone(p.Repos)
 	slices.SortStableFunc(list, func(a, b dbq.Repo) int { return int(a.Private - b.Private) })

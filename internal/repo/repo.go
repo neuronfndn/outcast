@@ -30,7 +30,6 @@ const (
 
 	maxRefsPerPush   = 5000
 	maxCollaborators = 100
-	maxPinned        = 6
 	// keepDeletedUsers is how long repos outlive their deleted owner.
 	keepDeletedUsers = 7 * 24 * time.Hour
 	abandoned        = 10 * time.Minute
@@ -166,29 +165,6 @@ func (m *Manager) SetDescription(ctx context.Context, r *Repo, text string) erro
 	}
 	return m.db.Tx(ctx, func(q *dbq.Queries) error {
 		return q.SetRepoDescription(ctx, dbq.SetRepoDescriptionParams{Description: text, ID: r.ID})
-	})
-}
-
-// SetPinned puts a repo on the profile of its owner, or takes it off.
-func (m *Manager) SetPinned(ctx context.Context, r *Repo, on bool) error {
-	if r.Access < Own {
-		return fail.ErrForbidden
-	}
-	return m.db.Tx(ctx, func(q *dbq.Queries) error {
-		if !on {
-			return q.SetRepoPinned(ctx, dbq.SetRepoPinnedParams{ID: r.ID})
-		}
-		row, err := q.RepoByID(ctx, r.ID)
-		if err != nil || row.PinnedAt != nil {
-			return err
-		}
-		if n, err := q.CountPinned(ctx, r.OwnerID); err != nil {
-			return err
-		} else if n >= maxPinned {
-			return fail.Invalidf("You can pin up to %d repos. Unpin another one first.", maxPinned)
-		}
-		now := time.Now().Unix()
-		return q.SetRepoPinned(ctx, dbq.SetRepoPinnedParams{PinnedAt: &now, ID: r.ID})
 	})
 }
 

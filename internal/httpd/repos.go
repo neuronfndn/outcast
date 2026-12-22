@@ -140,12 +140,6 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 		return c.then(s.Repos.Rename(c.ctx(), r, v("name")), "/"+r.Owner+"/"+v("name")+"/settings")
 	case "description":
 		return c.then(s.Repos.SetDescription(c.ctx(), r, v("description")), back)
-	case "pin":
-		from := "/" + r.Owner
-		if v("tab") == "repos" {
-			from += "?tab=repos"
-		}
-		return c.then(s.Repos.SetPinned(c.ctx(), r, v("on") == "1"), from)
 	case "visibility":
 		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
 	case "collaborators":

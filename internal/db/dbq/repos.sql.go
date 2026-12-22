@@ -107,7 +107,7 @@ func (q *Queries) DeleteRepoRow(ctx context.Context, id string) error {
 }
 
 const dueMaintenance = `-- name: DueMaintenance :one
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, pinned_at FROM repos
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language FROM repos
 WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0) AND maintain_after <= ?1
 AND (pushed_at <= ?2 OR COALESCE(maintained_at, created_at) <= ?3)
 ORDER BY pushed_at LIMIT 1
@@ -137,7 +137,6 @@ func (q *Queries) DueMaintenance(ctx context.Context, arg DueMaintenanceParams) 
 		&i.PullsIndex,
 		&i.Description,
 		&i.Language,
-		&i.PinnedAt,
 	)
 	return i, err
 }
@@ -165,7 +164,7 @@ func (q *Queries) FinishMaintenance(ctx context.Context, arg FinishMaintenancePa
 }
 
 const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.pinned_at, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND r.id > ?1 ORDER BY r.id LIMIT ?2
 `
 
@@ -203,7 +202,6 @@ func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]L
 			&i.Repo.PullsIndex,
 			&i.Repo.Description,
 			&i.Repo.Language,
-			&i.Repo.PinnedAt,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -294,7 +292,7 @@ func (q *Queries) ListPushIntents(ctx context.Context) ([]PushIntent, error) {
 }
 
 const listReposFor = `-- name: ListReposFor :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.pinned_at, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
 AND (r.owner_id = ?1 OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = ?1))
 ORDER BY o.username, r.name
@@ -329,7 +327,6 @@ func (q *Queries) ListReposFor(ctx context.Context, userID string) ([]ListReposF
 			&i.Repo.PullsIndex,
 			&i.Repo.Description,
 			&i.Repo.Language,
-			&i.Repo.PinnedAt,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -434,7 +431,7 @@ func (q *Queries) RenameRepo(ctx context.Context, arg RenameRepoParams) error {
 }
 
 const repoAccess = `-- name: RepoAccess :one
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.pinned_at, o.username AS owner, o.avatar AS owner_avatar,
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner, o.avatar AS owner_avatar,
        CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?1), 0) AS INTEGER) AS grant_level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = ?2 AND r.name = ?3 AND o.state = 'active' AND r.state IN ('active', 'disabled')
@@ -471,7 +468,6 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 		&i.Repo.PullsIndex,
 		&i.Repo.Description,
 		&i.Repo.Language,
-		&i.Repo.PinnedAt,
 		&i.Owner,
 		&i.OwnerAvatar,
 		&i.GrantLevel,
@@ -480,7 +476,7 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 }
 
 const repoByID = `-- name: RepoByID :one
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, pinned_at FROM repos WHERE id = ?
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language FROM repos WHERE id = ?
 `
 
 func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
@@ -501,7 +497,6 @@ func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
 		&i.PullsIndex,
 		&i.Description,
 		&i.Language,
-		&i.PinnedAt,
 	)
 	return i, err
 }

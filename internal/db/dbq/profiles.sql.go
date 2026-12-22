@@ -30,6 +30,37 @@ func (q *Queries) AddContribution(ctx context.Context, arg AddContributionParams
 	return err
 }
 
+const addShowcase = `-- name: AddShowcase :exec
+INSERT INTO showcase (id, user_id, position, kind, repo_id, pull_id, title, about, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddShowcaseParams struct {
+	ID       string
+	UserID   string
+	Position int64
+	Kind     string
+	RepoID   *string
+	PullID   string
+	Title    string
+	About    string
+	Url      string
+}
+
+func (q *Queries) AddShowcase(ctx context.Context, arg AddShowcaseParams) error {
+	_, err := q.db.ExecContext(ctx, addShowcase,
+		arg.ID,
+		arg.UserID,
+		arg.Position,
+		arg.Kind,
+		arg.RepoID,
+		arg.PullID,
+		arg.Title,
+		arg.About,
+		arg.Url,
+	)
+	return err
+}
+
 const avatarByHash = `-- name: AvatarByHash :one
 SELECT type, data FROM avatars WHERE hash = ?
 `
@@ -46,10 +77,19 @@ func (q *Queries) AvatarByHash(ctx context.Context, hash string) (AvatarByHashRo
 	return i, err
 }
 
+const clearShowcase = `-- name: ClearShowcase :exec
+DELETE FROM showcase WHERE user_id = ?
+`
+
+func (q *Queries) ClearShowcase(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, clearShowcase, userID)
+	return err
+}
+
 const commitsByMonth = `-- name: CommitsByMonth :many
 SELECT CAST(strftime('%Y%m', x.authored_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM contributions x JOIN repos r ON r.id = x.repo_id
-WHERE x.user_id = ?1 AND x.authored_at >= ?2 AND r.state = 'active'
+WHERE x.user_id = ?1 AND x.authored_at >= ?2 AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND (r.private = 0 OR r.owner_id = ?3 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3))
 GROUP BY month
 `
@@ -88,17 +128,6 @@ func (q *Queries) CommitsByMonth(ctx context.Context, arg CommitsByMonthParams) 
 	return items, nil
 }
 
-const countPinned = `-- name: CountPinned :one
-SELECT COUNT(*) FROM repos WHERE owner_id = ? AND pinned_at IS NOT NULL AND state <> 'deleting'
-`
-
-func (q *Queries) CountPinned(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPinned, ownerID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteAvatar = `-- name: DeleteAvatar :exec
 DELETE FROM avatars WHERE user_id = ?
 `
@@ -118,7 +147,7 @@ FROM (
     UNION ALL
     SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = ?1 AND o.created_at >= ?2
 ) w JOIN repos r ON r.id = w.repo_id
-WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> ?3
+WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> ?3 AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3)
 GROUP BY month
 `
@@ -159,9 +188,124 @@ func (q *Queries) HiddenByMonth(ctx context.Context, arg HiddenByMonthParams) ([
 	return items, nil
 }
 
+const mergedPull = `-- name: MergedPull :one
+SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
+WHERE p.repo_id = ?1 AND p.id = ?2 AND p.author_id = ?3 AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
+AND (r.private = 0 OR r.owner_id = ?4 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?4))
+`
+
+type MergedPullParams struct {
+	RepoID   string
+	ID       string
+	AuthorID string
+	Viewer   string
+}
+
+type MergedPullRow struct {
+	RepoID  string
+	ID      string
+	Number  int64
+	Title   string
+	Repo    string
+	Private int64
+	Owner   string
+}
+
+func (q *Queries) MergedPull(ctx context.Context, arg MergedPullParams) (MergedPullRow, error) {
+	row := q.db.QueryRowContext(ctx, mergedPull,
+		arg.RepoID,
+		arg.ID,
+		arg.AuthorID,
+		arg.Viewer,
+	)
+	var i MergedPullRow
+	err := row.Scan(
+		&i.RepoID,
+		&i.ID,
+		&i.Number,
+		&i.Title,
+		&i.Repo,
+		&i.Private,
+		&i.Owner,
+	)
+	return i, err
+}
+
+const mergedPulls = `-- name: MergedPulls :many
+SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
+WHERE p.author_id = ?1 AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
+AND (r.private = 0 OR r.owner_id = ?2 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?2))
+ORDER BY p.updated_at DESC, p.id LIMIT ?3
+`
+
+type MergedPullsParams struct {
+	AuthorID string
+	Viewer   string
+	Most     int64
+}
+
+type MergedPullsRow struct {
+	RepoID  string
+	ID      string
+	Number  int64
+	Title   string
+	Repo    string
+	Private int64
+	Owner   string
+}
+
+// What someone got merged, in repos the viewer may see. Newest first.
+func (q *Queries) MergedPulls(ctx context.Context, arg MergedPullsParams) ([]MergedPullsRow, error) {
+	rows, err := q.db.QueryContext(ctx, mergedPulls, arg.AuthorID, arg.Viewer, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MergedPullsRow
+	for rows.Next() {
+		var i MergedPullsRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.ID,
+			&i.Number,
+			&i.Title,
+			&i.Repo,
+			&i.Private,
+			&i.Owner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveShowcase = `-- name: MoveShowcase :exec
+UPDATE showcase SET position = ? WHERE id = ? AND user_id = ?
+`
+
+type MoveShowcaseParams struct {
+	Position int64
+	ID       string
+	UserID   string
+}
+
+func (q *Queries) MoveShowcase(ctx context.Context, arg MoveShowcaseParams) error {
+	_, err := q.db.ExecContext(ctx, moveShowcase, arg.Position, arg.ID, arg.UserID)
+	return err
+}
+
 const profileRepos = `-- name: ProfileRepos :many
 
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, pinned_at FROM repos r
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language FROM repos r
 WHERE r.owner_id = ?1 AND (r.state = 'active' OR (r.state = 'disabled' AND r.owner_id = ?2))
 AND (r.private = 0 OR r.owner_id = ?2 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?2))
 ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.name
@@ -172,7 +316,7 @@ type ProfileReposParams struct {
 	Viewer  string
 }
 
-// The three queries below show only what the viewer may see. Keep their
+// The queries below that take a viewer show only what the viewer may see. Keep their
 // conditions the same as in repo.Find.
 func (q *Queries) ProfileRepos(ctx context.Context, arg ProfileReposParams) ([]Repo, error) {
 	rows, err := q.db.QueryContext(ctx, profileRepos, arg.OwnerID, arg.Viewer)
@@ -198,7 +342,6 @@ func (q *Queries) ProfileRepos(ctx context.Context, arg ProfileReposParams) ([]R
 			&i.PullsIndex,
 			&i.Description,
 			&i.Language,
-			&i.PinnedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -216,7 +359,7 @@ func (q *Queries) ProfileRepos(ctx context.Context, arg ProfileReposParams) ([]R
 const pullsByMonth = `-- name: PullsByMonth :many
 SELECT CAST(strftime('%Y%m', p.created_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM pulls p JOIN repos r ON r.id = p.repo_id
-WHERE p.author_id = ?1 AND p.created_at >= ?2 AND r.state = 'active'
+WHERE p.author_id = ?1 AND p.created_at >= ?2 AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND (r.private = 0 OR r.owner_id = ?3 OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?3))
 GROUP BY month
 `
@@ -253,6 +396,23 @@ func (q *Queries) PullsByMonth(ctx context.Context, arg PullsByMonthParams) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeShowcase = `-- name: RemoveShowcase :execrows
+DELETE FROM showcase WHERE id = ? AND user_id = ?
+`
+
+type RemoveShowcaseParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) RemoveShowcase(ctx context.Context, arg RemoveShowcaseParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeShowcase, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const saveAvatar = `-- name: SaveAvatar :exec
@@ -330,20 +490,6 @@ func (q *Queries) SetRepoLanguage(ctx context.Context, arg SetRepoLanguageParams
 	return err
 }
 
-const setRepoPinned = `-- name: SetRepoPinned :exec
-UPDATE repos SET pinned_at = ? WHERE id = ?
-`
-
-type SetRepoPinnedParams struct {
-	PinnedAt *int64
-	ID       string
-}
-
-func (q *Queries) SetRepoPinned(ctx context.Context, arg SetRepoPinnedParams) error {
-	_, err := q.db.ExecContext(ctx, setRepoPinned, arg.PinnedAt, arg.ID)
-	return err
-}
-
 const setUserAvatar = `-- name: SetUserAvatar :exec
 UPDATE users SET avatar = ? WHERE id = ?
 `
@@ -356,4 +502,41 @@ type SetUserAvatarParams struct {
 func (q *Queries) SetUserAvatar(ctx context.Context, arg SetUserAvatarParams) error {
 	_, err := q.db.ExecContext(ctx, setUserAvatar, arg.Avatar, arg.ID)
 	return err
+}
+
+const showcase = `-- name: Showcase :many
+SELECT id, user_id, position, kind, repo_id, pull_id, title, about, url FROM showcase WHERE user_id = ? ORDER BY position, id
+`
+
+func (q *Queries) Showcase(ctx context.Context, userID string) ([]Showcase, error) {
+	rows, err := q.db.QueryContext(ctx, showcase, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Showcase
+	for rows.Next() {
+		var i Showcase
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Position,
+			&i.Kind,
+			&i.RepoID,
+			&i.PullID,
+			&i.Title,
+			&i.About,
+			&i.Url,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

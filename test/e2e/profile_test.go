@@ -49,7 +49,7 @@ func TestProfileShowsOnlyWhatYouMaySee(t *testing.T) {
 	amy.post("/"+secret+"/settings/description", "description", "hush hush").want(t, 200)
 	c.eventually("commits of amy", func() bool { return strings.Contains(amy.get("/amy").body, thisMonth(2, 0, 1)) })
 	c.eventually("the language", func() bool { return regexp.MustCompile(`</svg>\s*Go\s*</span>`).MatchString(amy.get("/amy").body) })
-	amy.get("/amy").want(t, 200, "secret", "hush hush", "Edit profile", "Suggested repos to pin")
+	amy.get("/amy").want(t, 200, "secret", "hush hush", "Edit profile", "Edit showcase", "Recent repos")
 
 	for _, who := range []*browser{bob, eve, root} { // not even the admin
 		for _, tab := range []string{"", "?tab=repos"} {
@@ -80,7 +80,7 @@ func TestProfileShowsOnlyWhatYouMaySee(t *testing.T) {
 	bob.get("/amy").want(t, 404)
 }
 
-func TestProfileEditAndPins(t *testing.T) {
+func TestProfileEdit(t *testing.T) {
 	c := startCast(t, nil)
 	root := c.admin()
 	amy, bob := root.invite("amy").machine("amy"), root.invite("bob")
@@ -92,22 +92,6 @@ func TestProfileEditAndPins(t *testing.T) {
 	}
 	amy.post("/-/settings/profile", "link", "javascript:alert(1)").want(t, 422)
 	amy.post("/-/settings/profile", "bio", strings.Repeat("x", 201)).want(t, 422)
-
-	for i := range 7 {
-		amy.newRepo(fmt.Sprintf("r%d", i), "public")
-	}
-	for i := range 6 {
-		amy.post(fmt.Sprintf("/amy/r%d/settings/pin", i), "on", "1").want(t, 200)
-	}
-	amy.post("/amy/r6/settings/pin", "on", "1").want(t, 422, "up to 6")
-	bob.post("/amy/r0/settings/pin", "on", "0").want(t, 403)
-	if p := bob.get("/amy").want(t, 200, "Pinned", ">r0<"); strings.Contains(p.body, ">r6<") {
-		t.Error("shows a repo that is not pinned")
-	}
-	if p := amy.post("/amy/r0/settings/pin", "on", "0", "tab", "repos").want(t, 200, "New repo"); p.path != "/amy" {
-		t.Errorf("unpinning leads to %s", p.path)
-	}
-	amy.post("/amy/r6/settings/pin", "on", "1").want(t, 200)
 }
 
 func TestAvatar(t *testing.T) {
@@ -196,4 +180,151 @@ func TestPrivateActivity(t *testing.T) {
 	if p := eve.get("/amy").want(t, 200); strings.Contains(p.body, "3 private") {
 		t.Error("still counts private work after turning it off")
 	}
+}
+
+const showcaseAdd = "/-/settings/showcase"
+
+// choice finds what a button of the add dialog sends for a repo or pull.
+func (p page) choice(t *testing.T, name string) string {
+	t.Helper()
+	m := regexp.MustCompile(`name="ref" value="([^"]+)">\s*<strong>` + regexp.QuoteMeta(name) + `<`).FindStringSubmatch(p.body)
+	if m == nil {
+		t.Fatalf("no choice %q in\n%s", name, p.body)
+	}
+	return m[1]
+}
+
+// cards lists the names of what is in a showcase, in order.
+func (p page) cards() string {
+	var out []string
+	for _, m := range regexp.MustCompile(`(?s)<li class="repo-card[^>]*>.*?<h3>.*?</svg>\s*(?:<a [^>]*>)?([^<]+)<`).FindAllStringSubmatch(p.body, -1) {
+		out = append(out, strings.TrimSpace(m[1]))
+	}
+	return strings.Join(out, ", ")
+}
+
+func (p page) cardID(t *testing.T, name string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)action="(/-/settings/showcase/[^"]+)"(?:[^<]|<[^/]|</[^f])*?aria-label="Remove ` + regexp.QuoteMeta(name) + `"`).FindStringSubmatch(p.body)
+	if m == nil {
+		t.Fatalf("no card %q in\n%s", name, p.body)
+	}
+	return m[1]
+}
+
+func TestShowcase(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, eve := root.invite("amy").machine("amy"), root.invite("eve")
+	const edit = "/amy?edit=showcase"
+	see := func(who *browser, want string) {
+		t.Helper()
+		if got := who.get("/amy").want(t, 200).cards(); got != want {
+			t.Errorf("shows %q, want %q", got, want)
+		}
+	}
+	for i := range 6 {
+		amy.newRepo(fmt.Sprintf("r%d", i), "public")
+	}
+	amy.newRepo("secret", "private")
+
+	// Only the owner gets the editor, and there are no buttons outside it.
+	amy.get(edit).want(t, 200, "Add to showcase", "Done", "0 of 6 used")
+	if p := eve.get(edit).want(t, 200, "Recent repos"); strings.Contains(p.body, "Add to showcase") || strings.Contains(p.body, "secret") {
+		t.Error("shows the editor to someone else")
+	}
+	if p := amy.get("/amy"); strings.Contains(p.body, showcaseAdd) {
+		t.Error("shows edit buttons outside the editor")
+	}
+
+	add := func(name string) page {
+		return amy.post(showcaseAdd, "kind", "repo", "ref", amy.get(edit).choice(t, name))
+	}
+	secretID, r5 := amy.get(edit).choice(t, "secret"), amy.get(edit).choice(t, "r5")
+	add("r1").want(t, 200, "Done")
+	add("secret").want(t, 200)
+	amy.post(showcaseAdd, "kind", "repo", "ref", secretID).want(t, 422, "already")
+	amy.post(showcaseAdd, "kind", "cve", "title", " cve-2026-12345 ", "about", "<b>Request</b> smuggling").want(t, 200)
+	amy.post(showcaseAdd, "kind", "link", "title", "My talk", "url", "www.example.com/talk?x=1", "about", "Waves").want(t, 200)
+	see(amy.browser, "r1, secret, CVE-2026-12345, My talk")
+	see(eve, "r1, CVE-2026-12345, My talk")
+	eve.get("/amy").want(t, 200, "Showcase", `href="https://www.cve.org/CVERecord?id=CVE-2026-12345"`, "&lt;b&gt;Request&lt;/b&gt;", `href="https://www.example.com/talk?x=1"`, "example.com/talk<", "nofollow noopener")
+
+	// Order and removal.
+	p := amy.get(edit)
+	talk := p.cardID(t, "My talk")
+	amy.post(talk, "do", "earlier").want(t, 200, "Done")
+	see(eve, "r1, My talk, CVE-2026-12345")
+	amy.post(p.cardID(t, "r1"), "do", "earlier").want(t, 200) // is first already
+	amy.post(p.cardID(t, "r1"), "do", "later").want(t, 200)
+	see(amy.browser, "secret, r1, My talk, CVE-2026-12345")
+	for _, do := range []string{"remove", "earlier"} {
+		eve.post(talk, "do", do).want(t, 404)
+	}
+	see(eve, "r1, My talk, CVE-2026-12345")
+
+	// Bad input, and things that belong to others.
+	for _, bad := range [][]string{
+		{"kind", "link", "title", "x", "url", "javascript:alert(1)"}, {"kind", "link", "title", "x", "url", "javascript://a.b/%0aalert(1)"},
+		{"kind", "link", "title", "\u202e", "url", "a.b"}, {"kind", "link", "title", strings.Repeat("x", 81), "url", "a.b"},
+		{"kind", "link", "title", "x", "url", "a.b", "about", strings.Repeat("x", 141)},
+		{"kind", "cve", "title", "CVE-2026-1"}, {"kind", "cve", "title", "CVE-2026-12345&x=<"}, {"kind", "cve", "title", "CVE-2026-12345"}, {"kind", "award"}, {},
+	} {
+		amy.post(showcaseAdd, bad...).want(t, 422)
+	}
+	eve.post(showcaseAdd, "kind", "repo", "ref", r5).want(t, 404)
+	eve.post(showcaseAdd, "kind", "repo", "ref", secretID).want(t, 404)
+	amy.post(showcaseAdd, "kind", "repo", "ref", "nope").want(t, 404)
+	c.browser().post(showcaseAdd, "kind", "cve", "title", "CVE-2026-99999").want(t, 200, "Sign in")
+
+	add("r2").want(t, 200)
+	add("r3").want(t, 200, "6 of 6 used")
+	amy.post(showcaseAdd, "kind", "repo", "ref", r5).want(t, 422, "up to 6")
+
+	// A deleted repo leaves.
+	amy.post("/amy/r1/settings/delete", "confirm", "r1").want(t, 200)
+	see(eve, "My talk, CVE-2026-12345, r2, r3")
+
+	root.post("/-/admin/users/"+root.userID("amy")+"/delete").want(t, 200)
+	eve.get("/amy").want(t, 404)
+}
+
+func TestShowcasePullRequests(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, eve := root.invite("amy").machine("amy"), root.invite("bob").machine("bob"), root.invite("eve")
+	r := amy.project("kelp", "private")
+	amy.post("/"+r+"/settings/collaborators", "username", "bob", "access", "write").want(t, 200)
+	bob.git("", "clone", "-q", c.sshURL(r), "kelp")
+	bob.git("kelp", "switch", "-q", "-c", "fix")
+	bob.commit("kelp", "fix.txt", "x", "Calm the sea")
+	bob.git("kelp", "push", "-q", "origin", "fix")
+	bob.post("/"+r+"/pulls", "source", "fix", "target", "main", "title", "Calm the sea").want(t, 200)
+	if strings.Contains(bob.get("/bob?edit=showcase").body, `value="pull"/><button`) {
+		t.Error("offers a push request that is not merged")
+	}
+	bob.merge(r, 1, "squash").want(t, 200)
+	ref := bob.get("/bob?edit=showcase").want(t, 200).choice(t, "Calm the sea")
+	for _, who := range []*browser{amy.browser, eve} { // not theirs
+		who.post(showcaseAdd, "kind", "pull", "ref", ref).want(t, 404)
+	}
+	bob.post(showcaseAdd, "kind", "pull", "ref", ref).want(t, 200)
+	bob.post(showcaseAdd, "kind", "pull", "ref", ref).want(t, 422, "already")
+	amy.get("/bob").want(t, 200, "Calm the sea", "Merged into amy/kelp", `href="/amy/kelp/pulls/1"`)
+	for _, who := range []*browser{eve, root} {
+		if p := who.get("/bob").want(t, 200); strings.Contains(p.body, "Calm") || strings.Contains(p.body, "kelp") || strings.Contains(p.body, "Showcase") {
+			t.Errorf("leaks a private push request:\n%s", p.body)
+		}
+	}
+	amy.post("/"+r+"/settings/visibility", "visibility", "public").want(t, 200)
+	eve.get("/bob").want(t, 200, "Calm the sea")
+
+	// Nothing remains to see once the owner of the repo is suspended.
+	uid := root.userID("amy")
+	root.post("/-/admin/users/"+uid+"/suspend").want(t, 200)
+	if p := eve.get("/bob").want(t, 200); strings.Contains(p.body, "Calm") || strings.Contains(p.body, "<td>1</td>") {
+		t.Error("shows work in a repo of someone suspended")
+	}
+	p := bob.get("/bob?edit=showcase").want(t, 200, "No longer available")
+	bob.post(p.cardID(t, "this card"), "do", "remove").want(t, 200, "0 of 6 used")
 }

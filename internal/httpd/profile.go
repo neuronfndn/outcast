@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 
@@ -20,9 +21,41 @@ func (s *Server) profilePage(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	repos := c.r.URL.Query().Get("tab") == "repos"
-	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component { return ui.ProfileShell(pg, p, repos) })
+	var tab string
+	var add profile.Choices
+	switch q := c.r.URL.Query(); {
+	case q.Get("tab") == "repos":
+		tab = "repos"
+	case q.Get("edit") == "showcase" && p.Mine:
+		tab = "edit"
+		if add, err = s.Profiles.Choices(c.ctx(), p); err != nil {
+			return err
+		}
+	}
+	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component { return ui.ProfileShell(pg, p, tab, add) })
 }
+
+func (s *Server) showcaseAdd(c *reqCtx) error {
+	v := c.r.PostFormValue
+	repo, pull, _ := strings.Cut(v("ref"), "/")
+	err := s.Profiles.AddCard(c.ctx(), c.sess.User.ID, profile.NewCard{Kind: v("kind"), Repo: repo, Pull: pull, Title: v("title"), About: v("about"), URL: v("url")})
+	return c.then(err, showcaseURL(c))
+}
+
+func (s *Server) showcaseChange(c *reqCtx) error {
+	user, card := c.sess.User.ID, c.r.PathValue("id")
+	switch c.r.PostFormValue("do") {
+	case "remove":
+		return c.then(s.Profiles.RemoveCard(c.ctx(), user, card), showcaseURL(c))
+	case "earlier":
+		return c.then(s.Profiles.MoveCard(c.ctx(), user, card, -1), showcaseURL(c))
+	case "later":
+		return c.then(s.Profiles.MoveCard(c.ctx(), user, card, 1), showcaseURL(c))
+	}
+	return fail.ErrNotFound
+}
+
+func showcaseURL(c *reqCtx) string { return "/" + c.sess.User.Username + "?edit=showcase#showcase" }
 
 func (s *Server) profileSave(c *reqCtx) error {
 	v := c.r.PostFormValue

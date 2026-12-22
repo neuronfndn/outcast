@@ -181,7 +181,6 @@ type Repo struct {
 	PullsIndex       int64
 	Description      string
 	Language         string
-	PinnedAt         *int64
 }
 
 type Session struct {
@@ -197,6 +196,18 @@ type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt int64
+}
+
+type Showcase struct {
+	ID       string
+	UserID   string
+	Position int64
+	Kind     string
+	RepoID   *string
+	PullID   string
+	Title    string
+	About    string
+	Url      string
 }
 
 type SshKey struct {

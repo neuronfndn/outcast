@@ -14,7 +14,7 @@ DELETE FROM avatars WHERE user_id = ?;
 -- name: AvatarByHash :one
 SELECT type, data FROM avatars WHERE hash = ?;
 
--- The three queries below show only what the viewer may see. Keep their
+-- The queries below that take a viewer show only what the viewer may see. Keep their
 -- conditions the same as in repo.Find.
 
 -- name: ProfileRepos :many
@@ -26,14 +26,14 @@ ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.name;
 -- name: CommitsByMonth :many
 SELECT CAST(strftime('%Y%m', x.authored_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM contributions x JOIN repos r ON r.id = x.repo_id
-WHERE x.user_id = sqlc.arg(user_id) AND x.authored_at >= sqlc.arg(since) AND r.state = 'active'
+WHERE x.user_id = sqlc.arg(user_id) AND x.authored_at >= sqlc.arg(since) AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
 GROUP BY month;
 
 -- name: PullsByMonth :many
 SELECT CAST(strftime('%Y%m', p.created_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM pulls p JOIN repos r ON r.id = p.repo_id
-WHERE p.author_id = sqlc.arg(user_id) AND p.created_at >= sqlc.arg(since) AND r.state = 'active'
+WHERE p.author_id = sqlc.arg(user_id) AND p.created_at >= sqlc.arg(since) AND r.state = 'active' AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
 GROUP BY month;
 
@@ -49,7 +49,7 @@ FROM (
     UNION ALL
     SELECT o.id, o.created_at FROM repos o WHERE o.owner_id = sqlc.arg(user_id) AND o.created_at >= sqlc.arg(since)
 ) w JOIN repos r ON r.id = w.repo_id
-WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> sqlc.arg(viewer)
+WHERE r.state = 'active' AND r.private = 1 AND r.owner_id <> sqlc.arg(viewer) AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_id AND u.state = 'active')
 AND NOT EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer))
 GROUP BY month;
 
@@ -62,8 +62,31 @@ UPDATE repos SET language = ? WHERE id = ?;
 -- name: SetRepoDescription :exec
 UPDATE repos SET description = ? WHERE id = ?;
 
--- name: SetRepoPinned :exec
-UPDATE repos SET pinned_at = ? WHERE id = ?;
+-- name: Showcase :many
+SELECT * FROM showcase WHERE user_id = ? ORDER BY position, id;
 
--- name: CountPinned :one
-SELECT COUNT(*) FROM repos WHERE owner_id = ? AND pinned_at IS NOT NULL AND state <> 'deleting';
+-- name: AddShowcase :exec
+INSERT INTO showcase (id, user_id, position, kind, repo_id, pull_id, title, about, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: MoveShowcase :exec
+UPDATE showcase SET position = ? WHERE id = ? AND user_id = ?;
+
+-- name: RemoveShowcase :execrows
+DELETE FROM showcase WHERE id = ? AND user_id = ?;
+
+-- name: ClearShowcase :exec
+DELETE FROM showcase WHERE user_id = ?;
+
+-- name: MergedPulls :many
+-- What someone got merged, in repos the viewer may see. Newest first.
+SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
+WHERE p.author_id = sqlc.arg(author_id) AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
+AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)))
+ORDER BY p.updated_at DESC, p.id LIMIT sqlc.arg(most);
+
+-- name: MergedPull :one
+SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username AS owner
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
+WHERE p.repo_id = sqlc.arg(repo_id) AND p.id = sqlc.arg(id) AND p.author_id = sqlc.arg(author_id) AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
+AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)));

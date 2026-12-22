@@ -65,6 +65,21 @@ func Describe(link string) Link {
 	return Link{URL: link, Label: strings.TrimSuffix(host+"/"+page, "/")}
 }
 
+func cleanLink(l string) (string, error) {
+	if l = strings.TrimSpace(l); !strings.Contains(l, "://") {
+		l = "https://" + l
+	}
+	u, err := url.Parse(l)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || !strings.Contains(u.Hostname(), ".") || u.User != nil ||
+		strings.ContainsFunc(u.Host, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return "", fail.Invalid("Links must be web addresses, such as https://example.com.")
+	}
+	if l = u.String(); len(l) > maxLink {
+		return "", fail.Invalidf("A link can be up to %d characters.", maxLink)
+	}
+	return l, nil
+}
+
 // cleanLinks checks links and joins them for storage. Empty ones are skipped.
 func cleanLinks(list []string) (string, error) {
 	var out []string
@@ -72,17 +87,9 @@ func cleanLinks(list []string) (string, error) {
 		if l = strings.TrimSpace(l); l == "" {
 			continue
 		}
-		if !strings.Contains(l, "://") {
-			l = "https://" + l
-		}
-		u, err := url.Parse(l)
-		if err != nil || u.Scheme != "https" && u.Scheme != "http" || !strings.Contains(u.Hostname(), ".") || u.User != nil ||
-			strings.ContainsFunc(u.Host, func(r rune) bool { return !unicode.IsPrint(r) }) {
-			return "", fail.Invalid("Links must be web addresses, such as https://example.com.")
-		}
-		l = u.String()
-		if len(l) > maxLink {
-			return "", fail.Invalidf("A link can be up to %d characters.", maxLink)
+		l, err := cleanLink(l)
+		if err != nil {
+			return "", err
 		}
 		out = append(out, l)
 	}

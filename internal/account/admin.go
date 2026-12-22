@@ -111,6 +111,7 @@ func (s *Service) DeleteUser(ctx context.Context, sess *Session, userID string) 
 			q.SetProfile(ctx, dbq.SetProfileParams{ID: u.ID}),
 			q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{ID: u.ID}),
 			q.DeleteAvatar(ctx, u.ID),
+			q.ClearShowcase(ctx, u.ID),
 			q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &u.ID}),
 			q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: u.ID}),
 			q.SetUserState(ctx, dbq.SetUserStateParams{State: "deleted", DeletedAt: &now, ID: u.ID}),

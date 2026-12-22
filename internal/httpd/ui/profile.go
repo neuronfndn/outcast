@@ -33,21 +33,53 @@ func linkSlots(u dbq.User) []string {
 
 func repoCount(n int) string { return strconv.Itoa(n) }
 
-func pinnedTitle(p *profile.Profile) string {
-	switch {
-	case len(p.Pinned()) > 0:
-		return "Pinned"
-	case p.Mine:
-		return "Suggested repos to pin"
+func editShowcase(name string) string { return profileURL(name) + "?edit=showcase#showcase" }
+
+func pullPath(owner, repo string, n int64) string {
+	return "/" + owner + "/" + repo + "/pulls/" + strconv.FormatInt(n, 10)
+}
+
+func showcaseTitle(p *profile.Profile, editing bool) string {
+	if editing || hasShowcase(p) {
+		return "Showcase"
 	}
 	return "Recent repos"
 }
 
-func featured(p *profile.Profile) []dbq.Repo {
-	if list := p.Pinned(); len(list) > 0 {
-		return list
+func hasShowcase(p *profile.Profile) bool {
+	return slices.ContainsFunc(p.Cards, func(c profile.Card) bool { return !c.Gone() })
+}
+
+// shownCards is the showcase, or else some recent repos.
+func shownCards(p *profile.Profile) []profile.Card {
+	var out []profile.Card
+	for _, c := range p.Cards {
+		if !c.Gone() {
+			out = append(out, c)
+		}
 	}
-	return p.Recent()
+	if len(out) == 0 {
+		for _, r := range p.Recent() {
+			out = append(out, profile.Card{Kind: profile.KindRepo, Repo: &r})
+		}
+	}
+	return out
+}
+
+func cardIcon(kind string) string {
+	return map[string]string{profile.KindRepo: "repo", profile.KindPull: "push", profile.KindCVE: "shield", profile.KindLink: "link"}[kind]
+}
+
+func cardName(c profile.Card) string {
+	switch {
+	case c.Gone():
+		return "this card"
+	case c.Repo != nil:
+		return c.Repo.Name
+	case c.Pull != nil:
+		return c.Pull.Title
+	}
+	return c.Title
 }
 
 func pushedAt(r dbq.Repo) string {
