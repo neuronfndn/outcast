@@ -1,0 +1,107 @@
+// Package settings holds what admins change from the panel, stored in SQLite.
+package settings
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"runtime"
+	"sync/atomic"
+	"time"
+
+	"github.com/neuronfndn/outcast/internal/db"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+)
+
+const (
+	MB = int64(1) << 20
+	GB = int64(1) << 30
+)
+
+type Values struct {
+	Name            string `json:"name"`
+	UsersCanInvite  bool   `json:"users_can_invite"`
+	InviteDays      int64  `json:"invite_days"`
+	MaxReposPerUser int64  `json:"max_repos_per_user"`
+	MaxBytesPerUser int64  `json:"max_bytes_per_user"`
+	MaxBytesPerRepo int64  `json:"max_bytes_per_repo"`
+	MaxPushBytes    int64  `json:"max_push_bytes"`
+	GitProcs        int64  `json:"git_procs"`          // heavy Git processes at once
+	GitProcsPerRepo int64  `json:"git_procs_per_repo"` // of those, for one repo
+	GitQueue        int64  `json:"git_queue"`          // requests allowed to wait
+	GitQueueSeconds int64  `json:"git_queue_seconds"`  // longest wait
+	GitRunSeconds   int64  `json:"git_run_seconds"`    // longest run
+}
+
+// Defaults suit a small server.
+func Defaults() Values {
+	procs := int64(min(max(runtime.NumCPU()*2, 4), 32))
+	return Values{
+		Name: "Outcast", InviteDays: 7,
+		MaxReposPerUser: 100, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
+		GitProcs: procs, GitProcsPerRepo: max(procs*3/4, 1), GitQueue: 500, GitQueueSeconds: 900, GitRunSeconds: 3600,
+	}
+}
+
+func (v Values) Validate() error {
+	if v.Name == "" || len(v.Name) > 80 {
+		return fmt.Errorf("the name must be 1 to 80 characters")
+	}
+	for _, f := range []struct {
+		name     string
+		v        int64
+		min, max int64
+	}{
+		{"invite lifetime", v.InviteDays, 1, 90},
+		{"repos per user", v.MaxReposPerUser, 0, 1e6},
+		{"storage per user", v.MaxBytesPerUser, 0, 1 << 50},
+		{"storage per repo", v.MaxBytesPerRepo, MB, 1 << 50},
+		{"push size", v.MaxPushBytes, MB, 1 << 50},
+		{"Git processes", v.GitProcs, 1, 1024},
+		{"Git processes per repo", v.GitProcsPerRepo, 1, 1024},
+		{"Git queue length", v.GitQueue, 0, 100000},
+		{"Git queue wait", v.GitQueueSeconds, 1, 86400},
+		{"Git run time", v.GitRunSeconds, 10, 86400},
+	} {
+		if f.v < f.min || f.v > f.max {
+			return fmt.Errorf("%s must be between %d and %d", f.name, f.min, f.max)
+		}
+	}
+	return nil
+}
+
+const key = "instance"
+
+// Store caches the current values so readers never touch the database.
+type Store struct{ cur atomic.Pointer[Values] }
+
+func Load(ctx context.Context, d *db.DB) (*Store, error) {
+	v := Defaults()
+	rows, err := d.Read().GetSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.Key == key {
+			if err := json.Unmarshal([]byte(r.Value), &v); err != nil {
+				return nil, fmt.Errorf("stored settings: %w", err)
+			}
+		}
+	}
+	s := &Store{}
+	s.cur.Store(&v)
+	return s, nil
+}
+
+func (s *Store) Get() Values { return *s.cur.Load() }
+
+// Save writes v in a transaction. Call Apply once it has committed.
+func (s *Store) Save(ctx context.Context, q *dbq.Queries, v Values) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return q.SetSetting(ctx, dbq.SetSettingParams{Key: key, Value: string(b), UpdatedAt: time.Now().Unix()})
+}
+
+func (s *Store) Apply(v Values) { s.cur.Store(&v) }

@@ -1,0 +1,152 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/settings"
+)
+
+templ adminNav() {
+	<p>
+		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/invites">Invites</a> |
+		<a href="/-/admin/settings">Settings</a> | <a href="/-/admin/audit">Audit log</a>
+	</p>
+}
+
+templ AdminHealth(h Health) {
+	@adminNav()
+	for _, p := range h.Problems {
+		<p><strong>{ p }</strong></p>
+	}
+	<dl>
+		<dt>Git</dt>
+		<dd>{ h.Git }</dd>
+		<dt>Disk</dt>
+		<dd>{ size(h.DiskFree) } free of { size(h.DiskTotal) }</dd>
+		<dt>Database</dt>
+		<dd>{ size(h.Database) }</dd>
+		<dt>Background jobs</dt>
+		<dd>{ num(h.Jobs) } waiting, { num(h.DeadJobs) } given up</dd>
+	</dl>
+}
+
+templ userAction(id, action, text string) {
+	<form method="post" action={ templ.URL("/-/admin/users/" + id + "/" + action) }><button>{ text }</button></form>
+}
+
+templ AdminUsers(list []dbq.User, next string) {
+	@adminNav()
+	<p><a href="/-/admin/invites">Invite someone</a></p>
+	<table>
+		<thead><tr><th>User</th><th>State</th><th>Joined</th><th>Limits (empty for default)</th><th>Actions</th></tr></thead>
+		<tbody>
+			for _, u := range list {
+				<tr>
+					<td>{ u.Username }</td>
+					<td>
+						{ u.State }
+						if u.IsAdmin == 1 {
+							, admin
+						}
+					</td>
+					<td>{ date(u.CreatedAt) }</td>
+					<td>
+						<form method="post" action={ templ.URL("/-/admin/users/" + u.ID + "/limits") }>
+							<label>Repos <input name="max_repos" type="number" min="0" value={ numOr(u.MaxRepos, 1) }/></label>
+							<label>Storage in MB <input name="max_mb" type="number" min="0" value={ numOr(u.MaxBytes, settings.MB) }/></label>
+							<button>Save</button>
+						</form>
+					</td>
+					<td>
+						if u.IsAdmin == 1 {
+							@userAction(u.ID, "revoke-admin", "Remove admin")
+						} else {
+							@userAction(u.ID, "grant-admin", "Make admin")
+						}
+						if u.State == "active" {
+							@userAction(u.ID, "suspend", "Suspend")
+							@userAction(u.ID, "recovery", "Create recovery link")
+						} else {
+							@userAction(u.ID, "unsuspend", "Unsuspend")
+						}
+						<details>
+							<summary>Delete</summary>
+							<p>Removes the account now and its repos after 7 days.</p>
+							@userAction(u.ID, "delete", "Delete "+u.Username)
+						</details>
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	if next != "" {
+		<p><a href={ templ.URL("/-/admin/users?after=" + next) }>Next page</a></p>
+	}
+}
+
+templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
+	@adminNav()
+	@inviteForm(mail)
+	<ul>
+		for _, r := range list {
+			<li>
+				{ r.Invite.Note }, by { r.Creator }: { inviteState(r.Invite, now) }
+				if r.UsedByName != nil {
+					by { *r.UsedByName }
+				}
+				if inviteOpen(r.Invite, now) {
+					<form method="post" action={ templ.URL("/-/invites/" + r.Invite.ID + "/revoke") }><button>Revoke</button></form>
+				}
+			</li>
+		}
+	</ul>
+}
+
+templ numField(label, name string, v int64) {
+	<p><label>{ label } <input name={ name } type="number" min="0" required value={ num(v) }/></label></p>
+}
+
+templ AdminSettings(v settings.Values) {
+	@adminNav()
+	<form method="post" action="/-/admin/settings">
+		<p><label>Name of this Cast <input name="name" required maxlength="80" value={ v.Name }/></label></p>
+		<p><label><input type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/> Every user can invite people</label></p>
+		@numField("Days an invite lasts", "invite_days", v.InviteDays)
+		<h2>Quotas</h2>
+		@numField("Repos per user", "max_repos_per_user", v.MaxReposPerUser)
+		@numField("Storage per user in MB", "max_mb_per_user", v.MaxBytesPerUser/settings.MB)
+		@numField("Storage per repo in MB", "max_mb_per_repo", v.MaxBytesPerRepo/settings.MB)
+		@numField("Largest push in MB", "max_push_mb", v.MaxPushBytes/settings.MB)
+		<h2>Git processes</h2>
+		@numField("At once", "git_procs", v.GitProcs)
+		@numField("At once for one repo", "git_procs_per_repo", v.GitProcsPerRepo)
+		@numField("Requests that may wait", "git_queue", v.GitQueue)
+		@numField("Longest wait in seconds", "git_queue_seconds", v.GitQueueSeconds)
+		@numField("Longest run in seconds", "git_run_seconds", v.GitRunSeconds)
+		<p><button>Save</button></p>
+	</form>
+}
+
+templ AdminAudit(list []dbq.AuditLog, next int64) {
+	@adminNav()
+	<table>
+		<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+		<tbody>
+			for _, a := range list {
+				<tr>
+					<td>{ date(a.CreatedAt) }</td>
+					<td>{ a.ActorName }</td>
+					<td>{ a.Action }</td>
+					<td>{ a.Target }</td>
+					<td>
+						if a.Detail != "null" {
+							<code>{ a.Detail }</code>
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	if next != 0 {
+		<p><a href={ templ.URL("/-/admin/audit?before=" + num(next)) }>Older</a></p>
+	}
+}

@@ -4,6 +4,43 @@
 
 package dbq
 
+type AccessToken struct {
+	ID         string
+	UserID     string
+	Name       string
+	Hash       string
+	Scope      string
+	CreatedAt  int64
+	ExpiresAt  *int64
+	LastUsedAt *int64
+}
+
+type AuditLog struct {
+	ID        int64
+	ActorID   *string
+	ActorName string
+	Action    string
+	Target    string
+	Detail    string
+	CreatedAt int64
+}
+
+type Ceremony struct {
+	Hash      string
+	Kind      string
+	UserID    *string
+	Data      string
+	ExpiresAt int64
+}
+
+type Email struct {
+	ID         string
+	UserID     string
+	Address    string
+	VerifiedAt *int64
+	CreatedAt  int64
+}
+
 type Event struct {
 	ID        int64
 	Type      string
@@ -27,8 +64,88 @@ type EventDelivery struct {
 	LastError string
 }
 
+type Identity struct {
+	ID        string
+	UserID    string
+	Type      string
+	Subject   string
+	CreatedAt int64
+}
+
+type Invite struct {
+	ID        string
+	Hash      string
+	CreatedBy string
+	Note      string
+	CreatedAt int64
+	ExpiresAt int64
+	RevokedAt *int64
+	UsedAt    *int64
+	UsedBy    *string
+}
+
+type Link struct {
+	Hash      string
+	Kind      string
+	UserID    *string
+	EmailID   *string
+	CreatedAt int64
+	ExpiresAt int64
+}
+
+type Notice struct {
+	ID        string
+	UserID    string
+	Body      string
+	CreatedAt int64
+}
+
+type Passkey struct {
+	IdentityID string
+	Name       string
+	Credential string
+	LastUsedAt *int64
+}
+
+type RecoveryCode struct {
+	UserID string
+	Hash   string
+	UsedAt *int64
+}
+
+type Session struct {
+	Hash      string
+	UserID    string
+	CreatedAt int64
+	ExpiresAt int64
+	PasskeyAt int64
+	Recovery  int64
+}
+
 type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt int64
+}
+
+type SshKey struct {
+	ID          string
+	UserID      string
+	Name        string
+	Fingerprint string
+	PublicKey   string
+	CreatedAt   int64
+	LastUsedAt  *int64
+}
+
+type User struct {
+	ID         string
+	Username   string
+	WebauthnID []byte
+	IsAdmin    int64
+	State      string
+	MaxRepos   *int64
+	MaxBytes   *int64
+	CreatedAt  int64
+	DeletedAt  *int64
 }

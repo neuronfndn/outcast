@@ -43,23 +43,31 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if cmd != "serve" && cmd != "admin-link" {
+		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
+	}
+	cfg, err := config.Load(*path, os.Getenv)
+	if err != nil {
+		return err
+	}
+	log, err := newLogger(cfg)
+	if err != nil {
+		return err
+	}
 	switch cmd {
-	case "serve":
-		cfg, err := config.Load(*path, os.Getenv)
+	case "admin-link":
+		link, err := app.AdminLink(ctx, cfg, log)
 		if err != nil {
 			return err
 		}
-		log, err := newLogger(cfg)
-		if err != nil {
-			return err
-		}
-		a, err := app.New(ctx, cfg, log)
+		fmt.Printf("Open this link within an hour to create a new admin:\n\n  %s\n", link)
+		return nil
+	default:
+		a, err := app.New(ctx, cfg, log, os.Stdout)
 		if err != nil {
 			return err
 		}
 		return a.Run(ctx)
-	default:
-		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
 }
 

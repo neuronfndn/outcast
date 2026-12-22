@@ -1,25 +1,363 @@
 // Package httpd serves the web UI and Git over HTTP.
+//
+// Everything that belongs to the Cast itself lives under /-/. Usernames cannot
+// start with a hyphen, so those routes can never clash with /{owner}/{repo}.
 package httpd
 
 import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/config"
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/settings"
 )
 
+//go:embed static
+var static embed.FS
+
+const maxForm = 256 << 10
+
 type Deps struct {
-	Log *slog.Logger
+	Log      *slog.Logger
+	Config   *config.Config
+	Accounts *account.Service
+	Settings *settings.Store
+	Health   func(ctx context.Context) ui.Health
 }
 
-type Server struct{ Deps }
+type Server struct {
+	Deps
+	csrf *http.CrossOriginProtection
+}
 
-func New(d Deps) *Server { return &Server{d} }
+func New(d Deps) (*Server, error) {
+	s := &Server{Deps: d, csrf: http.NewCrossOriginProtection()}
+	return s, s.csrf.AddTrustedOrigin(d.Config.PublicURL)
+}
+
+// ctx is one request to a page.
+type reqCtx struct {
+	w    http.ResponseWriter
+	r    *http.Request
+	sess *account.Session // nil when signed out
+}
+
+func (c *reqCtx) ctx() context.Context { return c.r.Context() }
+
+type handler func(c *reqCtx) error
 
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
-	return s.logged(mux)
+	sys := http.NewServeMux()
+	s.routes(sys)
+	repos := http.NewServeMux()
+	repos.HandleFunc("GET /{$}", s.page(s.home))
+	repos.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
+
+	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/-/") {
+			sys.ServeHTTP(w, r)
+			return
+		}
+		repos.ServeHTTP(w, r)
+	})
+	return s.logged(secure(s.Config.Secure(), root))
+}
+
+func (s *Server) routes(m *http.ServeMux) {
+	m.HandleFunc("GET /-/healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
+	files := http.StripPrefix("/-/", http.FileServerFS(static))
+	m.HandleFunc("GET /-/static/{file}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		files.ServeHTTP(w, r)
+	})
+	m.HandleFunc("/-/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
+
+	m.HandleFunc("GET /-/setup/{code}", s.page(s.signupPage("setup")))
+	m.HandleFunc("GET /-/invite/{code}", s.page(s.signupPage("invite")))
+	m.HandleFunc("POST /-/signup/begin", s.api(s.signupBegin))
+	m.HandleFunc("POST /-/signup/finish", s.api(s.signupFinish))
+	m.HandleFunc("GET /-/login", s.page(s.loginPage))
+	m.HandleFunc("POST /-/login/begin", s.api(s.loginBegin))
+	m.HandleFunc("POST /-/login/finish", s.api(s.loginFinish))
+	m.HandleFunc("GET /-/recover", s.page(s.recoverPage))
+	m.HandleFunc("POST /-/recover/code", s.page(s.recoverCode))
+	m.HandleFunc("POST /-/recover/email", s.page(s.recoverEmail))
+	m.HandleFunc("GET /-/recover/{code}", s.page(s.recoverLinkPage))
+	m.HandleFunc("POST /-/recover/{code}", s.page(s.recoverLink))
+
+	// Recovery sessions may use only these.
+	m.HandleFunc("POST /-/logout", s.recovering(s.logout))
+	m.HandleFunc("GET /-/passkeys/new", s.recovering(s.newPasskeyPage))
+	m.HandleFunc("POST /-/passkeys/begin", s.api(s.signedIn(s.passkeyBegin)))
+	m.HandleFunc("POST /-/passkeys/finish", s.api(s.signedIn(s.passkeyFinish)))
+
+	m.HandleFunc("GET /-/reauth", s.user(s.reauthPage))
+	m.HandleFunc("POST /-/reauth/begin", s.api(s.signedIn(s.reauthBegin)))
+	m.HandleFunc("POST /-/reauth/finish", s.api(s.signedIn(s.reauthFinish)))
+	m.HandleFunc("GET /-/settings", s.user(s.settingsPage))
+	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
+	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))
+	m.HandleFunc("POST /-/settings/keys", s.user(s.keyAdd))
+	m.HandleFunc("POST /-/settings/keys/{id}/remove", s.user(s.keyRemove))
+	m.HandleFunc("POST /-/settings/tokens", s.user(s.tokenAdd))
+	m.HandleFunc("POST /-/settings/tokens/{id}/remove", s.user(s.tokenRemove))
+	m.HandleFunc("POST /-/settings/emails", s.user(s.emailAdd))
+	m.HandleFunc("POST /-/settings/emails/{id}/remove", s.user(s.emailRemove))
+	m.HandleFunc("GET /-/verify-email/{code}", s.user(s.verifyPage))
+	m.HandleFunc("POST /-/verify-email/{code}", s.user(s.verify))
+	m.HandleFunc("POST /-/settings/logout-others", s.user(s.logoutOthers))
+	m.HandleFunc("POST /-/notices/{id}/dismiss", s.user(s.noticeDismiss))
+	m.HandleFunc("GET /-/invites", s.user(s.invitesPage))
+	m.HandleFunc("POST /-/invites", s.user(s.inviteCreate))
+	m.HandleFunc("POST /-/invites/{id}/revoke", s.user(s.inviteRevoke))
+
+	m.HandleFunc("GET /-/admin", s.admin(s.adminHealth))
+	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
+	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
+	m.HandleFunc("GET /-/admin/invites", s.admin(s.adminInvites))
+	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminSettingsPage))
+	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminSettingsSave))
+	m.HandleFunc("GET /-/admin/audit", s.admin(s.adminAudit))
+}
+
+func (s *Server) cookieName(base string) string {
+	if s.Config.Secure() {
+		return "__Host-" + base // browsers then insist on Secure, Path=/ and no Domain
+	}
+	return base
+}
+
+func (s *Server) setCookie(w http.ResponseWriter, base, value string, life time.Duration) {
+	c := &http.Cookie{Name: s.cookieName(base), Value: value, Path: "/", HttpOnly: true, Secure: s.Config.Secure(), SameSite: http.SameSiteLaxMode}
+	if value == "" {
+		c.MaxAge = -1
+	} else {
+		c.MaxAge = int(life.Seconds())
+	}
+	http.SetCookie(w, c)
+}
+
+func (s *Server) cookie(r *http.Request, base string) string {
+	c, err := r.Cookie(s.cookieName(base))
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+const (
+	sessionCookie  = "outcast_session"
+	ceremonyCookie = "outcast_ceremony"
+)
+
+func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error) {
+	c := &reqCtx{w: w, r: r}
+	if err := s.csrf.Check(r); err != nil {
+		return c, fail.Invalid("This request came from another site, so it was refused.")
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	sess, err := s.Accounts.Session(r.Context(), s.cookie(r, sessionCookie))
+	if err != nil && !errors.Is(err, fail.ErrNotFound) {
+		return c, err
+	}
+	c.sess = sess
+	return c, nil
+}
+
+// page wraps a handler that answers with HTML.
+func (s *Server) page(h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := s.context(w, r)
+		if err == nil {
+			err = h(c)
+		}
+		if err != nil {
+			s.pageError(c, err)
+		}
+	}
+}
+
+func (s *Server) pageError(c *reqCtx, err error) {
+	var inv fail.Invalid
+	status, msg := http.StatusInternalServerError, "Something went wrong. The error was logged."
+	switch {
+	case errors.As(err, &inv):
+		status, msg = http.StatusUnprocessableEntity, inv.Error()
+	case errors.Is(err, fail.ErrNotFound):
+		status, msg = http.StatusNotFound, "Not found."
+	case errors.Is(err, fail.ErrForbidden):
+		status, msg = http.StatusForbidden, "You do not have permission to do that."
+	case errors.Is(err, fail.ErrBusy):
+		c.w.Header().Set("Retry-After", "10")
+		status, msg = http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."
+	case errors.Is(err, fail.ErrReauth):
+		http.Redirect(c.w, c.r, "/-/reauth?next="+url.QueryEscape(refererPath(c.r)), http.StatusSeeOther)
+		return
+	default:
+		s.Log.Error("request failed", "route", c.r.Pattern, "err", err)
+	}
+	s.renderStatus(c, status, "Problem", ui.Problem(msg))
+}
+
+// refererPath is the local page a form was sent from.
+func refererPath(r *http.Request) string {
+	u, err := url.Parse(r.Referer())
+	if err != nil || u.Host != r.Host {
+		return "/"
+	}
+	return safeNext(u.RequestURI())
+}
+
+// safeNext keeps redirects on this Cast.
+func safeNext(p string) string {
+	u, err := url.Parse(p)
+	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t") {
+		return "/"
+	}
+	return p
+}
+
+func (s *Server) recovering(h handler) http.HandlerFunc {
+	return s.page(func(c *reqCtx) error {
+		if c.sess == nil {
+			http.Redirect(c.w, c.r, "/-/login", http.StatusSeeOther)
+			return nil
+		}
+		return h(c)
+	})
+}
+
+// user wraps pages for signed-in users.
+func (s *Server) user(h handler) http.HandlerFunc {
+	return s.recovering(func(c *reqCtx) error {
+		if c.sess.Recovery {
+			http.Redirect(c.w, c.r, "/-/passkeys/new", http.StatusSeeOther)
+			return nil
+		}
+		return h(c)
+	})
+}
+
+// admin wraps admin pages. To anyone else they do not exist.
+func (s *Server) admin(h handler) http.HandlerFunc {
+	return s.page(func(c *reqCtx) error {
+		if c.sess == nil || c.sess.Recovery || !c.sess.IsAdmin() {
+			return fail.ErrNotFound
+		}
+		return h(c)
+	})
+}
+
+func (s *Server) signedIn(h handler) handler {
+	return func(c *reqCtx) error {
+		if c.sess == nil {
+			return fail.Invalid("Sign in first.")
+		}
+		return h(c)
+	}
+}
+
+// api wraps the JSON endpoints used by passkey scripts.
+func (s *Server) api(h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := s.context(w, r)
+		if err == nil {
+			if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t != "application/json" {
+				err = fail.Invalid("Expected JSON.")
+			} else {
+				err = h(c)
+			}
+		}
+		if err == nil {
+			return
+		}
+		status, msg := http.StatusInternalServerError, "Something went wrong."
+		var inv fail.Invalid
+		switch {
+		case errors.As(err, &inv):
+			status, msg = http.StatusUnprocessableEntity, inv.Error()
+		case errors.Is(err, fail.ErrNotFound):
+			status, msg = http.StatusNotFound, "This link is no longer valid."
+		case errors.Is(err, fail.ErrReauth):
+			status, msg = http.StatusForbidden, "Confirm it is you first, then try again."
+		case errors.Is(err, fail.ErrBusy):
+			status, msg = http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."
+		default:
+			s.Log.Error("request failed", "route", r.Pattern, "err", err)
+		}
+		writeJSON(w, status, map[string]string{"error": msg})
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	return json.NewEncoder(w).Encode(v)
+}
+
+func readJSON(c *reqCtx, v any) error {
+	if err := json.NewDecoder(c.r.Body).Decode(v); err != nil {
+		return fail.Invalid("The request could not be read.")
+	}
+	return nil
+}
+
+func (s *Server) render(c *reqCtx, title string, body templ.Component) error {
+	return s.renderStatus(c, http.StatusOK, title, body)
+}
+
+func (s *Server) renderStatus(c *reqCtx, status int, title string, body templ.Component) error {
+	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
+	if c.sess != nil && !c.sess.Recovery {
+		p.User, p.Admin, p.Invite = c.sess.User.Username, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
+	}
+	var b bytes.Buffer // render first, so a failure can still become an error page
+	if err := ui.Layout(p, body).Render(c.ctx(), &b); err != nil {
+		s.Log.Error("render", "title", title, "err", err)
+		http.Error(c.w, "Something went wrong.", http.StatusInternalServerError)
+		return nil
+	}
+	c.w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	c.w.Header().Set("Cache-Control", "no-store")
+	c.w.WriteHeader(status)
+	c.w.Write(b.Bytes())
+	return nil
+}
+
+func (c *reqCtx) redirect(to string) error {
+	http.Redirect(c.w, c.r, to, http.StatusSeeOther)
+	return nil
+}
+
+func secure(https bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if https {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type statusWriter struct {
@@ -52,7 +390,10 @@ func (s *Server) logged(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		defer func() {
-			if p := recover(); p != nil && p != http.ErrAbortHandler {
+			if p := recover(); p != nil {
+				if p == http.ErrAbortHandler {
+					panic(p)
+				}
 				s.Log.Error("panic", "route", r.Pattern, "err", p, "stack", string(debug.Stack()))
 				if sw.status == 0 {
 					http.Error(sw, "Something went wrong.", http.StatusInternalServerError)

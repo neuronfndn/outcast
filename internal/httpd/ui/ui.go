@@ -1,0 +1,89 @@
+// Package ui holds the HTML templates.
+package ui
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+)
+
+type Page struct {
+	Title, Cast   string
+	User          string
+	Admin, Invite bool
+}
+
+type Settings struct {
+	Passkeys  []account.Passkey
+	CodesLeft int64
+	Keys      []dbq.SshKey
+	Tokens    []dbq.AccessToken
+	Emails    []dbq.Email
+	Mail      bool
+}
+
+type Health struct {
+	Version, Git        string
+	DiskFree, DiskTotal uint64
+	Database            int64
+	Jobs, DeadJobs      int64
+	Problems            []string
+}
+
+func date(unix int64) string { return time.Unix(unix, 0).UTC().Format("2006-01-02 15:04 UTC") }
+
+func dateOr(unix *int64, none string) string {
+	if unix == nil {
+		return none
+	}
+	return date(*unix)
+}
+
+func timeOr(t time.Time, none string) string {
+	if t.IsZero() {
+		return none
+	}
+	return date(t.Unix())
+}
+
+func num(n int64) string { return strconv.FormatInt(n, 10) }
+
+func numOr(n *int64, unit int64) string {
+	if n == nil {
+		return ""
+	}
+	return num(*n / unit)
+}
+
+func size[T int64 | uint64](n T) string {
+	f, unit := float64(n), "B"
+	for _, u := range []string{"KB", "MB", "GB", "TB"} {
+		if f < 1024 {
+			break
+		}
+		f, unit = f/1024, u
+	}
+	if unit == "B" {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", f, unit)
+}
+
+func inviteState(i dbq.Invite, now int64) string {
+	switch {
+	case i.UsedAt != nil:
+		return "used " + date(*i.UsedAt)
+	case i.RevokedAt != nil:
+		return "revoked"
+	case i.ExpiresAt <= now:
+		return "expired"
+	}
+	return "open until " + date(i.ExpiresAt)
+}
+
+func inviteOpen(i dbq.Invite, now int64) bool {
+	return i.UsedAt == nil && i.RevokedAt == nil && i.ExpiresAt > now
+}

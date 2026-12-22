@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,22 +16,49 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
+	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/events"
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/httpd"
+	"github.com/neuronfndn/outcast/internal/mail"
+	"github.com/neuronfndn/outcast/internal/settings"
 )
 
 const shutdownGrace = 20 * time.Second
 
 type App struct {
-	cfg  *config.Config
-	log  *slog.Logger
-	db   *db.DB
-	bus  *events.Bus
-	http *http.Server
-	ln   net.Listener
+	cfg      *config.Config
+	log      *slog.Logger
+	console  io.Writer
+	git      gitproc.Version
+	db       *db.DB
+	bus      *events.Bus
+	mail     *mail.Mailer
+	accounts *account.Service
+	http     *http.Server
+	ln       net.Listener
+	offered  bool // a setup link was printed; used only by offerSetup
+}
+
+// AdminLink issues a new setup link, for when every admin is locked out. It
+// works while the server is running.
+func AdminLink(ctx context.Context, cfg *config.Config, log *slog.Logger) (string, error) {
+	d, err := openDB(ctx, cfg)
+	if err != nil {
+		return "", err
+	}
+	defer d.Close()
+	st, err := settings.Load(ctx, d)
+	if err != nil {
+		return "", err
+	}
+	acc, err := account.New(d, cfg, st, mail.New(cfg, log), log)
+	if err != nil {
+		return "", err
+	}
+	return acc.SetupLink(ctx)
 }
 
 func openDB(ctx context.Context, cfg *config.Config) (*db.DB, error) {
@@ -41,14 +69,15 @@ func openDB(ctx context.Context, cfg *config.Config) (*db.DB, error) {
 }
 
 // New opens the database and binds listeners, so setup errors surface early.
-func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (_ *App, err error) {
+// Setup links are printed to console.
+func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.Writer) (_ *App, err error) {
 	gitPath, v, err := gitproc.Find(ctx)
 	if err != nil {
 		return nil, err
 	}
 	log.Info("found git", "path", gitPath, "version", v.String())
 
-	a := &App{cfg: cfg, log: log}
+	a := &App{cfg: cfg, log: log, console: console, git: v}
 	defer func() {
 		if err != nil {
 			a.close()
@@ -57,9 +86,21 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (_ *App, err
 	if a.db, err = openDB(ctx, cfg); err != nil {
 		return nil, err
 	}
+	st, err := settings.Load(ctx, a.db)
+	if err != nil {
+		return nil, err
+	}
+	a.mail = mail.New(cfg, log)
+	if a.accounts, err = account.New(a.db, cfg, st, a.mail, log); err != nil {
+		return nil, err
+	}
 	a.bus = events.NewBus(a.db, log)
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Health: a.health})
+	if err != nil {
+		return nil, err
+	}
 	a.http = &http.Server{
-		Handler:           httpd.New(httpd.Deps{Log: log}).Handler(),
+		Handler:           web.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
@@ -90,9 +131,15 @@ func (a *App) Run(ctx context.Context) error {
 	defer stopWork()
 	var work sync.WaitGroup
 	work.Go(func() { a.bus.Run(workCtx) })
+	work.Go(func() { a.mail.Run(workCtx) })
+	work.Go(func() { a.every(workCtx, 5*time.Second, "setup link", a.offerSetup) })
+	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
 
 	failed := make(chan error, 2)
 	go func() { failed <- a.serveHTTP() }()
+	if a.cfg.Local() {
+		a.log.Info("this Cast is only reachable at localhost; set public_url to its https address before creating accounts elsewhere, because passkeys are tied to the domain")
+	}
 	a.log.Info("Cast is running", "url", a.cfg.PublicURL, "http", a.ln.Addr().String())
 
 	var err error
@@ -130,4 +177,41 @@ func (a *App) serveHTTP() error {
 		return nil
 	}
 	return err
+}
+
+// every runs fn now and then at each interval until ctx ends.
+func (a *App) every(ctx context.Context, d time.Duration, name string, fn func(context.Context) error) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		if err := fn(ctx); err != nil && ctx.Err() == nil {
+			a.log.Error("background task failed", "task", name, "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// offerSetup prints a setup link while nobody can administer the Cast, and a
+// new one when it expires unused.
+func (a *App) offerSetup(ctx context.Context) error {
+	need, err := a.accounts.NeedsAdmin(ctx)
+	if err != nil || !need || a.offered && a.linkValid(ctx) {
+		return err
+	}
+	link, err := a.accounts.SetupLink(ctx)
+	if err != nil {
+		return err
+	}
+	a.offered = true
+	fmt.Fprintf(a.console, "\nThis Cast has no admin yet. Open this link within an hour to create one:\n\n  %s\n\n", link)
+	return nil
+}
+
+func (a *App) linkValid(ctx context.Context) bool {
+	ok, err := a.accounts.HasSetupLink(ctx)
+	return err != nil || ok
 }
