@@ -1,0 +1,958 @@
+{
+ "collections": [
+  {
+   "name": "Collection 1",
+   "modes": [
+    {
+     "name": "Mode 1",
+     "modeId": "456:0"
+    }
+   ]
+  },
+  {
+   "name": "Threads palette",
+   "modes": [
+    {
+     "name": "Light",
+     "modeId": "39:0"
+    },
+    {
+     "name": "Dark",
+     "modeId": "42:0"
+    }
+   ]
+  },
+  {
+   "name": "UBI colour palette",
+   "modes": [
+    {
+     "name": "Mode 1",
+     "modeId": "1667:0"
+    }
+   ]
+  }
+ ],
+ "variables": [
+  [
+   "VariableID:581:405",
+   "gray text #2",
+   [
+    "#999999",
+    "#999999"
+   ]
+  ],
+  [
+   "VariableID:581:406",
+   "white",
+   [
+    "#ffffff",
+    "#000000"
+   ]
+  ],
+  [
+   "VariableID:581:407",
+   "gray #2",
+   [
+    "#f5f5f5",
+    "#1e1e1e"
+   ]
+  ],
+  [
+   "VariableID:581:408",
+   "black",
+   [
+    "#000000",
+    "#ffffff"
+   ]
+  ],
+  [
+   "VariableID:581:409",
+   "gray text #1",
+   [
+    "#a1a1a1",
+    "#a1a1a1"
+   ]
+  ],
+  [
+   "VariableID:581:410",
+   "gray text #3",
+   [
+    "#a1a1a1",
+    "#a1a1a1"
+   ]
+  ],
+  [
+   "VariableID:581:763",
+   "gray #1",
+   [
+    "#d9d9d9",
+    "#333638"
+   ]
+  ],
+  [
+   "VariableID:1414:469",
+   "Pastel Orange",
+   [
+    "#f8ba92"
+   ]
+  ],
+  [
+   "VariableID:1414:470",
+   "Pastel Pink",
+   [
+    "#f892e4"
+   ]
+  ],
+  [
+   "VariableID:1414:471",
+   "Pastel Blue",
+   [
+    "#92b2f8"
+   ]
+  ],
+  [
+   "VariableID:1414:472",
+   "Pastel Green",
+   [
+    "#92f8b4"
+   ]
+  ],
+  [
+   "VariableID:1414:473",
+   "Pastel Yellow",
+   [
+    "#e0f892"
+   ]
+  ],
+  [
+   "VariableID:1414:474",
+   "Pastel Cyan",
+   [
+    "#92f8ef"
+   ]
+  ],
+  [
+   "VariableID:1415:575",
+   "Chef [color]",
+   [
+    "#f68052"
+   ]
+  ],
+  [
+   "VariableID:1415:576",
+   "Chef Highlight",
+   [
+    "#f68052/0.45"
+   ]
+  ],
+  [
+   "VariableID:1667:197",
+   "Dark/Red",
+   [
+    "#ff3a58"
+   ]
+  ],
+  [
+   "VariableID:1667:198",
+   "Dark/Orange",
+   [
+    "#ff911c"
+   ]
+  ],
+  [
+   "VariableID:1667:199",
+   "Dark/Yellow",
+   [
+    "#ffd231"
+   ]
+  ],
+  [
+   "VariableID:1667:200",
+   "Dark/Green",
+   [
+    "#84e547"
+   ]
+  ],
+  [
+   "VariableID:1667:201",
+   "Dark/Blue",
+   [
+    "#23a0ff"
+   ]
+  ],
+  [
+   "VariableID:1667:202",
+   "Dark/Purple",
+   [
+    "#e358f6"
+   ]
+  ],
+  [
+   "VariableID:1667:203",
+   "Dark/UI/Background",
+   [
+    "#141414"
+   ]
+  ],
+  [
+   "VariableID:1667:204",
+   "Dark/UI/On surface",
+   [
+    "#f9f9f9"
+   ]
+  ],
+  [
+   "VariableID:1667:205",
+   "Dark/UI/Text",
+   [
+    "#f9f9f9/0.64"
+   ]
+  ],
+  [
+   "VariableID:1667:206",
+   "Dark/UI/Secondary",
+   [
+    "#f9f9f9/0.45"
+   ]
+  ],
+  [
+   "VariableID:1667:207",
+   "Light/Red",
+   [
+    "#ff0037"
+   ]
+  ],
+  [
+   "VariableID:1667:208",
+   "Light/Orange",
+   [
+    "#f76700"
+   ]
+  ],
+  [
+   "VariableID:1667:209",
+   "Light/Yellow",
+   [
+    "#c08700"
+   ]
+  ],
+  [
+   "VariableID:1667:210",
+   "Light/Green",
+   [
+    "#41a900"
+   ]
+  ],
+  [
+   "VariableID:1667:211",
+   "Light/Blue",
+   [
+    "#0090ff"
+   ]
+  ],
+  [
+   "VariableID:1667:212",
+   "Purple",
+   [
+    "#a938d6"
+   ]
+  ],
+  [
+   "VariableID:1667:213",
+   "Light/UI/Background",
+   [
+    "#f9f9f9"
+   ]
+  ],
+  [
+   "VariableID:1667:214",
+   "Light/UI/On surface",
+   [
+    "#2a2a2a"
+   ]
+  ],
+  [
+   "VariableID:1667:215",
+   "Light/UI/Text",
+   [
+    "#2a2a2a/0.8"
+   ]
+  ],
+  [
+   "VariableID:1667:216",
+   "Light/UI/Secondary",
+   [
+    "#2a2a2a/0.45"
+   ]
+  ]
+ ],
+ "paint": [
+  [
+   "Metallic Black",
+   [
+    {
+     "type": "GRADIENT_RADIAL",
+     "gradientStops": [
+      {
+       "color": "#414141/0",
+       "position": 0
+      },
+      {
+       "color": "#1d1d1d",
+       "position": 1
+      }
+     ],
+     "gradientTransform": [
+      [
+       0,
+       1.02,
+       0
+      ],
+      [
+       -1.02,
+       0,
+       1.01
+      ]
+     ]
+    }
+   ],
+   "cards go wow"
+  ],
+  [
+   "Glossy Gold",
+   [
+    "#ecca66/0.75"
+   ],
+   "Mainly card text idk"
+  ],
+  [
+   "Holo",
+   [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "color": "#ffeebf",
+       "position": 0
+      },
+      {
+       "color": "#fbcade",
+       "position": 0.17
+      },
+      {
+       "color": "#dfedfe",
+       "position": 0.39
+      },
+      {
+       "color": "#f3fdce",
+       "position": 1
+      }
+     ],
+     "gradientTransform": [
+      [
+       1.41,
+       0,
+       -0.2
+      ],
+      [
+       0,
+       1.41,
+       -0.2
+      ]
+     ]
+    }
+   ],
+   ""
+  ],
+  [
+   "partially W &B",
+   [
+    {
+     "type": "GRADIENT_LINEAR",
+     "gradientStops": [
+      {
+       "color": "#000000",
+       "position": 0
+      },
+      {
+       "color": "#ffffff",
+       "position": 1
+      }
+     ],
+     "gradientTransform": [
+      [
+       0,
+       0.41,
+       0
+      ],
+      [
+       -0.41,
+       0,
+       0.71
+      ]
+     ]
+    }
+   ],
+   ""
+  ],
+  [
+   "UBI/Dark/UI/Button fill",
+   [
+    {
+     "type": "GRADIENT_LINEAR",
+     "blendMode": "HARD_LIGHT",
+     "gradientStops": [
+      {
+       "color": "#707070",
+       "position": 0
+      },
+      {
+       "color": "#707070",
+       "position": 1
+      }
+     ],
+     "gradientTransform": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       -1,
+       0,
+       1
+      ]
+     ]
+    },
+    "#ffffff/0.05 hidden LINEAR_DODGE"
+   ],
+   ""
+  ],
+  [
+   "UBI/Dark/Active button fill",
+   [
+    {
+     "type": "GRADIENT_LINEAR",
+     "blendMode": "HARD_LIGHT",
+     "gradientStops": [
+      {
+       "color": "#aaaaaa",
+       "position": 0
+      },
+      {
+       "color": "#616161",
+       "position": 1
+      }
+     ],
+     "gradientTransform": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       -1,
+       0,
+       1
+      ]
+     ]
+    },
+    "#cdcdcd HARD_LIGHT",
+    "#9f9f9f HARD_LIGHT",
+    "#ff0000/0.2 hidden SATURATION"
+   ],
+   ""
+  ]
+ ],
+ "text": [
+  [
+   "Display",
+   "Inter Semi Bold",
+   56,
+   {
+    "unit": "PERCENT",
+    "value": 100
+   },
+   {
+    "unit": "PERCENT",
+    "value": -5
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Heading 1",
+   "Inter Semi Bold",
+   42,
+   {
+    "unit": "AUTO"
+   },
+   {
+    "unit": "PERCENT",
+    "value": -2.5
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Heading 2",
+   "Inter Semi Bold",
+   32,
+   {
+    "unit": "AUTO"
+   },
+   {
+    "unit": "PERCENT",
+    "value": -2.5
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Heading 3",
+   "Inter Semi Bold",
+   24,
+   {
+    "unit": "AUTO"
+   },
+   {
+    "unit": "PERCENT",
+    "value": -2.5
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Label",
+   "Inter Regular",
+   16,
+   {
+    "unit": "PERCENT",
+    "value": 150
+   },
+   {
+    "unit": "PERCENT",
+    "value": 0
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Label (Active)",
+   "Inter Medium",
+   16,
+   {
+    "unit": "AUTO"
+   },
+   {
+    "unit": "PERCENT",
+    "value": 0
+   },
+   "ORIGINAL",
+   ""
+  ],
+  [
+   "Caption",
+   "Inter Regular",
+   14,
+   {
+    "unit": "PERCENT",
+    "value": 150
+   },
+   {
+    "unit": "PERCENT",
+    "value": 0
+   },
+   "ORIGINAL",
+   ""
+  ]
+ ],
+ "effects": [
+  [
+   "button v2",
+   [
+    {
+     "type": "DROP_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 1,
+     "color": "#ffffff/0.12",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 6,
+     "color": "#ffffff/0.16",
+     "offset": {
+      "x": 0,
+      "y": -4
+     },
+     "spread": -3,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.2",
+     "offset": {
+      "x": 0,
+      "y": 4
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.16",
+     "offset": {
+      "x": 0,
+      "y": -3
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 11,
+     "color": "#ffffff/0.15",
+     "offset": {
+      "x": 0,
+      "y": 28
+     },
+     "spread": -20,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "visible": false,
+     "radius": 0,
+     "color": "#000000/0.34",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 4,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": -4,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    }
+   ],
+   ""
+  ],
+  [
+   "button v4",
+   [
+    {
+     "type": "BACKGROUND_BLUR",
+     "radius": 19.9,
+     "blurType": "NORMAL"
+    },
+    {
+     "type": "DROP_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.16",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    },
+    {
+     "type": "DROP_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": -1,
+      "y": 0
+     },
+     "spread": 0,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.2",
+     "offset": {
+      "x": 0,
+      "y": -4
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 12,
+     "color": "#ffffff/0.34",
+     "offset": {
+      "x": 0,
+      "y": 21
+     },
+     "spread": -20,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 1,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 2,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 1,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": -2,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 1,
+     "color": "#ffffff/0.2",
+     "offset": {
+      "x": 0,
+      "y": 3
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    }
+   ],
+   ""
+  ],
+  [
+   "button v5",
+   [
+    {
+     "type": "DROP_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 0.2,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 1,
+     "color": "#ffffff/0.12",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 6,
+     "color": "#ffffff/0.16",
+     "offset": {
+      "x": 0,
+      "y": -4
+     },
+     "spread": -3,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.2",
+     "offset": {
+      "x": 0,
+      "y": 3
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.29",
+     "offset": {
+      "x": 0,
+      "y": -3
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 11,
+     "color": "#ffffff/0.15",
+     "offset": {
+      "x": 0,
+      "y": 28
+     },
+     "spread": -20,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.2",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 2,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": -2,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "DROP_SHADOW",
+     "radius": 8,
+     "color": "#000000/0.04",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 1,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    }
+   ],
+   ""
+  ],
+  [
+   "knob v1",
+   [
+    {
+     "type": "DROP_SHADOW",
+     "radius": 0,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 0,
+      "y": 0
+     },
+     "spread": 0.2,
+     "blendMode": "LINEAR_BURN",
+     "showShadowBehindNode": false
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.2",
+     "offset": {
+      "x": 0,
+      "y": 4
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#ffffff/0.29",
+     "offset": {
+      "x": 0,
+      "y": -4
+     },
+     "spread": -2,
+     "blendMode": "LINEAR_DODGE"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 2,
+     "color": "#000000/0.08",
+     "offset": {
+      "x": 2,
+      "y": 0
+     },
+     "spread": -1,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 0.5,
+     "color": "#000000/0.16",
+     "offset": {
+      "x": 1,
+      "y": 0
+     },
+     "spread": 0,
+     "blendMode": "LINEAR_BURN"
+    },
+    {
+     "type": "INNER_SHADOW",
+     "radius": 0.5,
+     "color": "#000000/0.16",
+     "offset": {
+      "x": -1,
+      "y": 0
+     },
+     "spread": 0,
+     "blendMode": "LINEAR_BURN"
+    }
+   ],
+   ""
+  ]
+ ]
+}

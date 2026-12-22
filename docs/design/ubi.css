@@ -1,0 +1,183 @@
+/* Universal Basic Interface 1.0, translated from Figma. See DESIGN.md.
+   Gradients are measured from the rendered design, because Figma's hard light,
+   colour and linear dodge layers have no exact CSS match.
+   Lines marked "ours" fill a gap: the design file has nothing for them. */
+:root {
+	color-scheme: light dark;
+
+	--bg: light-dark(#f9f9f9, #141414);
+	--on-surface: light-dark(#2a2a2a, #f9f9f9);
+	--text: light-dark(rgb(42 42 42 / .8), rgb(249 249 249 / .64));
+	--secondary: light-dark(rgb(42 42 42 / .45), rgb(249 249 249 / .45));
+	--red: light-dark(#ff0037, #ff3a58);
+	--orange: light-dark(#f76700, #ff911c);
+	--yellow: light-dark(#c08700, #ffd231);
+	--green: light-dark(#41a900, #84e547);
+	--blue: light-dark(#0090ff, #23a0ff);
+	--purple: light-dark(#a938d6, #e358f6);
+	--scary: #ff406d;
+
+	--card: light-dark(#efefef, #141414);
+	--card-raised: light-dark(#fff, #1f1f1f);
+	--line: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .07));
+	--track: light-dark(#ddd, #2f2f2f);
+
+	--r-check: 8px;
+	--r-control: 16px;
+	--r-card: 20px;
+	--r-card-big: 24px;
+	--r-pill: 100px;
+
+	--sans: Inter, system-ui, sans-serif;
+	--mono: "DM Mono", ui-monospace, monospace;
+	--serif: Redaction, Georgia, serif;
+	--ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+.ubi { background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--sans); }
+
+/* Type */
+.display, .h1, .h2, .h3 { margin: 0; color: var(--on-surface); font-family: var(--sans); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; }
+.display { font-size: 56px; line-height: 1; letter-spacing: -.05em; }
+.h1 { font-size: 42px; }
+.h2 { font-size: 32px; }
+.h3 { font-size: 24px; }
+.label-active { color: var(--on-surface); font-weight: 500; }
+.secondary { color: var(--secondary); }
+.caption { color: var(--secondary); font-size: 14px; }
+.squiggle { text-decoration: underline wavy; text-decoration-thickness: 4px; text-underline-offset: 8px; }
+
+/* Buttons */
+.btn {
+	--ring: light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .5));
+	display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+	box-sizing: border-box; min-height: 42px; padding: 10px 16px;
+	border: 0; border-radius: var(--r-control);
+	color: light-dark(rgb(42 42 42 / .8), rgb(255 255 255 / .64));
+	font: 500 16px/1.4 var(--sans); text-decoration: none; cursor: pointer;
+	background: linear-gradient(light-dark(#f4f4f4, #4a4a4a), light-dark(#e6e6e6, #222) 2px, light-dark(#dfdfdf, #141414) 6px, light-dark(#d6d6d6, #121212) 50%, light-dark(#d4d4d4, #121212) calc(100% - 4px), light-dark(#cacaca, #252525) calc(100% - 1px), light-dark(#bbb, #1c1c1c));
+	box-shadow: 0 0 0 1px var(--ring), 0 0 8px 1px rgb(0 0 0 / .04);
+}
+.btn-active {
+	color: light-dark(#fff, #2a2a2a);
+	background: linear-gradient(light-dark(#565656, #fbfbfb), light-dark(#474747, #ebebeb) 4px, light-dark(#373737, #d1d1d1) 10px, light-dark(#272727, #bdbdbd) 50%, light-dark(#252525, #b9b9b9) calc(100% - 8px), light-dark(#2d2d2d, #c1c1c1) calc(100% - 4px), light-dark(#4e4e4e, #dedede) calc(100% - 1px), light-dark(#6c6c6c, #979797));
+}
+.btn-tinted {
+	color: #fff; text-shadow: 0 1px 1px rgb(0 0 0 / .16);
+	background: linear-gradient(light-dark(#2eafff, #4dc3ff), light-dark(#1e9fff, #3cb1ff) 4px, light-dark(#0d8bff, #289dff) 10px, light-dark(#007aff, #1c8dff) 50%, light-dark(#0275ff, #1d8aff) calc(100% - 8px), light-dark(#0d7eff, #2793ff) calc(100% - 4px), light-dark(#2f9beb, #46adeb) calc(100% - 1px), light-dark(#1a78c0, #367180));
+}
+.btn-evil {
+	color: #fff; text-shadow: 0 1px 1px rgb(0 0 0 / .16);
+	background: linear-gradient(#ffbecf, #ff8ea2 2px, #ff778c 6px, #ff6c82 10px, #ff4c67 50%, #f5304e calc(100% - 8px), #f02b49 calc(100% - 4px), #ff4d6a calc(100% - 1px), #9f394c);
+}
+.btn-green {
+	color: #141414; /* ours: the design uses white, which is only 1.7:1 here */
+	background: linear-gradient(#99ff67, #82fc52 4px, #64e739 10px, #40d720 50%, #25d110 calc(100% - 8px), #24d814 calc(100% - 4px), #42e734 calc(100% - 1px), #32812b);
+}
+.btn-block { display: flex; width: 100%; }
+/* ours: states */
+.btn:hover { filter: brightness(1.08); }
+.btn:active { filter: brightness(.92); }
+.btn:disabled { opacity: .45; filter: none; cursor: not-allowed; }
+:is(.btn, .field, .check, .radio, .switch, .slider, .chip):focus-visible, .field-group:focus-within { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* Text input. The light version is ours. */
+.field, .field-group {
+	box-sizing: border-box; border: 0; border-radius: var(--r-control);
+	color: var(--on-surface); font: 400 16px/1.4 var(--sans);
+	background: light-dark(#e9e9e9, #171717);
+	box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .4)),
+		inset 0 1px 1px light-dark(rgb(0 0 0 / .16), rgb(255 255 255 / .11)),
+		inset 0 -1px 1px light-dark(#fff, rgb(255 255 255 / .14)),
+		inset 0 4px 14px -4px light-dark(rgb(0 0 0 / .1), rgb(0 0 0 / .5));
+}
+.field { width: 100%; min-height: 48px; padding: 12px 16px; }
+.field::placeholder { color: var(--secondary); opacity: 1; }
+.field-group { display: flex; min-height: 55px; overflow: hidden; }
+.field-group .field { background: none; box-shadow: none; outline: 0; }
+.field-group button {
+	display: grid; place-items: center; flex: 0 0 55px; border: 0; cursor: pointer;
+	color: light-dark(rgb(42 42 42 / .8), rgb(255 255 255 / .8));
+	background: linear-gradient(light-dark(#f4f4f4, #343434), light-dark(#d6d6d6, #171717));
+	box-shadow: -1px 0 rgb(0 0 0 / .25), inset 0 0 0 .5px rgb(255 255 255 / .16), inset 0 1px rgb(255 255 255 / .18), inset 0 -1px rgb(255 255 255 / .16);
+}
+
+/* Filter chip. The light version is ours. */
+.chip {
+	display: inline-flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 12px;
+	border: 0; border-radius: var(--r-control); cursor: pointer;
+	color: light-dark(rgb(42 42 42 / .8), rgb(255 255 255 / .8)); background: light-dark(#e6e6e6, #222);
+	font: 400 14px/1.4 var(--mono); letter-spacing: -.02em; text-transform: lowercase;
+	box-shadow: inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / .2)), inset 0 -1px 1px light-dark(rgb(0 0 0 / .12), rgb(255 255 255 / .08));
+}
+
+/* Checkbox, radio, switch: put the class on the real <input> */
+.check, .radio, .switch {
+	appearance: none; position: relative; flex: none; box-sizing: border-box; margin: 0; cursor: pointer;
+	background-color: var(--track);
+	box-shadow: inset 0 2px 3px -1px light-dark(rgb(0 0 0 / .08), rgb(0 0 0 / .3)), inset 0 0 0 1px rgb(0 0 0 / .03), 0 1px 1px light-dark(#fff, rgb(255 255 255 / .09));
+}
+.check { width: 20px; height: 20px; border-radius: var(--r-check); }
+.radio { width: 20px; height: 20px; border-radius: 50%; }
+.switch { width: 56px; height: 32px; border-radius: var(--r-pill); transition: background-color .5s var(--ease); }
+.check:checked, .radio:checked { background: linear-gradient(light-dark(#007cf2, #158cee), light-dark(#2ca6ff, #45b4ff)); }
+.switch:checked { background-color: var(--blue); }
+.switch.is-green:checked { background-color: var(--green); }
+.check:checked::after {
+	content: ""; position: absolute; left: 7px; top: 3.5px; width: 4px; height: 8px;
+	border: solid #fff; border-width: 0 2px 2px 0; border-radius: 1px; transform: rotate(42deg);
+	filter: drop-shadow(0 1px 1px rgb(0 0 0 / .25));
+}
+.radio:checked::after {
+	content: ""; position: absolute; inset: 5px; border-radius: 50%;
+	background: linear-gradient(#fff, #e6eef6); box-shadow: 0 1px 4px 1px rgb(0 0 0 / .25);
+}
+.switch::after {
+	content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%;
+	background: linear-gradient(#fff, light-dark(#ececec, #6e6e6e));
+	box-shadow: inset 0 2px 1px -1px rgb(255 255 255 / .4), inset 0 -2px 1px -1px rgb(255 255 255 / .4), 0 0 0 .5px rgb(0 0 0 / .12);
+	transition: transform .5s var(--ease), background .5s var(--ease);
+}
+.switch:checked::after { transform: translateX(24px); background: linear-gradient(#f2faff, #8cc8f8); }
+.switch.is-green:checked::after { background: linear-gradient(#6b6b6b, #3a3a3a); }
+:is(.check, .radio, .switch):disabled { opacity: .45; cursor: not-allowed; } /* ours */
+.choice { display: inline-flex; align-items: center; gap: 12px; color: light-dark(#000, #eaeaea); }
+
+/* Slider: set --value (for example 40%) from script with style.setProperty */
+.slider { --value: 50%; --fill: var(--blue); appearance: none; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; }
+.slider::-webkit-slider-runnable-track {
+	height: 8px; border-radius: var(--r-pill);
+	background: linear-gradient(rgb(0 0 0 / .18), rgb(255 255 255 / .14)), linear-gradient(to right, var(--fill) var(--value), var(--track) var(--value));
+	box-shadow: inset 0 1px 1px rgb(0 0 0 / .2), 0 1px light-dark(#fff, rgb(255 255 255 / .1));
+}
+.slider::-moz-range-track {
+	height: 8px; border-radius: var(--r-pill);
+	background: linear-gradient(rgb(0 0 0 / .18), rgb(255 255 255 / .14)), linear-gradient(to right, var(--fill) var(--value), var(--track) var(--value));
+	box-shadow: inset 0 1px 1px rgb(0 0 0 / .2), 0 1px light-dark(#fff, rgb(255 255 255 / .1));
+}
+.slider::-webkit-slider-thumb {
+	appearance: none; width: 16px; height: 24px; margin-top: -8px; border-radius: 8px;
+	background: linear-gradient(light-dark(#f4f7fa, #54575a), light-dark(#d9e5f0, #313539));
+	box-shadow: 0 0 14px 1px rgb(0 0 0 / .14), inset 0 1px .5px rgb(255 255 255 / .25), inset 0 -1px .5px rgb(255 255 255 / .16);
+}
+.slider::-moz-range-thumb {
+	width: 16px; height: 24px; border: 0; border-radius: 8px;
+	background: linear-gradient(light-dark(#f4f7fa, #54575a), light-dark(#d9e5f0, #313539));
+	box-shadow: 0 0 14px 1px rgb(0 0 0 / .14), inset 0 1px .5px rgb(255 255 255 / .25), inset 0 -1px .5px rgb(255 255 255 / .16);
+}
+
+/* Surfaces */
+.panel { padding: 16px; border-radius: 16px; background: light-dark(#fff, #141414); box-shadow: inset 0 0 0 1px var(--line); }
+.dialog {
+	box-sizing: border-box; width: min(420px, 100%); padding: 24px 20px; border-radius: var(--r-card);
+	display: grid; gap: 16px; color: light-dark(rgb(31 31 31 / .64), rgb(225 225 225 / .64)); background: var(--card);
+	box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .24)), inset 0 2px 2px light-dark(#fff, rgb(255 255 255 / .07)), inset 0 -2px 1px light-dark(rgb(0 0 0 / .3), rgb(0 0 0 / .3));
+}
+.dialog .h3 { color: light-dark(#1f1f1f, #e1e1e1); }
+.dialog-big { gap: 20px; border-radius: var(--r-card-big); background: linear-gradient(light-dark(#f4f4f4, #191919), light-dark(#e9e9e9, #0e0e0e)); }
+.dialog-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.divider { height: 2px; margin: 0; border: 0; background: linear-gradient(light-dark(#dbdbdb, #262626) 50%, light-dark(#fff, #141414) 50%); }
+.big-number { color: #fc0; font: 600 64px/1.2 var(--sans); letter-spacing: -.025em; text-align: center; }
+.hero { padding: 48px; background: radial-gradient(120% 70% at 50% 0, light-dark(#fff, #242424), transparent), var(--bg); }
+
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
