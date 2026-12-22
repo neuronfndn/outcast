@@ -76,3 +76,19 @@ SELECT * FROM push_intents WHERE id = ?;
 
 -- name: ListPushIntents :many
 SELECT * FROM push_intents ORDER BY created_at;
+
+-- name: DueMaintenance :one
+SELECT * FROM repos
+WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0) AND maintain_after <= sqlc.arg(now)
+AND (pushed_at <= sqlc.arg(quiet_since) OR COALESCE(maintained_at, created_at) <= sqlc.arg(overdue_since))
+ORDER BY pushed_at LIMIT 1;
+
+-- name: CountDueMaintenance :one
+SELECT COUNT(*) FROM repos WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0);
+
+-- name: FinishMaintenance :exec
+UPDATE repos SET size_bytes = sqlc.arg(size_bytes), maintained_at = sqlc.arg(maintained_at),
+    full_maintained_at = COALESCE(sqlc.narg(full_at), full_maintained_at), maintain_after = 0 WHERE id = sqlc.arg(id);
+
+-- name: DelayMaintenance :exec
+UPDATE repos SET maintain_after = ? WHERE id = ?;

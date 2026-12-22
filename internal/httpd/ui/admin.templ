@@ -28,6 +28,8 @@ templ AdminHealth(h Health) {
 		<dd>{ num(int64(h.GitHeavy)) } heavy and { num(int64(h.GitLight)) } light running, { num(int64(h.GitWaiting)) } waiting</dd>
 		<dt>Background jobs</dt>
 		<dd>{ num(h.Jobs) } waiting, { num(h.DeadJobs) } given up</dd>
+		<dt>Maintenance</dt>
+		<dd>{ num(h.Maintenance) } repos due</dd>
 	</dl>
 }
 

@@ -130,14 +130,17 @@ type RecoveryCode struct {
 }
 
 type Repo struct {
-	ID        string
-	OwnerID   string
-	Name      string
-	Private   int64
-	State     string
-	SizeBytes int64
-	CreatedAt int64
-	PushedAt  *int64
+	ID               string
+	OwnerID          string
+	Name             string
+	Private          int64
+	State            string
+	SizeBytes        int64
+	CreatedAt        int64
+	PushedAt         *int64
+	MaintainedAt     *int64
+	FullMaintainedAt *int64
+	MaintainAfter    int64
 }
 
 type Session struct {

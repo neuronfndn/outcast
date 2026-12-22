@@ -30,6 +30,7 @@ type Health struct {
 	DiskFree, DiskTotal uint64
 	Database            int64
 	Jobs, DeadJobs      int64
+	Maintenance         int64
 	GitHeavy, GitLight  int
 	GitWaiting          int
 	Problems            []string

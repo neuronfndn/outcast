@@ -3,6 +3,7 @@ package httpd
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
@@ -144,8 +145,12 @@ func (s *Server) recoverCode(c *reqCtx) error {
 }
 
 func (s *Server) recoverEmail(c *reqCtx) error {
-	if err := s.Accounts.RecoverByEmail(c.ctx(), c.r.PostFormValue("email")); err != nil {
-		return err
+	email := c.r.PostFormValue("email")
+	// Beyond the limit nothing is sent, and the answer still does not say so.
+	if s.limits.address.Allow(strings.ToLower(strings.TrimSpace(email))) || !s.Accounts.MailEnabled() {
+		if err := s.Accounts.RecoverByEmail(c.ctx(), email); err != nil {
+			return err
+		}
 	}
 	return s.render(c, "Check your email", ui.Problem("If that address belongs to an account here, a recovery link is on its way."))
 }

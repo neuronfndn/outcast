@@ -24,6 +24,17 @@ func (q *Queries) AddRepoSize(ctx context.Context, arg AddRepoSizeParams) error 
 	return err
 }
 
+const countDueMaintenance = `-- name: CountDueMaintenance :one
+SELECT COUNT(*) FROM repos WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0)
+`
+
+func (q *Queries) CountDueMaintenance(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDueMaintenance)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPushIntent = `-- name: CreatePushIntent :exec
 INSERT INTO push_intents (id, repo_id, actor_id, updates, incoming, created_at) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -72,6 +83,20 @@ func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) error {
 	return err
 }
 
+const delayMaintenance = `-- name: DelayMaintenance :exec
+UPDATE repos SET maintain_after = ? WHERE id = ?
+`
+
+type DelayMaintenanceParams struct {
+	MaintainAfter int64
+	ID            string
+}
+
+func (q *Queries) DelayMaintenance(ctx context.Context, arg DelayMaintenanceParams) error {
+	_, err := q.db.ExecContext(ctx, delayMaintenance, arg.MaintainAfter, arg.ID)
+	return err
+}
+
 const deleteRepoRow = `-- name: DeleteRepoRow :exec
 DELETE FROM repos WHERE id = ? AND state = 'deleting'
 `
@@ -81,8 +106,62 @@ func (q *Queries) DeleteRepoRow(ctx context.Context, id string) error {
 	return err
 }
 
+const dueMaintenance = `-- name: DueMaintenance :one
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after FROM repos
+WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0) AND maintain_after <= ?1
+AND (pushed_at <= ?2 OR COALESCE(maintained_at, created_at) <= ?3)
+ORDER BY pushed_at LIMIT 1
+`
+
+type DueMaintenanceParams struct {
+	Now          int64
+	QuietSince   *int64
+	OverdueSince *int64
+}
+
+func (q *Queries) DueMaintenance(ctx context.Context, arg DueMaintenanceParams) (Repo, error) {
+	row := q.db.QueryRowContext(ctx, dueMaintenance, arg.Now, arg.QuietSince, arg.OverdueSince)
+	var i Repo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Private,
+		&i.State,
+		&i.SizeBytes,
+		&i.CreatedAt,
+		&i.PushedAt,
+		&i.MaintainedAt,
+		&i.FullMaintainedAt,
+		&i.MaintainAfter,
+	)
+	return i, err
+}
+
+const finishMaintenance = `-- name: FinishMaintenance :exec
+UPDATE repos SET size_bytes = ?1, maintained_at = ?2,
+    full_maintained_at = COALESCE(?3, full_maintained_at), maintain_after = 0 WHERE id = ?4
+`
+
+type FinishMaintenanceParams struct {
+	SizeBytes    int64
+	MaintainedAt *int64
+	FullAt       *int64
+	ID           string
+}
+
+func (q *Queries) FinishMaintenance(ctx context.Context, arg FinishMaintenanceParams) error {
+	_, err := q.db.ExecContext(ctx, finishMaintenance,
+		arg.SizeBytes,
+		arg.MaintainedAt,
+		arg.FullAt,
+		arg.ID,
+	)
+	return err
+}
+
 const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND r.id > ?1 ORDER BY r.id LIMIT ?2
 `
 
@@ -114,6 +193,9 @@ func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]L
 			&i.Repo.SizeBytes,
 			&i.Repo.CreatedAt,
 			&i.Repo.PushedAt,
+			&i.Repo.MaintainedAt,
+			&i.Repo.FullMaintainedAt,
+			&i.Repo.MaintainAfter,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -198,7 +280,7 @@ func (q *Queries) ListPushIntents(ctx context.Context) ([]PushIntent, error) {
 }
 
 const listReposFor = `-- name: ListReposFor :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
 AND (r.owner_id = ?1 OR r.id IN (SELECT repo_id FROM collaborators WHERE user_id = ?1))
 ORDER BY o.username, r.name
@@ -227,6 +309,9 @@ func (q *Queries) ListReposFor(ctx context.Context, userID string) ([]ListReposF
 			&i.Repo.SizeBytes,
 			&i.Repo.CreatedAt,
 			&i.Repo.PushedAt,
+			&i.Repo.MaintainedAt,
+			&i.Repo.FullMaintainedAt,
+			&i.Repo.MaintainAfter,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -331,7 +416,7 @@ func (q *Queries) RenameRepo(ctx context.Context, arg RenameRepoParams) error {
 }
 
 const repoAccess = `-- name: RepoAccess :one
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, o.username AS owner,
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, o.username AS owner,
        CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?1), 0) AS INTEGER) AS grant_level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = ?2 AND r.name = ?3 AND o.state = 'active' AND r.state IN ('active', 'disabled')
@@ -361,6 +446,9 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 		&i.Repo.SizeBytes,
 		&i.Repo.CreatedAt,
 		&i.Repo.PushedAt,
+		&i.Repo.MaintainedAt,
+		&i.Repo.FullMaintainedAt,
+		&i.Repo.MaintainAfter,
 		&i.Owner,
 		&i.GrantLevel,
 	)
@@ -368,7 +456,7 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 }
 
 const repoByID = `-- name: RepoByID :one
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at FROM repos WHERE id = ?
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after FROM repos WHERE id = ?
 `
 
 func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
@@ -383,6 +471,9 @@ func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
 		&i.SizeBytes,
 		&i.CreatedAt,
 		&i.PushedAt,
+		&i.MaintainedAt,
+		&i.FullMaintainedAt,
+		&i.MaintainAfter,
 	)
 	return i, err
 }

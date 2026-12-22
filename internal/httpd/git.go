@@ -46,7 +46,19 @@ func (s *Server) git(service func(r *http.Request) string, h func(w http.Respons
 		}
 		a, err := s.gitActor(r)
 		if errors.Is(err, fail.ErrNotFound) {
+			if !s.limits.badToken.Allow(s.clientKey(r)) {
+				tooMany(w)
+				return
+			}
 			challenge(w)
+			return
+		}
+		key := a.UserID
+		if a.Anonymous() {
+			key = s.clientKey(r)
+		}
+		if !s.GitLimit.Allow(key) {
+			tooMany(w)
 			return
 		}
 		var found *repo.Repo
@@ -65,6 +77,11 @@ func (s *Server) git(service func(r *http.Request) string, h func(w http.Respons
 			s.gitError(sw, r, err)
 		}
 	}
+}
+
+func tooMany(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "30")
+	http.Error(w, "Too many requests. Wait a moment and try again.", http.StatusTooManyRequests)
 }
 
 func challenge(w http.ResponseWriter) {

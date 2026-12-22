@@ -33,5 +33,8 @@ func (a *App) health(ctx context.Context) ui.Health {
 			h.Problems = append(h.Problems, "Some background jobs kept failing and were given up. See the server log.")
 		}
 	}
+	if n, err := a.db.Read().CountDueMaintenance(ctx); err == nil {
+		h.Maintenance = n
+	}
 	return h
 }

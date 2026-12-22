@@ -23,6 +23,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -41,18 +42,21 @@ type Server struct {
 	repos    *repo.Manager
 	log      *slog.Logger
 	allow    func(net.Addr) bool
+	limit    *ratelimit.Limiter
 	cfg      *ssh.ServerConfig
 	slots    chan struct{}
 }
 
-// New loads or creates the host key in dir. allow may refuse connections by
-// address before any work is done for them.
-func New(dir string, acc *account.Service, repos *repo.Manager, log *slog.Logger, allow func(net.Addr) bool) (*Server, error) {
+// New loads or creates the host key in dir. limit applies to Git commands per
+// user and is shared with HTTP.
+func New(dir string, acc *account.Service, repos *repo.Manager, log *slog.Logger, limit *ratelimit.Limiter) (*Server, error) {
 	key, err := hostKey(filepath.Join(dir, "ssh_host_ed25519_key"))
 	if err != nil {
 		return nil, fmt.Errorf("SSH host key: %w", err)
 	}
-	s := &Server{accounts: acc, repos: repos, log: log, allow: allow, slots: make(chan struct{}, maxConns)}
+	conns := ratelimit.New(100, 200*time.Millisecond) // per address, before any crypto
+	allow := func(a net.Addr) bool { return conns.Allow(ratelimit.NetKey(a)) }
+	s := &Server{accounts: acc, repos: repos, log: log, allow: allow, limit: limit, slots: make(chan struct{}, maxConns)}
 	s.cfg = &ssh.ServerConfig{
 		ServerVersion: "SSH-2.0-Outcast",
 		MaxAuthTries:  10,
@@ -308,6 +312,9 @@ func (s *Server) exec(ctx context.Context, key ssh.PublicKey, line, protocol str
 		u, err := s.accounts.UserForKey(ctx, key, true)
 		if err != nil {
 			return err
+		}
+		if !s.limit.Allow(u.ID) {
+			return fail.ErrBusy
 		}
 		a := repo.Actor{UserID: u.ID, Username: u.Username}
 		r, err := s.repos.Find(ctx, a, owner, name, svc.Need())

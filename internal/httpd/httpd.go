@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
@@ -39,17 +40,47 @@ type Deps struct {
 	Config   *config.Config
 	Accounts *account.Service
 	Settings *settings.Store
+	GitLimit *ratelimit.Limiter // shared with SSH
 	Repos    *repo.Manager
 	Health   func(ctx context.Context) ui.Health
 }
 
 type Server struct {
 	Deps
-	csrf *http.CrossOriginProtection
+	csrf   *http.CrossOriginProtection
+	limits limits
+}
+
+// limits are per client address, except git, which is per user when known.
+type limits struct {
+	signup, login, recover, address, badToken *ratelimit.Limiter
+}
+
+func newLimits() limits {
+	return limits{
+		signup:   ratelimit.New(40, 10*time.Second),
+		login:    ratelimit.New(40, 2*time.Second),
+		recover:  ratelimit.New(15, time.Minute),
+		address:  ratelimit.New(3, 10*time.Minute), // recovery mails to one address
+		badToken: ratelimit.New(30, 5*time.Second),
+	}
+}
+
+func (s *Server) clientKey(r *http.Request) string {
+	return ratelimit.Key(ratelimit.ClientAddr(r, s.Config.Proxies()))
+}
+
+func (s *Server) limit(l *ratelimit.Limiter, h handler) handler {
+	return func(c *reqCtx) error {
+		if !l.Allow(s.clientKey(c.r)) {
+			return fail.ErrBusy
+		}
+		return h(c)
+	}
 }
 
 func New(d Deps) (*Server, error) {
-	s := &Server{Deps: d, csrf: http.NewCrossOriginProtection()}
+	s := &Server{Deps: d, csrf: http.NewCrossOriginProtection(), limits: newLimits()}
 	return s, s.csrf.AddTrustedOrigin(d.Config.PublicURL)
 }
 
@@ -89,18 +120,18 @@ func (s *Server) routes(m *http.ServeMux) {
 	})
 	m.HandleFunc("/-/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 
-	m.HandleFunc("GET /-/setup/{code}", s.page(s.signupPage("setup")))
-	m.HandleFunc("GET /-/invite/{code}", s.page(s.signupPage("invite")))
-	m.HandleFunc("POST /-/signup/begin", s.api(s.signupBegin))
-	m.HandleFunc("POST /-/signup/finish", s.api(s.signupFinish))
+	m.HandleFunc("GET /-/setup/{code}", s.page(s.limit(s.limits.signup, s.signupPage("setup"))))
+	m.HandleFunc("GET /-/invite/{code}", s.page(s.limit(s.limits.signup, s.signupPage("invite"))))
+	m.HandleFunc("POST /-/signup/begin", s.api(s.limit(s.limits.signup, s.signupBegin)))
+	m.HandleFunc("POST /-/signup/finish", s.api(s.limit(s.limits.signup, s.signupFinish)))
 	m.HandleFunc("GET /-/login", s.page(s.loginPage))
-	m.HandleFunc("POST /-/login/begin", s.api(s.loginBegin))
-	m.HandleFunc("POST /-/login/finish", s.api(s.loginFinish))
+	m.HandleFunc("POST /-/login/begin", s.api(s.limit(s.limits.login, s.loginBegin)))
+	m.HandleFunc("POST /-/login/finish", s.api(s.limit(s.limits.login, s.loginFinish)))
 	m.HandleFunc("GET /-/recover", s.page(s.recoverPage))
-	m.HandleFunc("POST /-/recover/code", s.page(s.recoverCode))
-	m.HandleFunc("POST /-/recover/email", s.page(s.recoverEmail))
+	m.HandleFunc("POST /-/recover/code", s.page(s.limit(s.limits.recover, s.recoverCode)))
+	m.HandleFunc("POST /-/recover/email", s.page(s.limit(s.limits.recover, s.recoverEmail)))
 	m.HandleFunc("GET /-/recover/{code}", s.page(s.recoverLinkPage))
-	m.HandleFunc("POST /-/recover/{code}", s.page(s.recoverLink))
+	m.HandleFunc("POST /-/recover/{code}", s.page(s.limit(s.limits.recover, s.recoverLink)))
 
 	// Recovery sessions may use only these.
 	m.HandleFunc("POST /-/logout", s.recovering(s.logout))
