@@ -162,8 +162,12 @@ func (c Commit) AuthorName() string {
 }
 
 // When is the commit date, or zero if it makes no sense.
-func (c Commit) When() time.Time {
-	v := c.Get("committer")
+func (c Commit) When() time.Time { return stamp(c.Get("committer")) }
+
+// Authored is when the commit was first written, which rebasing keeps.
+func (c Commit) Authored() time.Time { return stamp(c.Get("author")) }
+
+func stamp(v string) time.Time {
 	f := strings.Fields(v[strings.LastIndex(v, ">")+1:])
 	if len(f) == 0 {
 		return time.Time{}

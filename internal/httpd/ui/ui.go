@@ -17,11 +17,12 @@ func asset(name string) string { return "/-/static/" + name + "?v=" + AssetVersi
 
 type Page struct {
 	Title, Cast   string
-	User          string
+	User, Avatar  string
 	Admin, Invite bool
 }
 
 type Settings struct {
+	User      dbq.User
 	Passkeys  []account.Passkey
 	CodesLeft int64
 	Keys      []dbq.SshKey

@@ -18,6 +18,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 		m.HandleFunc("POST /{owner}/{repo}/"+string(svc), s.git(func(*http.Request) string { return string(svc) }, s.gitService))
 	}
 	m.HandleFunc("GET /{$}", s.page(s.home))
+	m.HandleFunc("GET /{owner}", s.page(s.profilePage))
 	m.HandleFunc("GET /{owner}/{repo}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/tree/{rest...}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/commits/{branch...}", s.gitPage(repo.Read, s.repoCommits))
@@ -137,6 +138,14 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 	switch c.r.PathValue("action") {
 	case "rename":
 		return c.then(s.Repos.Rename(c.ctx(), r, v("name")), "/"+r.Owner+"/"+v("name")+"/settings")
+	case "description":
+		return c.then(s.Repos.SetDescription(c.ctx(), r, v("description")), back)
+	case "pin":
+		from := "/" + r.Owner
+		if v("tab") == "repos" {
+			from += "?tab=repos"
+		}
+		return c.then(s.Repos.SetPinned(c.ctx(), r, v("on") == "1"), from)
 	case "visibility":
 		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
 	case "collaborators":

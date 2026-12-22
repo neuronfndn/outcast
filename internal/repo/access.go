@@ -30,8 +30,9 @@ const (
 // Repo is a repository the actor is known to be allowed to see.
 type Repo struct {
 	dbq.Repo
-	Owner  string
-	Access Access
+	Owner       string
+	OwnerAvatar string
+	Access      Access
 }
 
 func (r *Repo) Path() string { return r.Owner + "/" + r.Name }
@@ -48,7 +49,7 @@ func Find(ctx context.Context, d *db.DB, a Actor, owner, name string, need Acces
 	} else if err != nil {
 		return nil, err
 	}
-	r := &Repo{Repo: row.Repo, Owner: row.Owner}
+	r := &Repo{Repo: row.Repo, Owner: row.Owner, OwnerAvatar: row.OwnerAvatar}
 	switch {
 	case !a.Anonymous() && r.OwnerID == a.UserID:
 		r.Access = Own

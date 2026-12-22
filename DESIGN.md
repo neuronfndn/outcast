@@ -2,7 +2,7 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings). Home, profile and organization pages only have the basic look and still need a design.
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), and the [profile pages](#profiles). Home and organization pages only have the basic look and still need a design.
 
 ## Where things are
 
@@ -130,7 +130,7 @@ These are not in Figma. The ones marked "ours" are already in `ubi.css` and can 
 | Tabs, menus, lists, state tags, two-way switch (Preview / Code), choices, avatars | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments`, `.option`, `.avatar` |
 | Code, file list | Ours, flat: `.source`, `.files` |
 | Small button for dense places | Ours: `.btn-small`, 34 high, corner 12 |
-| Tooltips, alerts, profile pictures | To design |
+| Tooltips, alerts | To design |
 
 ## Readability problems to decide on
 
@@ -167,6 +167,19 @@ Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
 - Choices with consequences are `.option` cards with an explanation, not dropdowns.
 - Times read like "2 hours ago"; after 30 days they are dates.
 - Dialogs are `popover` elements, so they need no script. Scripts only grey out Save until something changed and mark the current menu entry.
+
+## Profiles
+
+The content follows Tangled's profile page, in the frame of the repo pages: the same top bar and flat tabs, no tab joined to a card (`internal/httpd/ui/profile.templ`).
+
+- **Tabs:** Overview and Repos. Stars, followers and the like get no place until Outcast has them.
+- **Top:** round picture (128), name, pronouns, bio, then a grey row with place, links and join date. Without a picture, the first letter of the name.
+- **Repo cards** (`.repo-card`), two in a row: up to 6 pinned ones, or else the 4 newest, which the owner sees as suggestions.
+- **Activity:** six months side by side, this month wider, with words. The height of a label is its number on a logarithmic scale; labels keep 40 apart. One grey line follows each kind of work. The icon and number carry the meaning, so it needs no colour. Phones get the last three months. Screen readers get a table.
+- **Only what the viewer may see** is shown or counted, the activity numbers included.
+- **Editing** is the first section of the account settings. Links are four separate boxes.
+- **Links** to a person on a known site show its logo in the text colour and their name there. Other links show a link icon and the address without `https://`, `www.` and anything after `?`. Logos are in `internal/httpd/ui/logos.go`, from Simple Icons (CC0).
+- **Language dots** are the one place with many colours. The name always stands beside the dot.
 
 ## Using it in Outcast
 

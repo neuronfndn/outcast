@@ -58,8 +58,12 @@ templ remove(id string, action templ.SafeURL, verb, title, about string) {
 	}
 }
 
-templ avatar(name string) {
-	<span class="avatar" aria-hidden="true">{ initial(name) }</span>
+templ avatar(name, hash string) {
+	if hash == "" {
+		<span class="avatar" aria-hidden="true">{ initial(name) }</span>
+	} else {
+		<img class="avatar" src={ "/-/avatars/" + hash } alt="" width="256" height="256"/>
+	}
 }
 
 templ option(name, value, iconName, title, about string, checked bool) {
@@ -91,6 +95,10 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
 							<button class="btn">Rename</button>
 						</div>
 					</form>
+					<form class="setting-block" method="post" action={ repoURL(r, "/settings/description") } data-dirty>
+						<label class="stacked">Description <input class="field" name="description" maxlength="200" value={ r.Description } placeholder="What is it, in one line?"/></label>
+						<button class="btn">Save description</button>
+					</form>
 					<form class="setting-block" method="post" action={ repoURL(r, "/settings/visibility") } data-dirty>
 						<strong>Visibility</strong>
 						@visibilityField(r.Private == 1)
@@ -101,13 +109,13 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
 			@settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge.", "Add someone", "add-person") {
 				<ul class="group">
 					<li class="setting-row">
-						@avatar(r.Owner)
+						@avatar(r.Owner, r.OwnerAvatar)
 						<div><strong>{ r.Owner }</strong></div>
 						<span class="tag">Owner</span>
 					</li>
 					for _, c := range list {
 						<li class="setting-row">
-							@avatar(c.Username)
+							@avatar(c.Username, c.Avatar)
 							<div><strong>{ c.Username }</strong></div>
 							<form class="segments" method="post" action={ repoURL(r, "/settings/collaborators") } aria-label={ "Access of " + c.Username }>
 								<input type="hidden" name="username" value={ c.Username }/>
@@ -155,6 +163,7 @@ templ SettingsPage(s Settings) {
 	<div class="settings">
 		@settingsNav(accountSections(s.Mail))
 		<div>
+			@profileSettings(s.User)
 			@settingsSection("passkeys", "Passkeys", "How you sign in. There is no password.", "", "") {
 				<ul class="group">
 					for _, p := range s.Passkeys {

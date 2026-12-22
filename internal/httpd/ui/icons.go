@@ -27,6 +27,13 @@ var icons = map[string]string{
 	"ticket":   `<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v2M14 11v2M14 16v2"/>`,
 	"mail":     `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`,
 	"door":     `<path d="M14 4H7a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h7M11 12h10M18 9l3 3-3 3"/>`,
+	"overview": `<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/>`,
+	"repo":     `<path d="M7 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 18a2 2 0 0 1 2-2h12M10 3v6l2-1.500L14 9V3"/>`,
+	"commit":   `<circle cx="12" cy="12" r="3.500"/><path d="M2 12h6.500M15.500 12H22"/>`,
+	"pin":      `<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6"/>`,
+	"pencil":   `<path d="m4 20 1-4L16 5a2 2 0 0 1 3 3L8 19z"/>`,
+	"place":    `<path d="M12 21c5-5 7-8 7-11a7 7 0 0 0-14 0c0 3 2 6 7 11z"/><circle cx="12" cy="10" r="2.500"/>`,
+	"calendar": `<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>`,
 	"copy":     `<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`,
 }
 

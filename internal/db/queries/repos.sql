@@ -5,7 +5,7 @@ INSERT INTO repos (id, owner_id, name, private, state, created_at) VALUES (?, ?,
 SELECT * FROM repos WHERE id = ?;
 
 -- name: RepoAccess :one
-SELECT sqlc.embed(r), o.username AS owner,
+SELECT sqlc.embed(r), o.username AS owner, o.avatar AS owner_avatar,
        CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(user_id)), 0) AS INTEGER) AS grant_level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = sqlc.arg(owner) AND r.name = sqlc.arg(name) AND o.state = 'active' AND r.state IN ('active', 'disabled');
@@ -62,7 +62,7 @@ ON CONFLICT (repo_id, user_id) DO UPDATE SET can_write = excluded.can_write;
 DELETE FROM collaborators WHERE repo_id = ? AND user_id = ?;
 
 -- name: ListCollaborators :many
-SELECT u.id, u.username, c.can_write FROM collaborators c JOIN users u ON u.id = c.user_id
+SELECT u.id, u.username, u.avatar, c.can_write FROM collaborators c JOIN users u ON u.id = c.user_id
 WHERE c.repo_id = ? AND u.state <> 'deleted' ORDER BY u.username;
 
 -- name: CreatePushIntent :exec

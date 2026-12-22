@@ -40,7 +40,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@star()
 				</a>
 				<h1 class="repo-name">
-					<span>{ n.Repo.Owner }</span><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
+					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>{ n.Repo.Owner }</a><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
 					if n.Repo.Private == 1 {
 						<span class="private" title="Private">
 							@icon("lock")
@@ -84,12 +84,17 @@ templ accountMenu(p Page) {
 		<a class="btn btn-small" href="/-/login">Sign in</a>
 	} else {
 		<details class="menu">
-			<summary class="btn btn-small" aria-label={ "Account of " + p.User } title={ p.User }>
-				@icon("person")
+			<summary class={ "btn", "btn-small", templ.KV("is-picture", p.Avatar != "") } aria-label={ "Account of " + p.User } title={ p.User }>
+				if p.Avatar == "" {
+					@icon("person")
+				} else {
+					@avatar(p.User, p.Avatar)
+				}
 			</summary>
 			<div class="menu-body">
 				<span class="caption">{ p.User }</span>
-				<a href="/">Your repos</a>
+				<a href={ templ.URL("/" + p.User) }>Your profile</a>
+				<a href={ templ.URL("/" + p.User + "?tab=repos") }>Your repos</a>
 				<a href="/-/settings">Account settings</a>
 				if p.Invite {
 					<a href="/-/invites">Invites</a>

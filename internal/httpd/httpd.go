@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -42,6 +43,7 @@ type Deps struct {
 	Repos    *repo.Manager
 	Pulls    *pull.Service
 	Browse   *browse.Service
+	Profiles *profile.Service
 	Health   func(ctx context.Context) ui.Health
 }
 
@@ -143,6 +145,10 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/reauth/begin", s.api(s.signedIn(s.reauthBegin)))
 	m.HandleFunc("POST /-/reauth/finish", s.api(s.signedIn(s.reauthFinish)))
 	m.HandleFunc("GET /-/settings", s.user(s.settingsPage))
+	m.HandleFunc("POST /-/settings/profile", s.user(s.profileSave))
+	m.HandleFunc(avatarRoute, s.user(s.limit(s.limits.write, s.avatarSave)))
+	m.HandleFunc("POST /-/settings/avatar/remove", s.user(s.avatarRemove))
+	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
 	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))
 	m.HandleFunc("POST /-/settings/keys", s.user(s.keyAdd))
@@ -208,7 +214,11 @@ func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error
 	if err := s.csrf.Check(r); err != nil {
 		return c, fail.Invalid("This request came from another site, so it was refused.")
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	limit := int64(maxForm)
+	if r.Pattern == avatarRoute {
+		limit += profile.MaxPicture
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	sess, err := s.Accounts.Session(r.Context(), s.cookie(r, sessionCookie))
 	if err != nil && !errors.Is(err, fail.ErrNotFound) {
 		return c, err
@@ -367,7 +377,7 @@ func (s *Server) renderStatus(c *reqCtx, status int, title string, body templ.Co
 func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) templ.Component) error {
 	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
 	if c.sess != nil && !c.sess.Recovery {
-		p.User, p.Admin, p.Invite = c.sess.User.Username, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
+		p.User, p.Avatar, p.Admin, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page
 	if err := frame(p).Render(c.ctx(), &b); err != nil {

@@ -24,6 +24,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/httpd"
 	"github.com/neuronfndn/outcast/internal/mail"
+	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -121,12 +122,13 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	}
 	a.repos = repo.New(a.db, a.store, st, a.accounts, log, func() { a.bus.Wake() })
 	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower())
+	profiles := profile.New(a.db, a.store)
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Browse: browse.New(a.store), GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Browse: browse.New(a.store), Profiles: profiles, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}

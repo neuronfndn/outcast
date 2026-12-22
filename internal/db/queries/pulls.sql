@@ -5,8 +5,8 @@ UPDATE repos SET pulls_index = ? WHERE id = ?;
 SELECT id FROM repos WHERE state = 'active' AND pulls_index <> ? LIMIT 100;
 
 -- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, change_id, updated_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, change_id, created_at, updated_at, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
     target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at, data = excluded.data;
 

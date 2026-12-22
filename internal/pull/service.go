@@ -334,7 +334,7 @@ func savePull(ctx context.Context, q *dbq.Queries, repoID string, p *Pull) error
 	}
 	return q.UpsertPull(ctx, dbq.UpsertPullParams{
 		RepoID: repoID, ID: p.ID, Tip: p.Tip, Number: p.Number, State: p.State, Title: p.Title, AuthorID: p.Author,
-		Target: p.Target, Source: p.Source, ChangeID: p.ChangeID, UpdatedAt: p.Updated, Data: string(data),
+		Target: p.Target, Source: p.Source, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated, Data: string(data),
 	})
 }
 

@@ -7,7 +7,7 @@ import (
 )
 
 func accountSections(mail bool) []section {
-	list := []section{{"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"tokens", "ticket", "Access tokens"}}
+	list := []section{{"profile", "person", "Profile"}, {"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"tokens", "ticket", "Access tokens"}}
 	if mail {
 		list = append(list, section{"email", "mail", "Email"})
 	}
@@ -18,6 +18,8 @@ func initial(name string) string {
 	r, _ := utf8.DecodeRuneInString(name)
 	return strings.ToUpper(string(r))
 }
+
+func unixDay(unix int64) string { return day(time.Unix(unix, 0)) }
 
 func pressed(on bool) string {
 	if on {

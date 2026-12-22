@@ -73,3 +73,27 @@ if (spy) {
 const tabs = document.querySelector(".tabs");
 const tab = tabs?.querySelector("[aria-current]");
 if (tab) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
+
+// Phone photos are large, so scale a chosen picture down before sending it.
+for (const input of document.querySelectorAll("[data-shrink]")) {
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    if (!file || file.size < 500_000) return;
+    try {
+      const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const scale = Math.min(1, 1024 / Math.min(image.width, image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      const type = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+      const blob = await new Promise((done) => canvas.toBlob(done, type, 0.9));
+      if (!blob || blob.size >= file.size || input.files[0] !== file) return;
+      const list = new DataTransfer();
+      list.items.add(new File([blob], "picture", { type }));
+      input.files = list.files;
+    } catch {
+      // Send the file as it is; the server says what is wrong with it.
+    }
+  });
+}

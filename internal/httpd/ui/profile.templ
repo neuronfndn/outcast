@@ -1,0 +1,291 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/profile"
+	"strconv"
+)
+
+templ ProfileShell(p Page, who *profile.Profile, repos bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			@head(p)
+		</head>
+		<body class="ubi shell">
+			<header class="bar">
+				<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
+					@star()
+				</a>
+				<span class="repo-name"><a href={ templ.URL(profileURL(who.Username)) }>{ who.Username }</a></span>
+				<nav class="tabs" aria-label="Profile">
+					<a
+						href={ templ.URL(profileURL(who.Username)) }
+						if !repos {
+							aria-current="page"
+						}
+					>
+						@icon("overview")
+						Overview
+					</a>
+					<a
+						href={ templ.URL(profileURL(who.Username) + "?tab=repos") }
+						if repos {
+							aria-current="page"
+						}
+					>
+						@icon("repo")
+						Repos
+						<span class="count">{ repoCount(len(who.Repos)) }</span>
+					</a>
+				</nav>
+				<div class="bar-end">
+					@accountMenu(p)
+				</div>
+			</header>
+			<main class="page">
+				if repos {
+					@profileRepos(who)
+				} else {
+					@profileOverview(who)
+				}
+			</main>
+		</body>
+	</html>
+}
+
+templ profileOverview(p *profile.Profile) {
+	<header class="person">
+		@avatar(p.Username, p.Avatar)
+		<div class="person-text">
+			<h1 class="h2">
+				{ p.Username }
+				if p.Pronouns != "" {
+					<span class="pronouns">{ p.Pronouns }</span>
+				}
+			</h1>
+			if p.Bio != "" {
+				<p>{ p.Bio }</p>
+			} else if p.Mine {
+				<p class="quiet">Add a bio so people know who you are.</p>
+			}
+			<ul class="facts">
+				if p.Location != "" {
+					<li>
+						@icon("place")
+						{ p.Location }
+					</li>
+				}
+				for _, l := range profile.Links(p.User) {
+					<li>
+						<a href={ templ.URL(l.URL) } rel="nofollow noopener noreferrer" title={ l.URL }>
+							@siteIcon(l.Site)
+							if l.Site != "" {
+								<span class="sr">{ siteNames[l.Site] }: </span>
+							}
+							<span class="clip">{ l.Label }</span>
+						</a>
+					</li>
+				}
+				<li>
+					@icon("calendar")
+					Joined { unixDay(p.CreatedAt) }
+				</li>
+			</ul>
+		</div>
+		if p.Mine {
+			<a class="btn btn-small" href="/-/settings#profile">
+				@icon("pencil")
+				Edit profile
+			</a>
+		}
+	</header>
+	<section>
+		<h2>{ pinnedTitle(p) }</h2>
+		if len(p.Repos) == 0 {
+			<div class="nothing">
+				if p.Mine {
+					<p>You have no repos yet.</p>
+					<a class="btn btn-active" href="/-/repos/new">New repo</a>
+				} else {
+					<p>{ p.Username } has no repos you can see.</p>
+				}
+			</div>
+		} else {
+			<ul class="cards">
+				for _, r := range featured(p) {
+					<li class="repo-card">
+						<h3>
+							@icon("repo")
+							<a href={ templ.URL("/" + p.Username + "/" + r.Name) }>{ r.Name }</a>
+							@repoTags(r)
+						</h3>
+						if p.Mine {
+							@pin(p, r, "")
+						}
+						<p>{ r.Description }</p>
+						@repoFacts(r)
+					</li>
+				}
+			</ul>
+		}
+	</section>
+	<section>
+		<h2>Activity</h2>
+		@activity(p.Months)
+	</section>
+}
+
+templ profileRepos(p *profile.Profile) {
+	<div class="page-head">
+		<h1 class="h3">Repos</h1>
+		if p.Mine {
+			<a class="btn btn-small btn-active" href="/-/repos/new">New repo</a>
+		}
+	</div>
+	if len(p.Repos) == 0 {
+		<p>{ p.Username } has no repos you can see.</p>
+	}
+	<ul class="list">
+		for _, r := range p.Repos {
+			<li>
+				<div>
+					<strong><a href={ templ.URL("/" + p.Username + "/" + r.Name) }>{ r.Name }</a></strong>
+					@repoTags(r)
+					if r.Description != "" {
+						<p>{ r.Description }</p>
+					}
+					@repoFacts(r)
+				</div>
+				if p.Mine {
+					@pin(p, r, "repos")
+				}
+			</li>
+		}
+	</ul>
+}
+
+templ repoTags(r dbq.Repo) {
+	if r.Private == 1 {
+		<span class="tag">Private</span>
+	}
+	if r.State == "disabled" {
+		<span class="tag is-closed">Disabled by an admin</span>
+	}
+}
+
+templ repoFacts(r dbq.Repo) {
+	<div class="repo-facts">
+		if r.Language != "" {
+			<span>
+				<svg class="dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill={ languageColor(r.Language) }></circle></svg>
+				{ r.Language }
+			</span>
+		}
+		<span>{ pushedAt(r) }</span>
+	</div>
+}
+
+templ pin(p *profile.Profile, r dbq.Repo, tab string) {
+	<form class="pin" method="post" action={ templ.URL("/" + p.Username + "/" + r.Name + "/settings/pin") }>
+		<input type="hidden" name="tab" value={ tab }/>
+		if r.PinnedAt == nil {
+			<button name="on" value="1" aria-label={ "Pin " + r.Name }>
+				@icon("pin")
+				Pin
+			</button>
+		} else {
+			<button name="on" value="0" aria-label={ "Unpin " + r.Name }>
+				@icon("pin")
+				Unpin
+			</button>
+		}
+	</form>
+}
+
+templ activity(months []profile.Month) {
+	<div class="activity">
+		@chartSVG("is-wide", drawChart(months, 992, 252))
+		@chartSVG("is-narrow", drawChart(lastOf(months, 3), 343, 175))
+		<table class="sr">
+			<caption>Activity by month</caption>
+			<thead><tr><th>Month</th><th>Commits</th><th>Push requests</th><th>New repos</th></tr></thead>
+			<tbody>
+				for _, m := range months {
+					<tr><th>{ m.Start.Format("January 2006") }</th><td>{ num(m.Commits) }</td><td>{ num(m.Pulls) }</td><td>{ num(m.Repos) }</td></tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ chartSVG(class string, c chart) {
+	<svg class={ "chart", class } viewBox={ "0 0 " + strconv.Itoa(c.W) + " " + strconv.Itoa(c.H) } aria-hidden="true">
+		for _, k := range c.Columns {
+			if k.Current {
+				<rect class="chart-now" x={ strconv.Itoa(k.X) } y="0" width={ strconv.Itoa(k.W) } height={ strconv.Itoa(c.H) }></rect>
+			}
+			if k.X > 0 {
+				<path class="chart-rule" d={ "M" + strconv.Itoa(k.X) + " 0V" + strconv.Itoa(c.H) }></path>
+			}
+			<text class={ "chart-month", templ.KV("is-now", k.Current) } x={ strconv.Itoa(k.X + 18) } y={ strconv.Itoa(c.H - 24) }>{ k.Name }</text>
+		}
+		for _, d := range c.Lines {
+			<path class="chart-line" d={ d }></path>
+		}
+		for _, k := range c.Columns {
+			for _, i := range k.Items {
+				<svg class="icon" x={ strconv.Itoa(i.X) } y={ strconv.Itoa(i.Y - 9) } width="18" height="18" viewBox="0 0 24 24">
+					@templ.Raw(icons[i.Icon])
+				</svg>
+				<text x={ strconv.Itoa(i.X + 28) } y={ strconv.Itoa(i.Y + 5) }>{ i.Label }</text>
+			}
+		}
+	</svg>
+}
+
+templ profileSettings(u dbq.User) {
+	@settingsSection("profile", "Profile", "What people see on your page.", "", "") {
+		<div class="group">
+			<div class="setting-row">
+				@avatar(u.Username, u.Avatar)
+				<div><strong>Picture</strong><small>Cut to a square. Location and other hidden data is removed.</small></div>
+				<div class="setting-control picture-buttons">
+					if u.Avatar != "" {
+						@remove("remove-picture", "/-/settings/avatar/remove", "Remove", "Remove your picture?", "People see the first letter of your name instead.")
+					}
+					<button type="button" class="btn btn-small" popovertarget="new-picture">
+						if u.Avatar == "" {
+							Add
+						} else {
+							Change
+						}
+					</button>
+				</div>
+			</div>
+			<form class="setting-block" method="post" action="/-/settings/profile" data-dirty>
+				<div class="pair">
+					<label class="stacked">Pronouns <input class="field" name="pronouns" maxlength="30" value={ u.Pronouns }/></label>
+					<label class="stacked">Location <input class="field" name="location" maxlength="60" value={ u.Location }/></label>
+				</div>
+				<label class="stacked">Bio <input class="field" name="bio" maxlength="200" value={ u.Bio }/></label>
+				<fieldset class="link-fields">
+					<legend>Links</legend>
+					for i, l := range linkSlots(u) {
+						<div>
+							@siteIcon(profile.Describe(l).Site)
+							<input class="field" name="link" maxlength="200" inputmode="url" spellcheck="false" autocapitalize="none" value={ l } aria-label={ "Link " + strconv.Itoa(i+1) } placeholder={ "Link " + strconv.Itoa(i+1) }/>
+						</div>
+					}
+				</fieldset>
+				<button class="btn">Save profile</button>
+			</form>
+		</div>
+		@dialog("new-picture", "Choose a picture") {
+			<form method="post" action="/-/settings/avatar" enctype="multipart/form-data">
+				<label class="stacked">PNG, JPEG or GIF, up to 8 MB <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/gif" required data-shrink/></label>
+				@dialogActions("new-picture", "Save", "btn-active")
+			</form>
+		}
+	}
+}

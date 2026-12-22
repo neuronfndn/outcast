@@ -25,6 +25,13 @@ type AuditLog struct {
 	CreatedAt int64
 }
 
+type Avatar struct {
+	UserID string
+	Hash   string
+	Type   string
+	Data   []byte
+}
+
 type Ceremony struct {
 	Hash      string
 	Kind      string
@@ -38,6 +45,13 @@ type Collaborator struct {
 	UserID    string
 	CanWrite  int64
 	CreatedAt int64
+}
+
+type Contribution struct {
+	RepoID     string
+	Key        string
+	UserID     string
+	AuthoredAt int64
 }
 
 type Email struct {
@@ -128,6 +142,7 @@ type Pull struct {
 	StackID   string
 	UpdatedAt int64
 	Data      string
+	CreatedAt int64
 }
 
 type PullProblem struct {
@@ -164,6 +179,9 @@ type Repo struct {
 	FullMaintainedAt *int64
 	MaintainAfter    int64
 	PullsIndex       int64
+	Description      string
+	Language         string
+	PinnedAt         *int64
 }
 
 type Session struct {
@@ -210,4 +228,9 @@ type User struct {
 	MaxBytes   *int64
 	CreatedAt  int64
 	DeletedAt  *int64
+	Pronouns   string
+	Bio        string
+	Location   string
+	Links      string
+	Avatar     string
 }

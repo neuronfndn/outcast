@@ -225,7 +225,7 @@ func (s *Server) reauthFinish(c *reqCtx) error {
 
 func (s *Server) settingsPage(c *reqCtx) error {
 	uid := c.sess.User.ID
-	v := ui.Settings{Mail: s.Accounts.MailEnabled()}
+	v := ui.Settings{User: c.sess.User, Mail: s.Accounts.MailEnabled()}
 	var err error
 	if v.Passkeys, err = s.Accounts.Passkeys(c.ctx(), uid); err != nil {
 		return err
