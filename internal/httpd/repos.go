@@ -63,6 +63,15 @@ func (s *Server) clone(r *repo.Repo) ui.CloneURLs {
 	return u
 }
 
+// allRepos lists everything someone was given access to, busy or not.
+func (s *Server) allRepos(c *reqCtx) error {
+	list, err := s.Repos.ListFor(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "Your repos", ui.RepoList(list))
+}
+
 func (s *Server) repoNew(c *reqCtx) error {
 	owners, err := s.owners(c)
 	if err != nil {
@@ -246,7 +255,10 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 	if n.Reports, err = s.Advisories.Waiting(c.ctx(), n.Repo); err != nil {
 		return err
 	}
-	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component {
+		p.Here = n.Repo.Path()
+		return ui.RepoShell(p, n, body)
+	})
 }
 
 func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {

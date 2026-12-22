@@ -52,6 +52,8 @@ type Action struct {
 	Method string `json:"method,omitempty"`
 	Commit string `json:"commit,omitempty"`
 
+	Users []string `json:"users,omitempty"` // all who are assigned or asked for a review from now on
+
 	Entries []Entry  `json:"entries,omitempty"`
 	Dropped []string `json:"dropped,omitempty"`
 	Merged  []string `json:"merged,omitempty"`

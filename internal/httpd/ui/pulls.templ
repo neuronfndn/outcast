@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"slices"
 )
 
 templ PullList(pg PullPage, list []pull.Listed, open bool) {
@@ -295,7 +297,7 @@ templ pullRail(pg PullPage, v *pull.View) {
 		}
 		<section>
 			<h3>Reviews</h3>
-			if len(v.Verdicts()) == 0 {
+			if len(v.Verdicts()) == 0 && len(v.Requested) == 0 {
 				<small>Nobody has reviewed this revision yet.</small>
 			}
 			for _, u := range reviewers(v.Verdicts()) {
@@ -307,7 +309,38 @@ templ pullRail(pg PullPage, v *pull.View) {
 					</div>
 				</div>
 			}
+			for _, u := range v.Requested {
+				<div class="reviewer">
+					@face(v.Person(u))
+					<div>
+						@person(v.Person(u))
+						<small>was asked for a review</small>
+					</div>
+				</div>
+			}
+			if pg.Ask {
+				@flatButton("ask-review", "Ask for a review")
+				@peopleDialog(pg, v, "ask-review", "Ask for a review", "/request", pg.Review, v.Requested)
+			}
 		</section>
+		if pg.Ask || len(v.Assignees) > 0 {
+			<section>
+				<h3>Assigned to</h3>
+				if len(v.Assignees) == 0 {
+					<small>Nobody yet.</small>
+				}
+				for _, u := range v.Assignees {
+					<div class="reviewer">
+						@face(v.Person(u))
+						@person(v.Person(u))
+					</div>
+				}
+				if pg.Ask {
+					@flatButton("assign", "Assign people")
+					@peopleDialog(pg, v, "assign", "Assign people", "/assign", pg.Assign, v.Assignees)
+				}
+			</section>
+		}
 		if len(v.Revisions) > 1 {
 			<section>
 				<h3>Revisions</h3>
@@ -319,6 +352,28 @@ templ pullRail(pg PullPage, v *pull.View) {
 			</section>
 		}
 	</aside>
+}
+
+// peopleDialog ticks whoever is chosen already. Saving it replaces them all.
+templ peopleDialog(pg PullPage, v *pull.View, id, title, action string, from []dbq.PeopleWithAccessRow, chosen []string) {
+	@dialog(id, title) {
+		if len(from) == 0 {
+			<p>Nobody else has access to this repo yet.</p>
+		} else {
+			<form method="post" action={ pg.url(v.Number, action) }>
+				<div class="pick">
+					for _, u := range from {
+						<label>
+							<input class="check" type="checkbox" name="person" value={ u.Username } checked?={ slices.Contains(chosen, u.ID) }/>
+							@avatar(u.Username, u.Avatar, false)
+							<span>{ u.Username }</span>
+						</label>
+					}
+				</div>
+				@dialogActions(id, "Save", "btn-active")
+			</form>
+		}
+	}
 }
 
 templ revisionRow(pg PullPage, v *pull.View, i int) {
@@ -352,7 +407,7 @@ templ PullShow(pg PullPage, v *pull.View) {
 					</header>
 					<div class="words">
 						if v.Body != "" {
-							@md(v.Body)
+							@talk(v, v.Body)
 						} else {
 							<p class="quiet">No description.</p>
 						}
@@ -553,7 +608,7 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 							@reviewLine(v, it)
 						</header>
 						<div class="words">
-							@md(it.Body)
+							@talk(v, it.Body)
 						</div>
 					</div>
 				</div>
@@ -578,6 +633,18 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 			@event("merge", "is-merged") {
 				@person(v.Person(it.Actor))
 				<span>merged this into <code>{ v.Target }</code> as <a href={ repoURL(pg.Repo, "/commit/"+v.MergedAs) }><code>{ v.MergedAs[:10] }</code></a> ({ it.Method })</span>
+				@when(it.At)
+			}
+		case "assign":
+			@event("person", "") {
+				@person(v.Person(it.Actor))
+				<span>{ assignText(v, it) }</span>
+				@when(it.At)
+			}
+		case "request":
+			@event("eye", "") {
+				@person(v.Person(it.Actor))
+				<span>{ requestText(v, it) }</span>
 				@when(it.At)
 			}
 		case "edit":
@@ -639,7 +706,7 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 		</header>
 		{ children... }
 		<div class="words">
-			@md(it.Body)
+			@talk(v, it.Body)
 		</div>
 	}
 }

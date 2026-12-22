@@ -219,6 +219,7 @@ type View struct {
 	CheckNote string           // why the check did not run
 	Approval  Approval         // of this one
 	Missing   []string         // approvals that a merge still needs, here and below in the stack
+	Known     map[string]bool  // names in the text that lead to a profile
 	Branches  []string         // possible targets
 	Fork      string           // full name of the repo it comes from, if that is another one the reader can see
 }
@@ -254,6 +255,15 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 	ids := map[string]bool{p.Author: true}
 	for _, it := range p.Items {
 		ids[it.Actor] = true
+		for _, u := range slices.Concat(it.Added, it.Removed) {
+			ids[u] = true
+		}
+	}
+	for _, u := range slices.Concat(p.Assignees, p.Requested) {
+		ids[u] = true
+	}
+	if v.Known, err = s.known(ctx, a, p); err != nil {
+		return nil, err
 	}
 	st, err := s.stackByID(ctx, r.ID, stackID)
 	if err != nil {
@@ -269,8 +279,7 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 	if v.People, err = s.people(ctx, ids); err != nil {
 		return nil, err
 	}
-	v.Problem, err = s.db.Read().PullProblem(ctx, dbq.PullProblemParams{RepoID: r.ID, ObjectID: object})
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if v.Problem, err = s.problem(ctx, r.ID, object); err != nil {
 		return nil, err
 	}
 	if len(p.Revisions) == 0 { // written by a newer version
@@ -295,6 +304,15 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 		return v, s.check(ctx, r.ID, st, v)
 	}
 	return v, nil
+}
+
+// problem says why the last push to a pull request or stack was not applied.
+func (s *Service) problem(ctx context.Context, repoID, object string) (string, error) {
+	msg, err := s.db.Read().PullProblem(ctx, dbq.PullProblemParams{RepoID: repoID, ObjectID: object})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return msg, err
 }
 
 func (s *Service) overview(ctx context.Context, repoID string, st *Stack, v *View, ids map[string]bool) error {

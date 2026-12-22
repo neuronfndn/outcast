@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/org"
 	"github.com/neuronfndn/outcast/internal/profile"
@@ -48,6 +49,7 @@ type Deps struct {
 	Browse     *browse.Service
 	Profiles   *profile.Service
 	Orgs       *org.Service
+	Home       *home.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -183,6 +185,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/invites", s.user(s.inviteCreate))
 	m.HandleFunc("POST /-/invites/{id}/revoke", s.user(s.inviteRevoke))
 
+	m.HandleFunc("GET /-/repos", s.user(s.allRepos))
 	m.HandleFunc("GET /-/repos/new", s.user(s.repoNew))
 	m.HandleFunc("POST /-/repos", s.user(s.repoCreate))
 	m.HandleFunc("GET /-/repos/import", s.user(s.importNew))
@@ -194,6 +197,9 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
 	m.HandleFunc("GET /-/admin/invites", s.admin(s.adminInvites))
+	m.HandleFunc("GET /-/admin/announcements", s.admin(s.adminAnnouncements))
+	m.HandleFunc("POST /-/admin/announcements", s.admin(s.announce))
+	m.HandleFunc("POST /-/admin/announcements/{id}/{action}", s.admin(s.announcementAction))
 	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminSettingsPage))
 	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminSettingsSave))
 	m.HandleFunc("GET /-/admin/audit", s.admin(s.adminAudit))
@@ -398,7 +404,12 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
 	if c.sess != nil && !c.sess.Recovery {
 		p.User, p.Avatar, p.Admin, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
+		var err error
+		if p.Active, err = s.Home.Active(c.ctx(), c.sess.User.ID); err != nil {
+			s.Log.Error("active repos", "err", err) // the page itself can still be shown
+		}
 	}
+	p.SideHome, p.SideRest = plainCookie(c.r, "side-home") != "0", plainCookie(c.r, "side") == "1"
 	var b bytes.Buffer // render first, so a failure can still become an error page
 	if err := frame(p).Render(c.ctx(), &b); err != nil {
 		s.Log.Error("render", "title", title, "err", err)
@@ -410,6 +421,15 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	c.w.WriteHeader(status)
 	c.w.Write(b.Bytes())
 	return nil
+}
+
+// plainCookie reads a preference that page.js keeps. Nothing depends on it but looks.
+func plainCookie(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
 }
 
 func (c *reqCtx) redirect(to string) error {

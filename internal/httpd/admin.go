@@ -7,6 +7,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/plain"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
@@ -90,6 +91,7 @@ func (s *Server) adminSettingsPage(c *reqCtx) error {
 func (s *Server) adminSettingsSave(c *reqCtx) error {
 	v := s.Settings.Get()
 	v.Name = strings.TrimSpace(c.r.PostFormValue("name"))
+	v.About = plain.Text(c.r.PostFormValue("about"))
 	v.UsersCanInvite = c.r.PostFormValue("users_can_invite") == "on"
 	for _, f := range []struct {
 		name string
@@ -128,4 +130,35 @@ func (s *Server) adminAudit(c *reqCtx) error {
 		next = list[len(list)-1].ID
 	}
 	return s.render(c, "Audit log", ui.AdminAudit(list, next))
+}
+
+func (s *Server) adminAnnouncements(c *reqCtx) error {
+	list, err := s.Home.Announcements(c.ctx(), 0)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "Announcements", ui.AdminAnnouncements(list))
+}
+
+func (s *Server) announce(c *reqCtx) error {
+	v := c.r.PostFormValue
+	return c.then(s.Home.Announce(c.ctx(), c.sess, v("body"), v("pin") == "on"), "/-/admin/announcements")
+}
+
+func (s *Server) announcementAction(c *reqCtx) error {
+	id := c.r.PathValue("id")
+	var err error
+	switch c.r.PathValue("action") {
+	case "edit":
+		err = s.Home.EditAnnouncement(c.ctx(), c.sess, id, c.r.PostFormValue("body"))
+	case "delete":
+		err = s.Home.DeleteAnnouncement(c.ctx(), c.sess, id)
+	case "pin":
+		err = s.Home.Pin(c.ctx(), c.sess, id)
+	case "unpin":
+		err = s.Home.Pin(c.ctx(), c.sess, "")
+	default:
+		return fail.ErrNotFound
+	}
+	return c.then(err, "/-/admin/announcements")
 }

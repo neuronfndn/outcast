@@ -117,7 +117,7 @@ func (q *Queries) NextPullNumber(ctx context.Context, repoID string) (int64, err
 }
 
 const openPullsFrom = `-- name: OpenPullsFrom :many
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = ''
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = ''
 `
 
 type OpenPullsFromParams struct {
@@ -151,6 +151,8 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 			&i.Data,
 			&i.CreatedAt,
 			&i.SourceRepo,
+			&i.MergedBy,
+			&i.MergedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -242,7 +244,7 @@ func (q *Queries) OpenStacksFrom(ctx context.Context, arg OpenStacksFromParams) 
 }
 
 const pullByID = `-- name: PullByID :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND id = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND id = ?
 `
 
 type PullByIDParams struct {
@@ -269,12 +271,14 @@ func (q *Queries) PullByID(ctx context.Context, arg PullByIDParams) (Pull, error
 		&i.Data,
 		&i.CreatedAt,
 		&i.SourceRepo,
+		&i.MergedBy,
+		&i.MergedAt,
 	)
 	return i, err
 }
 
 const pullByNumber = `-- name: PullByNumber :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND number = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND number = ?
 `
 
 type PullByNumberParams struct {
@@ -301,6 +305,8 @@ func (q *Queries) PullByNumber(ctx context.Context, arg PullByNumberParams) (Pul
 		&i.Data,
 		&i.CreatedAt,
 		&i.SourceRepo,
+		&i.MergedBy,
+		&i.MergedAt,
 	)
 	return i, err
 }
@@ -620,10 +626,11 @@ func (q *Queries) StacksToFollow(ctx context.Context, arg StacksToFollowParams) 
 }
 
 const upsertPull = `-- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, merged_by, merged_at, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
-    target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at, data = excluded.data
+    target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at,
+    merged_by = excluded.merged_by, merged_at = excluded.merged_at, data = excluded.data
 `
 
 type UpsertPullParams struct {
@@ -640,6 +647,8 @@ type UpsertPullParams struct {
 	ChangeID   string
 	CreatedAt  int64
 	UpdatedAt  int64
+	MergedBy   string
+	MergedAt   int64
 	Data       string
 }
 
@@ -658,6 +667,8 @@ func (q *Queries) UpsertPull(ctx context.Context, arg UpsertPullParams) error {
 		arg.ChangeID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.MergedBy,
+		arg.MergedAt,
 		arg.Data,
 	)
 	return err

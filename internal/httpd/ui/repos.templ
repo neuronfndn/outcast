@@ -29,14 +29,30 @@ func visibility(r dbq.Repo) string {
 
 func repoURL(r *repo.Repo, rest string) templ.SafeURL { return templ.URL("/" + r.Path() + rest) }
 
+// RepoList is every repo that someone was given access to.
 templ RepoList(list []dbq.ListReposForRow) {
-	<h2>Repos</h2>
-	<ul>
-		for _, r := range list {
-			<li><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a> ({ visibility(r.Repo) })</li>
-		}
-	</ul>
-	<p><a href="/-/repos/new">New repo</a></p>
+	<p class="actions">
+		<a class="btn btn-small btn-active" href="/-/repos/new">New repo</a>
+		<a class="btn btn-small" href="/-/repos/import">Import one</a>
+	</p>
+	if len(list) == 0 {
+		<div class="nothing"><p>There are no repos here yet.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, r := range list {
+				<li>
+					@icon("repo")
+					<div>
+						<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
+						<small>{ pushedAt(r.Repo) }</small>
+					</div>
+					if r.Repo.Private == 1 {
+						<span class="tag">Private</span>
+					}
+				</li>
+			}
+		</ul>
+	}
 }
 
 templ ownerField(owners []string, owner string) {

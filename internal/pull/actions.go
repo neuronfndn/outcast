@@ -10,6 +10,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/plain"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -25,7 +26,7 @@ func cleanTitle(s string) (string, error) {
 }
 
 func cleanBody(s string, need bool) (string, error) {
-	s = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\r\n", "\n"))
+	s = plain.Text(s)
 	if len(s) > maxBody {
 		return "", fail.Invalidf("Text can be up to %d KB.", maxBody>>10)
 	}

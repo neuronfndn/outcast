@@ -2,18 +2,28 @@ package httpd
 
 import (
 	"encoding/json"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
+
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/pull"
 )
 
 func (s *Server) home(c *reqCtx) error {
 	if c.sess == nil {
-		return s.render(c, "Welcome", ui.Welcome())
+		pub, err := s.Home.Public(c.ctx())
+		if err != nil {
+			return err
+		}
+		about := s.Settings.Get().About
+		return s.write(c, http.StatusOK, "Welcome", func(p ui.Page) templ.Component { return ui.Front(p, about, pub) })
 	}
 	if c.sess.Recovery {
 		return c.redirect("/-/passkeys/new")
@@ -26,12 +36,35 @@ func (s *Server) home(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	repos, err := s.Repos.ListFor(c.ctx(), c.sess.User.ID)
-	if err != nil {
+	h := ui.HomeView{Notices: notices, OnePasskey: len(keys) == 1, All: c.r.URL.Query().Get("all") == "1"}
+	most := homeCards
+	if h.All {
+		most = allCards
+	}
+	// One more than fits tells whether there are more.
+	if h.Cards, err = s.Pulls.Cards(c.ctx(), c.actor(), most+1, true); err != nil {
 		return err
 	}
-	return s.render(c, "Home", ui.Home(notices, len(keys) == 1, repos))
+	if len(h.Cards) > most {
+		h.Cards, h.More = h.Cards[:most], !h.All
+	}
+	if h.Timeline, err = s.Home.Timeline(c.ctx(), c.sess.User.ID); err != nil {
+		return err
+	}
+	waiting := 0
+	for _, x := range h.Cards {
+		if x.Why != pull.Opened {
+			waiting++
+		}
+	}
+	h.Greeting = home.Greeting(c.sess.User.Username, plainCookie(c.r, "tz"), waiting, time.Now())
+	return s.write(c, http.StatusOK, "Home", func(p ui.Page) templ.Component { return ui.Home(p, h) })
 }
+
+const (
+	homeCards = 8
+	allCards  = 100
+)
 
 func via(kind, code string) account.Via {
 	if kind == "setup" {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/markdown"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -19,6 +20,9 @@ type PullPage struct {
 	Repo  *repo.Repo
 	Actor repo.Actor
 	Hook  string // address of the commit-msg hook
+
+	Ask            bool // the viewer may ask people for something
+	Assign, Review []dbq.PeopleWithAccessRow
 }
 
 func (p PullPage) url(n int64, rest string) templ.SafeURL {
@@ -29,6 +33,45 @@ func (p PullPage) signedIn() bool { return !p.Actor.Anonymous() }
 func (p PullPage) write() bool    { return p.Repo.Access >= repo.Write }
 
 func md(s string) templ.Component { return templ.Raw(markdown.HTML(s)) }
+
+// talk renders text that can mention people.
+func talk(v *pull.View, s string) templ.Component { return templ.Raw(markdown.Talk(s, v.Known)) }
+
+// names lists people in words.
+func names(v *pull.View, ids []string) string {
+	var out []string
+	for _, id := range ids {
+		out = append(out, v.Person(id).Name)
+	}
+	if n := len(out); n > 1 {
+		return strings.Join(out[:n-1], ", ") + " and " + out[n-1]
+	}
+	return strings.Join(out, "")
+}
+
+func assignText(v *pull.View, it *pull.Item) string {
+	return both(it, func(ids []string) string {
+		if len(ids) == 1 && ids[0] == it.Actor {
+			return "took this on"
+		}
+		return "assigned " + names(v, ids)
+	}, func(ids []string) string { return "unassigned " + names(v, ids) })
+}
+
+func requestText(v *pull.View, it *pull.Item) string {
+	return both(it, func(ids []string) string { return "asked " + names(v, ids) + " for a review" },
+		func(ids []string) string { return "no longer asks " + names(v, ids) + " for a review" })
+}
+
+func both(it *pull.Item, added, removed func([]string) string) string {
+	switch {
+	case len(it.Removed) == 0:
+		return added(it.Added)
+	case len(it.Added) == 0:
+		return removed(it.Removed)
+	}
+	return added(it.Added) + " and " + removed(it.Removed)
+}
 
 func plural(n int, one string) string {
 	if n == 1 {

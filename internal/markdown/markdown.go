@@ -23,7 +23,7 @@ import (
 var (
 	md = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(imageLinks{}, 100), util.Prioritized(fileLinks{}, 200))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(imageLinks{}, 100), util.Prioritized(fileLinks{}, 200), util.Prioritized(mentionLinks{}, 300))),
 	)
 	policy = newPolicy()
 )
@@ -54,7 +54,18 @@ type Base struct {
 	Dir  string // folder of the file, not escaped
 }
 
-var baseKey = parser.NewContextKey()
+var (
+	baseKey  = parser.NewContextKey()
+	knownKey = parser.NewContextKey()
+)
+
+// Talk renders what people say to each other: known names after an @ lead to
+// their profiles.
+func Talk(src string, known map[string]bool) string {
+	pc := parser.NewContext()
+	pc.Set(knownKey, known)
+	return render(src, pc)
+}
 
 // File renders a Markdown file from a repo.
 func File(src string, at Base) string {

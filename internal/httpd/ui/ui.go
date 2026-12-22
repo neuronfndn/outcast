@@ -19,6 +19,11 @@ type Page struct {
 	Title, Cast   string
 	User, Avatar  string
 	Admin, Invite bool
+
+	Active             []dbq.ActiveReposRow
+	Home               bool   // this is the front page
+	Here               string // full name of the repo it is about
+	SideHome, SideRest bool   // whether the sidebar is open there and elsewhere
 }
 
 type Settings struct {

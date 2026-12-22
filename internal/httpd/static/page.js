@@ -80,6 +80,13 @@ const tabs = document.querySelector(".tabs");
 const tab = tabs?.querySelector("[aria-current]");
 if (tab) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
 
+// Remembers whether the sidebar is open: on the front page, and on all others.
+const keep = (name, value) => { document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`; };
+const side = document.querySelector("[data-side]");
+side?.addEventListener("change", () => keep(side.dataset.side, side.checked ? 1 : 0));
+// The greeting fits the time of day where the visitor is.
+keep("tz", -new Date().getTimezoneOffset());
+
 // Phone photos are large, so scale a chosen picture down before sending it.
 for (const input of document.querySelectorAll("[data-shrink]")) {
   input.addEventListener("change", async () => {

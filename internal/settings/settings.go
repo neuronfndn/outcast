@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
@@ -16,10 +17,13 @@ import (
 const (
 	MB = int64(1) << 20
 	GB = int64(1) << 30
+
+	MaxAbout = 500
 )
 
 type Values struct {
 	Name            string `json:"name"`
+	About           string `json:"about"` // for visitors without an account
 	UsersCanInvite  bool   `json:"users_can_invite"`
 	InviteDays      int64  `json:"invite_days"`
 	MaxReposPerUser int64  `json:"max_repos_per_user"`
@@ -47,6 +51,9 @@ func Defaults() Values {
 func (v Values) Validate() error {
 	if v.Name == "" || len(v.Name) > 80 {
 		return fmt.Errorf("the name must be 1 to 80 characters")
+	}
+	if utf8.RuneCountInString(v.About) > MaxAbout {
+		return fmt.Errorf("the text about this Cast can be up to %d characters", MaxAbout)
 	}
 	for _, f := range []struct {
 		name     string

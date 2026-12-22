@@ -2,6 +2,8 @@ package pull
 
 import (
 	"slices"
+
+	"github.com/neuronfndn/outcast/internal/markdown"
 )
 
 const (
@@ -37,6 +39,9 @@ type Pull struct {
 	Items      []Item
 	Created    int64
 	Updated    int64
+	Assignees  []string `json:",omitempty"`
+	Requested  []string `json:",omitempty"` // asked for a review and not done yet
+	Mentions   []string `json:",omitempty"` // names in Body
 	Changes    int
 	Bytes      int
 	Unreadable bool // has changes from a newer version of Outcast
@@ -54,7 +59,7 @@ type Revision struct {
 // Item is an entry on the timeline of a pull request.
 type Item struct {
 	ID       string
-	Type     string // comment, review, revision, state, merge or edit
+	Type     string // comment, review, revision, state, merge, edit, assign or request
 	Actor    string
 	At       int64
 	Revision int       // number, from 1
@@ -66,6 +71,9 @@ type Item struct {
 	Reason   string    `json:",omitempty"`
 	Method   string    `json:",omitempty"`
 	Match    string    `json:",omitempty"`
+	Mentions []string  `json:",omitempty"` // names in Body
+	Added    []string  `json:",omitempty"` // users, by assign and request
+	Removed  []string  `json:",omitempty"`
 	Edited   bool      `json:",omitempty"`
 	Deleted  bool      `json:",omitempty"`
 }
@@ -140,6 +148,7 @@ func (p *Pull) apply(c change) {
 		switch a.Type {
 		case "open":
 			p.Number, p.Title, p.Body, p.Target, p.Source, p.From, p.ChangeID, p.State = a.Number, a.Title, a.Body, a.Target, a.Source, a.From, a.ChangeID, Open
+			p.Mentions = markdown.Mentions(a.Body)
 			continue
 		case "revision":
 			p.Revisions = append(p.Revisions, Revision{c.oid, a.Base, a.Head, a.Match, a.Push, c.actor, c.at.Unix()})
@@ -148,19 +157,29 @@ func (p *Pull) apply(c change) {
 				continue
 			}
 		case "edit":
-			p.Title, p.Body, p.Target = a.Title, a.Body, a.Target
+			p.Title, p.Body, p.Target, p.Mentions = a.Title, a.Body, a.Target, markdown.Mentions(a.Body)
 		case "comment":
 			it.Body, it.ReplyTo, it.Location, it.Revision = a.Body, a.ReplyTo, a.Location, p.revision(a.Revision)
+			it.Mentions = markdown.Mentions(a.Body)
 		case "review":
 			it.Body, it.Verdict, it.Revision = a.Body, a.Verdict, p.revision(a.Revision)
+			it.Mentions = markdown.Mentions(a.Body)
+			p.Requested = without(p.Requested, []string{c.actor})
+		case "assign", "request":
+			list := &p.Assignees
+			if a.Type == "request" {
+				list = &p.Requested
+			}
+			it.Added, it.Removed = without(a.Users, *list), without(*list, a.Users)
+			*list = slices.Clone(a.Users)
 		case "comment.edit":
 			if t := p.Item(a.Comment); t != nil {
-				t.Body, t.Edited = a.Body, true
+				t.Body, t.Edited, t.Mentions = a.Body, true, markdown.Mentions(a.Body)
 			}
 			continue
 		case "comment.delete":
 			if t := p.Item(a.Comment); t != nil {
-				t.Body, t.Deleted = "", true
+				t.Body, t.Deleted, t.Mentions = "", true, nil
 			}
 			continue
 		case "state":
@@ -175,6 +194,17 @@ func (p *Pull) apply(c change) {
 		}
 		p.Items = append(p.Items, it)
 	}
+}
+
+// without returns what is in list but not in drop.
+func without(list, drop []string) []string {
+	var out []string
+	for _, x := range list {
+		if !slices.Contains(drop, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // Stack is a series of dependent pull requests, bottom first.

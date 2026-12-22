@@ -32,7 +32,7 @@ const (
 
 	// indexVersion is raised whenever the meaning of the index changes; all
 	// repos are then indexed again from Git.
-	indexVersion = 1
+	indexVersion = 2
 
 	maxTitle   = 256
 	maxBody    = 64 << 10
@@ -335,10 +335,23 @@ func savePull(ctx context.Context, q *dbq.Queries, repoID string, p *Pull) error
 	if err != nil {
 		return err
 	}
-	return q.UpsertPull(ctx, dbq.UpsertPullParams{
+	var mergedBy string
+	var mergedAt int64
+	if i := len(p.Items) - 1; p.State == Merged {
+		for i > 0 && p.Items[i].Type != "merge" {
+			i--
+		}
+		mergedBy, mergedAt = p.Items[i].Actor, p.Items[i].At
+	}
+	err = q.UpsertPull(ctx, dbq.UpsertPullParams{
 		RepoID: repoID, ID: p.ID, Tip: p.Tip, Number: p.Number, State: p.State, Title: p.Title, AuthorID: p.Author,
-		Target: p.Target, Source: p.Source, SourceRepo: p.From, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated, Data: string(data),
+		Target: p.Target, Source: p.Source, SourceRepo: p.From, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated,
+		MergedBy: mergedBy, MergedAt: mergedAt, Data: string(data),
 	})
+	if err != nil {
+		return err
+	}
+	return savePeople(ctx, q, repoID, p)
 }
 
 func saveStack(ctx context.Context, q *dbq.Queries, repoID string, st *Stack) error {

@@ -10,16 +10,9 @@ import (
 // ProfileShell shows a tab of a profile: "" for the overview, "repos", "vouches", or
 // "edit" for the overview with a showcase that its owner can change.
 templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices) {
-	<!DOCTYPE html>
-	<html lang="en">
-		<head>
-			@head(p)
-		</head>
-		<body class="ubi shell">
+	@shell(p, false) {
 			<header class="bar">
-				<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
-					@star()
-				</a>
+				@menuButton()
 				<span class="repo-name"><a href={ templ.URL(profileURL(who.Username)) }>{ who.Username }</a></span>
 				<nav class="tabs" aria-label="Profile">
 					<a
@@ -52,11 +45,8 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 						<span class="count">{ num(int64(who.Vouches)) }</span>
 					</a>
 				</nav>
-				<div class="bar-end">
-					@accountMenu(p)
-				</div>
 			</header>
-			<main class="page">
+			<main class="page" id="main">
 				if tab == "repos" {
 					@profileRepos(who)
 				} else if tab == "vouches" {
@@ -65,8 +55,7 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 					@profileOverview(who, tab == "edit", add)
 				}
 			</main>
-		</body>
-	</html>
+	}
 }
 
 templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {

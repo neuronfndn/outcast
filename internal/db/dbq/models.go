@@ -55,6 +55,15 @@ type Affiliate struct {
 	ByName     int64
 }
 
+type Announcement struct {
+	ID        string
+	AuthorID  string
+	Body      string
+	Pinned    int64
+	CreatedAt int64
+	EditedAt  *int64
+}
+
 type AuditLog struct {
 	ID        int64
 	ActorID   *string
@@ -217,6 +226,15 @@ type Pull struct {
 	Data       string
 	CreatedAt  int64
 	SourceRepo string
+	MergedBy   string
+	MergedAt   int64
+}
+
+type PullPerson struct {
+	RepoID string
+	PullID string
+	UserID string
+	Reason int64
 }
 
 type PullProblem struct {

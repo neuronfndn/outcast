@@ -2,7 +2,7 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), the [profile pages](#profiles) and [organizations](#organizations). Home only has the basic look and still needs a design.
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings), the [profile pages](#profiles) and [organizations](#organizations), [Home](#home) and [the sidebar](#the-sidebar).
 
 ## Where things are
 
@@ -145,11 +145,30 @@ Normal text should have a contrast of at least 4.5:1.
 | Secondary text, dark | 4.35 | Almost enough |
 | Light orange, yellow, green, blue, red as text | 2.9 to 3.8 | Use for icons and dots, not small text |
 
+## The sidebar
+
+On the left of every page (`internal/httpd/ui/home.templ`).
+
+- **From the top:** star, a small divider, picture and name (the account menu), Home, up to seven active repos, and the button that folds it.
+- **Open on Home, folded to icons everywhere else.** People can change both, and each choice is kept in its own cookie. Folding is a checkbox, so it needs no script; only remembering does.
+- **Active repos** belong to the person or an organization they are in, and had a push or a change to a push request in the last 90 days. The heading leads to all repos.
+- **Phones** get a menu button in the top bar that opens it as a drawer.
+
+## Home
+
+- **Greeting:** one line that fits the time of day where the visitor is, and sometimes the day or an empty list. It stays the same for a few hours. Without a script it says hello and nothing else. The lines are in `internal/home/greet.go`.
+- **Notices** about the account fold into one line, so that they never push the work down. A single one is open.
+- **Push requests** come first, as cards: why it is here, the repo and number, then the title. Reasons, the most urgent first: Review requested, Assigned to, Mentioned in, Opened. One card per push request, with its most urgent reason. A third line only appears when it is ready, stuck or needs changes.
+- **Timeline:** a pinned announcement, then everything by time. Announcements from admins and notes from the Outcast team are in boxes, because someone wrote them; what people did is one line, joined per person, repo and day. It covers repos the viewer has access to and people they vouch for. It does not show their own work.
+- **Notes from the Outcast team** are files in `internal/home/notes` that ship with a release. A Cast never asks another server for them.
+- **Visitors without an account** see the name of the Cast, a line or two from its admin, Sign in, public repos and verified organizations.
+- No suggestions, no trends, no endless scrolling.
+
 ## The repo pages
 
 The layout follows GitCafe's repo page, in the kit's colours and controls.
 
-- **Top bar:** star (home), `owner / repo`, tabs, then Clone (the black or silver main button) and the account menu.
+- **Top bar:** `owner / repo`, tabs, then Clone (the black or silver main button). Everything about the person is in [the sidebar](#the-sidebar).
 - **Tabs, in this order:** Code, Branches, Push Requests, Stacks, Settings. Settings only shows for people who can change them. There are no tabs for things Outcast does not have.
 - **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
 - **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Files switch between Code and Blame, and Markdown also has Preview. Blame groups lines by the commit that last changed them, newest text on the right, commit on the left.
@@ -158,6 +177,7 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Branches** has the default one on top and the rest newest first, each with its last commit. A row leads to its open push request or offers to make one.
 - **Commits** are grouped by day. A commit page has the whole message, who and when, its parents, and the diff. It only opens for commits that a branch or tag still has, because one that was force-pushed away may hold a mistake; commits of a push request open from there.
 - **Push requests and advisories** read the same way: posts on the left, facts on the right (stack, reviews and revisions, or severity and versions). What people wrote is in a box; what merely happened is one line with an icon. A status box says what is left before merging or publishing. The comment box at the end has two buttons, on the right: Close (or Reopen, Withdraw) and Comment. Closing also posts what is in the box. Reviewing is a dialog behind the Review button in the header, on both tabs. Merging is one split button (`.split`): the arrow opens the three ways to merge, and the button says which one is chosen. On phones the facts follow the posts.
+- **Asking people:** who can write may assign people who can write, and ask anyone with access to the repo for a review. Reviewing takes the request away. `@name` in the text leads to a profile and puts the push request on that Home, if they can see it.
 - **Editing and deleting** open dialogs. Quiet actions are plain text buttons (`.btn-flat`).
 - **Times** are in words ("2 hours ago"); hovering shows the exact time.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.

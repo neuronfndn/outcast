@@ -1,0 +1,403 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/home"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"strings"
+)
+
+// The sidebar works without a script: a checkbox opens and folds it. With one,
+// page.js remembers the choice, for the front page and for all others. On
+// phones it is a popover that the button in the top bar opens.
+templ sidebar(p Page) {
+	<aside class="side" id="side" popover aria-label="Sidebar">
+		<div class="side-top">
+			<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
+				@star()
+			</a>
+			<i></i>
+			@accountMenu(p)
+		</div>
+		<nav aria-label="Main">
+			<a
+				class="side-row"
+				href="/"
+				title="Home"
+				if p.Home {
+					aria-current="page"
+				}
+			>
+				@icon("home")
+				<span>Home</span>
+			</a>
+			if p.User != "" {
+				<h2><a href="/-/repos">Active repos</a></h2>
+				for _, r := range p.Active {
+					<a
+						class="side-row"
+						href={ templ.URL("/" + r.Owner + "/" + r.Name) }
+						title={ r.Owner + "/" + r.Name }
+						if p.Here == r.Owner+"/"+r.Name {
+							aria-current="true"
+						}
+					>
+						<b aria-hidden="true">{ initial(r.Name) }</b>
+						<span class="clip">
+							if r.Owner != p.User {
+								<small>{ r.Owner }/</small>{ r.Name }
+							} else {
+								{ r.Name }
+							}
+						</span>
+						if r.Private == 1 {
+							@icon("lock")
+						}
+					</a>
+				}
+				if len(p.Active) == 0 {
+					<a class="side-row" href="/-/repos/new" title="New repo">
+						@icon("plus")
+						<span>New repo</span>
+					</a>
+				}
+			}
+		</nav>
+		<label class="side-row side-fold" title="Open or fold the sidebar">
+			<input
+				type="checkbox"
+				class="sr"
+				aria-label="Keep the sidebar open"
+				data-side={ sideKey(p) }
+				checked?={ p.Home && p.SideHome || !p.Home && p.SideRest }
+			/>
+			@icon("sidebar")
+			<span>Collapse</span>
+		</label>
+	</aside>
+}
+
+func sideKey(p Page) string {
+	if p.Home {
+		return "side-home"
+	}
+	return "side"
+}
+
+templ accountMenu(p Page) {
+	if p.User == "" {
+		<a class="side-me" href="/-/login" title="Sign in">
+			@icon("person")
+			<span>Sign in</span>
+		</a>
+	} else {
+		<details class="menu menu-left">
+			<summary class="side-me" aria-label={ "Account of " + p.User } title={ p.User }>
+				@avatar(p.User, p.Avatar, false)
+				<span class="clip">{ p.User }</span>
+			</summary>
+			<div class="menu-body">
+				<a href={ templ.URL("/" + p.User) }>Your profile</a>
+				<a href="/-/repos">Your repos</a>
+				<a href="/-/settings">Account settings</a>
+				if p.Invite {
+					<a href="/-/invites">Invites</a>
+				}
+				if p.Admin {
+					<a href="/-/admin">Admin</a>
+				}
+				<form method="post" action="/-/logout"><button>Sign out</button></form>
+			</div>
+		</details>
+	}
+}
+
+// menuButton opens the sidebar on phones.
+templ menuButton() {
+	<button type="button" class="menu-button" popovertarget="side" aria-label="Menu">
+		@icon("menu")
+	</button>
+}
+
+// phoneBar is for pages that need no bar on large screens.
+templ phoneBar(p Page) {
+	<header class="bar is-phone">
+		@menuButton()
+		<span class="repo-name"><a href="/">{ p.Cast }</a></span>
+	</header>
+}
+
+type HomeView struct {
+	Greeting   string
+	Notices    []dbq.Notice
+	OnePasskey bool
+	Cards      []pull.Card
+	All, More  bool // cards
+	Timeline   []home.Entry
+}
+
+func (h HomeView) notices() int {
+	if h.OnePasskey {
+		return len(h.Notices) + 1
+	}
+	return len(h.Notices)
+}
+
+templ Home(p Page, h HomeView) {
+	@shell(homePage(p), false) {
+		@phoneBar(p)
+		<main class="page front" id="main">
+			<h1 class="greeting">{ h.Greeting }</h1>
+			if n := h.notices(); n > 0 {
+				<details class="group notices" open?={ n == 1 }>
+				<summary>
+					@icon("mail")
+					{ plural(n, "notice") }
+				</summary>
+				<ul class="rows">
+					for _, n := range h.Notices {
+						<li>
+							@icon("mail")
+							<div>
+								{ n.Body }
+								<small>
+									@when(n.CreatedAt)
+								</small>
+							</div>
+							<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }><button class="btn-flat">Dismiss</button></form>
+						</li>
+					}
+					if h.OnePasskey {
+						<li>
+							@icon("key")
+							<div>
+								You have only one passkey.
+								<small>Add a second one on another device so you do not get locked out.</small>
+							</div>
+							<a class="btn btn-small" href="/-/passkeys/new">Add one</a>
+						</li>
+					}
+				</ul>
+				</details>
+			}
+			<section>
+				<h2>Push requests</h2>
+				if len(h.Cards) == 0 {
+					<div class="nothing"><p>No open push requests need you.</p></div>
+				} else {
+					<ul class="cards">
+						for _, c := range h.Cards {
+							@pullCard(c)
+						}
+					</ul>
+				}
+				if h.More {
+					<p><a href="/?all=1">Show all</a></p>
+				}
+			</section>
+			<section>
+				<h2>Timeline</h2>
+				if len(h.Timeline) == 0 {
+					<div class="nothing"><p>Nothing yet. What happens in your repos, and what people you vouch for do, shows up here.</p></div>
+				}
+				for _, e := range h.Timeline {
+					@entry(e)
+				}
+			</section>
+		</main>
+	}
+}
+
+func homePage(p Page) Page {
+	p.Home = true
+	return p
+}
+
+templ pullCard(c pull.Card) {
+	<li class="pull-card">
+		<p>
+			<span class={ "why", templ.KV("is-asked", c.Why == pull.ReviewRequested) }>{ why(c.Why) }</span>
+			<span class="clip">{ c.Repo }</span>
+			<span>#{ num(c.Number) }</span>
+			if c.Private {
+				@icon("lock")
+				<span class="sr">Private</span>
+			}
+		</p>
+		<a href={ templ.URL("/" + c.Repo + "/pulls/" + num(c.Number)) }>{ c.Title }</a>
+		if s, kind := standing(c.Standing); s != "" {
+			<small class={ kind }>{ s }</small>
+		}
+	</li>
+}
+
+func why(w int) string {
+	switch w {
+	case pull.ReviewRequested:
+		return "Review requested"
+	case pull.Assigned:
+		return "Assigned to"
+	case pull.Mentioned:
+		return "Mentioned in"
+	}
+	return "Opened"
+}
+
+func standing(s pull.Standing) (text, kind string) {
+	switch s {
+	case pull.Ready:
+		return "Ready to merge", "is-good"
+	case pull.Conflicts:
+		return "Has conflicts", "is-bad"
+	case pull.ChangesRequested:
+		return "Changes requested", "is-warning"
+	case pull.Stuck:
+		return "The last push could not be applied", "is-bad"
+	}
+	return "", ""
+}
+
+templ entry(e home.Entry) {
+	switch e.Kind {
+		case "announcement", "news":
+			<article class="post">
+				<span class="event-icon">
+					@icon(entryIcon(e))
+				</span>
+				<div class="bubble">
+					<header>
+						@announcementHead(e)
+					</header>
+					<div class="words">
+						@md(e.Body)
+					</div>
+				</div>
+			</article>
+		default:
+			<div class="event">
+				@avatar(e.Actor, e.Avatar, e.Org)
+				<div class="line">
+					<strong><a href={ templ.URL("/" + e.Actor) }>{ e.Actor }</a></strong>
+					<span>
+						{ did(e) + " " }
+						if e.N == 1 && e.Title != "" {
+							<a href={ templ.URL(entryURL(e)) }>{ e.Title }</a>{ " in " }
+						}
+						<a href={ templ.URL("/" + e.Repo) }>{ e.Repo }</a>
+					</span>
+					if e.Private {
+						<span class="private" title="Private">
+							@icon("lock")
+							<span class="sr">Private</span>
+						</span>
+					}
+					@when(e.At)
+				</div>
+			</div>
+	}
+}
+
+templ announcementHead(e home.Entry) {
+	if e.Kind == "news" {
+		<strong>{ e.Title }</strong>
+		<small>
+			from the Outcast team
+			@when(e.At)
+		</small>
+	} else {
+		<strong>Announcement</strong>
+		<small>
+			by { orDeleted(e.Actor) }
+			@when(e.At)
+			if e.Edited {
+				<span>(edited)</span>
+			}
+		</small>
+	}
+	if e.Pinned {
+		<span class="tag">Pinned</span>
+	}
+}
+
+func entryIcon(e home.Entry) string {
+	if e.Kind == "news" {
+		return "book"
+	}
+	return "horn"
+}
+
+func entryURL(e home.Entry) string {
+	if e.Kind == "advisory" {
+		return "/" + e.Repo + "/security/" + e.ID
+	}
+	return "/" + e.Repo + "/pulls/" + num(e.Number)
+}
+
+// did says what someone did, up to the title or the repo.
+func did(e home.Entry) string {
+	switch e.Kind {
+	case "opened", "merged":
+		if e.N == 1 {
+			return e.Kind + " #" + num(e.Number)
+		}
+		return e.Kind + " " + plural(e.N, "push request") + " in"
+	case "commits":
+		return "made " + plural(e.N, "commit") + " in"
+	case "fork":
+		return "made a fork,"
+	case "advisory":
+		return "published the security advisory"
+	}
+	return "started a new repo,"
+}
+
+// Front is the front page for visitors without an account.
+templ Front(p Page, about string, pub home.Public) {
+	@shell(homePage(p), false) {
+		@phoneBar(p)
+		<main class="page front" id="main">
+			<h1 class="greeting">{ p.Cast }</h1>
+			for _, line := range strings.Split(about, "\n") {
+				if line != "" {
+					<p class="about">{ line }</p>
+				}
+			}
+			<p class="actions">
+				<a class="btn btn-active" href="/-/login">Sign in</a>
+				<span class="caption">This Cast is invite-only. To join, open the invite link you were given.</span>
+			</p>
+			if len(pub.Repos) > 0 {
+				<section>
+					<h2>Public repos</h2>
+					<ul class="cards">
+						for _, r := range pub.Repos {
+							<li class="repo-card">
+								<h3>
+									@icon("repo")
+									<a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a>
+								</h3>
+								<p>{ r.Repo.Description }</p>
+								@repoFacts(r.Repo)
+							</li>
+						}
+					</ul>
+				</section>
+			}
+			if len(pub.Orgs) > 0 {
+				<section>
+					<h2>Organizations</h2>
+					<ul class="people">
+						for _, o := range pub.Orgs {
+							<li>
+								<a href={ templ.URL("/" + o.Username) }>
+									@avatar(o.Username, o.Avatar, true)
+									<strong>{ o.Username }</strong>
+								</a>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</main>
+	}
+}

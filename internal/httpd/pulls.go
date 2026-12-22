@@ -119,7 +119,13 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(s.pullPage(c, r), v))
+	pg := s.pullPage(c, r)
+	if pg.Ask = pull.CanAsk(pg.Actor, r, v.Pull); pg.Ask {
+		if pg.Assign, pg.Review, err = s.Pulls.Candidates(c.ctx(), r, v.Pull); err != nil {
+			return err
+		}
+	}
+	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(pg, v))
 }
 
 // pullCommit shows a commit of a push request, which may be on no branch here.
@@ -205,6 +211,15 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 			err = s.Pulls.Close(c.ctx(), a, r, n)
 		} else {
 			err = s.Pulls.Reopen(c.ctx(), a, r, n)
+		}
+	case "assign", "request":
+		if err = c.r.ParseForm(); err != nil {
+			return fail.Invalid("The form could not be read.") // or everyone would be removed
+		}
+		if people := c.r.PostForm["person"]; c.r.PathValue("action") == "assign" {
+			err = s.Pulls.Assign(c.ctx(), a, r, n, people)
+		} else {
+			err = s.Pulls.Request(c.ctx(), a, r, n, people)
 		}
 	case "merge":
 		err = s.Pulls.Merge(c.ctx(), a, r, n, v("method"), v("head"))

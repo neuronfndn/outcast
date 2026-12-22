@@ -1,13 +1,14 @@
 package ui
 
 import (
+	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
 templ adminNav() {
 	<p>
-		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/repos">Repos</a> | <a href="/-/admin/invites">Invites</a> |
+		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/repos">Repos</a> | <a href="/-/admin/invites">Invites</a> | <a href="/-/admin/announcements">Announcements</a> |
 		<a href="/-/admin/settings">Settings</a> | <a href="/-/admin/audit">Audit log</a>
 	</p>
 }
@@ -128,6 +129,7 @@ templ AdminSettings(v settings.Values) {
 	@adminNav()
 	<form method="post" action="/-/admin/settings">
 		<p><label>Name of this Cast <input class="field" name="name" required maxlength="80" value={ v.Name }/></label></p>
+		<p><label class="stacked">For visitors without an account, in a line or two <textarea class="field" name="about" maxlength={ num(settings.MaxAbout) }>{ "\n" + v.About }</textarea></label></p>
 		<p><label><input class="check" type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/> Every user can invite people</label></p>
 		@numField("Days an invite lasts", "invite_days", v.InviteDays)
 		<h2>Quotas</h2>
@@ -169,4 +171,61 @@ templ AdminAudit(list []dbq.AuditLog, next int64) {
 	if next != 0 {
 		<p><a href={ templ.URL("/-/admin/audit?before=" + num(next)) }>Older</a></p>
 	}
+}
+
+func announcementURL(id, action string) templ.SafeURL {
+	return templ.URL("/-/admin/announcements/" + id + "/" + action)
+}
+
+templ AdminAnnouncements(list []home.Entry) {
+	@adminNav()
+	<p>Everyone with an account sees these on their Home for 60 days, or for as long as one is pinned.</p>
+	<form class="composer" method="post" action="/-/admin/announcements">
+		<textarea class="field" name="body" required aria-label="Announcement" placeholder="What should everyone know? Markdown works."></textarea>
+		<div class="actions is-end">
+			<label><input class="check" type="checkbox" name="pin"/> Pin it on top</label>
+			<button class="btn btn-active">Announce</button>
+		</div>
+	</form>
+	for _, n := range list {
+		<div class="bubble announced">
+			<header>
+				@announcementHead(n)
+				<span class="tools">
+					<form method="post" action={ announcementURL(n.ID, pinAction(n)) }><button class="btn-flat">{ pinLabel(n) }</button></form>
+					@flatButton("edit-"+n.ID, "Edit")
+					@dialog("edit-"+n.ID, "Edit announcement") {
+						<form method="post" action={ announcementURL(n.ID, "edit") }>
+							<textarea class="field" name="body" required aria-label="Announcement">{ "\n" + n.Body }</textarea>
+							@dialogActions("edit-"+n.ID, "Save", "btn-active")
+						</form>
+					}
+					@flatButton("delete-"+n.ID, "Delete")
+					@dialog("delete-"+n.ID, "Delete this announcement?") {
+						<p>It cannot be brought back.</p>
+						<form method="post" action={ announcementURL(n.ID, "delete") }>
+							@dialogActions("delete-"+n.ID, "Delete", "btn-evil")
+						</form>
+					}
+				</span>
+			</header>
+			<div class="words">
+				@md(n.Body)
+			</div>
+		</div>
+	}
+}
+
+func pinAction(n home.Entry) string {
+	if n.Pinned {
+		return "unpin"
+	}
+	return "pin"
+}
+
+func pinLabel(n home.Entry) string {
+	if n.Pinned {
+		return "Unpin"
+	}
+	return "Pin"
 }

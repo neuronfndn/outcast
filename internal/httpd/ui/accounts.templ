@@ -16,48 +16,36 @@ templ star() {
 	<svg viewBox="0 0 127 78" aria-hidden="true"><path d="M61.800.91c.24-1.210 3.150-1.210 3.390 0l2 10.210c2.580 13.180 19.720 23.570 41.460 25.140l16.840 1.210c2.010.140 2.010 1.910 0 2.050l-16.840 1.210C86.910 42.300 69.770 52.690 67.190 65.870l-2 10.210c-.240 1.220-3.150 1.220-3.390 0l-2-10.210C57.220 52.690 40.080 42.300 18.340 40.730L1.500 39.520c-2-.140-2-1.910 0-2.050l16.840-1.210C40.080 34.690 57.220 24.300 59.800 11.120z"></path></svg>
 }
 
-templ Layout(p Page, body templ.Component) {
+// shell is the frame of every page: the sidebar, and next to it whatever the
+// page brings.
+templ shell(p Page, fill bool) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			@head(p)
 		</head>
-		<body class="ubi shell">
-			<header class="bar">
-				<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
-					@star()
-				</a>
-				<span class="repo-name"><a href="/">{ p.Cast }</a></span>
-				<div class="bar-end">
-					@accountMenu(p)
-				</div>
-			</header>
-			<main class="page">
-				<h1 class="h2">{ p.Title }</h1>
-				@body
-			</main>
+		<body class={ "ubi", "shell", templ.KV("shell-fill", fill) }>
+			<a class="skip" href="#main">Skip to the content</a>
+			@sidebar(p)
+			<div class="stage">
+				{ children... }
+			</div>
 		</body>
 	</html>
 }
 
+templ Layout(p Page, body templ.Component) {
+	@shell(p, false) {
+		@phoneBar(p)
+		<main class="page" id="main">
+			<h1 class="h2">{ p.Title }</h1>
+			@body
+		</main>
+	}
+}
+
 templ Problem(msg string) {
 	<p>{ msg }</p>
-}
-
-templ Welcome() {
-	<p>This Cast is invite-only. <a href="/-/login">Sign in</a>, or open the invite link you were given.</p>
-}
-
-templ Home(notices []dbq.Notice, onePasskey bool, repos []dbq.ListReposForRow) {
-	for _, n := range notices {
-		<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }>
-			<p>{ n.Body } ({ date(n.CreatedAt) }) <button class="btn">Dismiss</button></p>
-		</form>
-	}
-	if onePasskey {
-		<p>You have only one passkey. <a href="/-/passkeys/new">Add a second one</a> on another device so you do not get locked out.</p>
-	}
-	@RepoList(repos)
 }
 
 templ passkeyForm(base, mode, button string) {

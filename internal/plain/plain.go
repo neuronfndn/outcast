@@ -25,3 +25,8 @@ func Line(s, what string, max int) (string, error) {
 	}
 	return s, nil
 }
+
+// Text cleans a longer text and keeps its lines.
+func Text(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\r\n", "\n"))
+}
