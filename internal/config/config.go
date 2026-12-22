@@ -1,0 +1,202 @@
+// Package config loads what a Cast needs to boot. Everything else is a
+// setting stored in SQLite and changed from the admin panel.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+type Config struct {
+	DataDir        string   `toml:"data_dir"`
+	PublicURL      string   `toml:"public_url"`
+	HTTPAddr       string   `toml:"http_addr"`
+	SSHAddr        string   `toml:"ssh_addr"`
+	SSHPublicPort  int      `toml:"ssh_public_port"`
+	TrustedProxies []string `toml:"trusted_proxies"`
+	LogFormat      string   `toml:"log_format"`
+	LogLevel       string   `toml:"log_level"`
+	Dev            bool     `toml:"dev"`
+	TLS            TLS      `toml:"tls"`
+	SMTP           SMTP     `toml:"smtp"`
+
+	url     *url.URL
+	proxies []netip.Prefix
+}
+
+type TLS struct {
+	Autocert bool   `toml:"autocert"`
+	Email    string `toml:"email"`
+}
+
+type SMTP struct {
+	Host     string `toml:"host"`
+	Port     int    `toml:"port"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+}
+
+func defaults() Config {
+	dir := "outcast-data"
+	if home, err := os.UserHomeDir(); err == nil {
+		dir = filepath.Join(home, ".outcast")
+	}
+	return Config{
+		DataDir:        dir,
+		PublicURL:      "http://localhost:8080",
+		HTTPAddr:       "127.0.0.1:8080",
+		SSHAddr:        ":2222",
+		TrustedProxies: []string{"127.0.0.0/8", "::1/128"},
+		LogFormat:      "text",
+		LogLevel:       "info",
+		SMTP:           SMTP{Port: 587},
+	}
+}
+
+// Load reads path if it is not empty, then applies OUTCAST_* overrides.
+func Load(path string, getenv func(string) string) (*Config, error) {
+	c := defaults()
+	if path != "" {
+		md, err := toml.DecodeFile(path, &c)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("config file %s does not exist", path)
+			}
+			return nil, fmt.Errorf("config file %s: %w", path, err)
+		}
+		if extra := md.Undecoded(); len(extra) > 0 {
+			return nil, fmt.Errorf("config file %s: unknown setting %q", path, extra[0].String())
+		}
+	}
+	if err := c.applyEnv(getenv); err != nil {
+		return nil, err
+	}
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (c *Config) applyEnv(getenv func(string) string) error {
+	str := map[string]*string{
+		"OUTCAST_DATA_DIR":      &c.DataDir,
+		"OUTCAST_PUBLIC_URL":    &c.PublicURL,
+		"OUTCAST_HTTP_ADDR":     &c.HTTPAddr,
+		"OUTCAST_SSH_ADDR":      &c.SSHAddr,
+		"OUTCAST_LOG_FORMAT":    &c.LogFormat,
+		"OUTCAST_LOG_LEVEL":     &c.LogLevel,
+		"OUTCAST_TLS_EMAIL":     &c.TLS.Email,
+		"OUTCAST_SMTP_HOST":     &c.SMTP.Host,
+		"OUTCAST_SMTP_USERNAME": &c.SMTP.Username,
+		"OUTCAST_SMTP_PASSWORD": &c.SMTP.Password,
+		"OUTCAST_SMTP_FROM":     &c.SMTP.From,
+	}
+	for k, p := range str {
+		if v := getenv(k); v != "" {
+			*p = v
+		}
+	}
+	for k, p := range map[string]*bool{"OUTCAST_DEV": &c.Dev, "OUTCAST_TLS_AUTOCERT": &c.TLS.Autocert} {
+		if v := getenv(k); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return fmt.Errorf("%s must be true or false", k)
+			}
+			*p = b
+		}
+	}
+	for k, p := range map[string]*int{"OUTCAST_SMTP_PORT": &c.SMTP.Port, "OUTCAST_SSH_PUBLIC_PORT": &c.SSHPublicPort} {
+		if v := getenv(k); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return fmt.Errorf("%s must be a number", k)
+			}
+			*p = n
+		}
+	}
+	if v := getenv("OUTCAST_TRUSTED_PROXIES"); v != "" {
+		c.TrustedProxies = strings.Split(v, ",")
+	}
+	return nil
+}
+
+func (c *Config) validate() error {
+	if c.DataDir == "" {
+		return errors.New("data_dir must not be empty")
+	}
+	dir, err := filepath.Abs(c.DataDir)
+	if err != nil {
+		return fmt.Errorf("data_dir: %w", err)
+	}
+	c.DataDir = dir
+
+	u, err := url.Parse(strings.TrimSuffix(c.PublicURL, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return fmt.Errorf("public_url %q must look like https://git.example.com", c.PublicURL)
+	}
+	host := u.Hostname()
+	// Browsers refuse passkeys on IP addresses and on plain HTTP other than localhost.
+	if _, err := netip.ParseAddr(host); err == nil {
+		return fmt.Errorf("public_url %q uses an IP address, but passkeys need a domain name", c.PublicURL)
+	}
+	if u.Scheme == "http" && !isLocalhost(host) {
+		return fmt.Errorf("public_url %q must use https: passkeys only work over plain http on localhost", c.PublicURL)
+	}
+	c.url, c.PublicURL = u, u.String()
+
+	if c.TLS.Autocert && u.Scheme != "https" {
+		return errors.New("tls.autocert needs an https public_url")
+	}
+	for _, a := range []struct{ name, v string }{{"http_addr", c.HTTPAddr}, {"ssh_addr", c.SSHAddr}} {
+		if _, _, err := net.SplitHostPort(a.v); err != nil {
+			return fmt.Errorf("%s %q must look like host:port", a.name, a.v)
+		}
+	}
+	c.proxies = nil
+	for _, s := range c.TrustedProxies {
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil {
+			return fmt.Errorf("trusted_proxies: %q is not a CIDR range", s)
+		}
+		c.proxies = append(c.proxies, p.Masked())
+	}
+	if c.LogFormat != "text" && c.LogFormat != "json" {
+		return errors.New("log_format must be text or json")
+	}
+	if c.SMTP.Host != "" && c.SMTP.From == "" {
+		return errors.New("smtp.from is required when smtp.host is set")
+	}
+	return nil
+}
+
+func isLocalhost(h string) bool { return h == "localhost" || strings.HasSuffix(h, ".localhost") }
+
+func (c *Config) Host() string            { return c.url.Hostname() }
+func (c *Config) Secure() bool            { return c.url.Scheme == "https" }
+func (c *Config) Local() bool             { return isLocalhost(c.url.Hostname()) }
+func (c *Config) Proxies() []netip.Prefix { return c.proxies }
+
+// MailEnabled reports whether email features should be offered. In
+// development, mail goes to the log.
+func (c *Config) MailEnabled() bool { return c.SMTP.Host != "" || c.Dev }
+
+// SSHPort is the port users see in clone URLs.
+func (c *Config) SSHPort() string {
+	if c.SSHPublicPort != 0 {
+		return strconv.Itoa(c.SSHPublicPort)
+	}
+	_, port, _ := net.SplitHostPort(c.SSHAddr)
+	return port
+}
