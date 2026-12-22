@@ -127,7 +127,7 @@ These are not in Figma. The ones marked "ours" are already in `ubi.css` and can 
 | Light normal button | Based on the light grey experiment `1738:132` |
 | Light inputs and chips (the light panel is empty) | Ours |
 | Input error, multi-line input | To design |
-| Tabs, menus, lists, state tags, two-way switch (Preview / Code), choices, avatars | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments`, `.option`, `.avatar` |
+| Tabs, menus, lists, state tags, switch (Preview / Code / Blame), choices, avatars | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments`, `.option`, `.avatar` |
 | Code, file list | Ours, flat: `.source`, `.files` |
 | Small button for dense places | Ours: `.btn-small`, 34 high, corner 12 |
 | Tooltips, alerts | To design |
@@ -152,7 +152,7 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Top bar:** star (home), `owner / repo`, tabs, then Clone (the black or silver main button) and the account menu.
 - **Tabs, in this order:** Code, Branches, Push Requests, Stacks, Settings. Settings only shows for people who can change them. There are no tabs for things Outcast does not have.
 - **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
-- **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Markdown has a Preview / Code switch.
+- **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Files switch between Code and Blame, and Markdown also has Preview. Blame groups lines by the commit that last changed them, newest text on the right, commit on the left.
 - **Other tabs** are one centred column, 1040 wide.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.

@@ -84,9 +84,26 @@ func rowIcon(w browse.Row) string {
 
 func text(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
 
-func lineNumbers(n int) string {
+func viewURL(r *repo.Repo, v *browse.View, f *browse.Content, view string) templ.SafeURL {
+	u := fileURL(r, v.Branch.Name, f.Path)
+	if view != "" {
+		u += templ.SafeURL("?view=" + view)
+	}
+	return u
+}
+
+func blameLine(h browse.Blamed) string {
+	if d := day(h.When); d != "" {
+		return h.Author + ", " + d
+	}
+	return h.Author
+}
+
+func lineNumbers(n int) string { return numbersFrom(1, n) }
+
+func numbersFrom(start, n int) string {
 	var b strings.Builder
-	for i := 1; i <= n; i++ {
+	for i := start; i < start+n; i++ {
 		b.WriteString(strconv.Itoa(i))
 		b.WriteByte('\n')
 	}

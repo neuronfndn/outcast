@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/gitproc"
@@ -37,6 +38,9 @@ type Store interface {
 	MergeBase(ctx context.Context, id, a, b string) (string, error)
 	// Diff compares two commits or trees, or fails with ErrTooLarge.
 	Diff(ctx context.Context, id, from, to string, o DiffOptions) ([]byte, error)
+	// Blame tells which commit last changed each line of a file, in order. path
+	// must be one that Git listed for the commit.
+	Blame(ctx context.Context, id, commit, path string, max int) ([]BlameHunk, error)
 	// MergeTree applies base..theirs to ours. The tree has conflict markers in
 	// the files it lists as conflicts.
 	MergeTree(ctx context.Context, id, base, ours, theirs string) (tree string, conflicts []string, err error)
@@ -70,6 +74,14 @@ type DiffOptions struct {
 	Context int
 	Max     int  // bytes
 	Stat    bool // only file names, without contents
+}
+
+// BlameHunk is a run of lines that came from one commit.
+type BlameHunk struct {
+	OID             string
+	Start, Lines    int
+	Author, Subject string // as written in the commit, for display only
+	When            time.Time
 }
 
 type Service string

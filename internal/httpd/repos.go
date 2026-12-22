@@ -80,11 +80,19 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 	if v.Path != "" {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
 	}
-	source := c.r.URL.Query().Get("view") == "code"
+	view := c.r.URL.Query().Get("view")
+	if view == "blame" {
+		lines, err := s.Browse.Blame(c.ctx(), r, v)
+		if err != nil {
+			return err
+		}
+		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, "Blame · "+title, ui.RepoCode(r, v, view, lines))
+	}
+	source := view == "code"
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || source) {
 		s.allowInlineStyles(c)
 	}
-	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, source))
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, view, nil))
 }
 
 func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {

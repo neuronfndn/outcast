@@ -104,6 +104,17 @@
 .source > :not(pre) { flex: 1; min-width: 0; }
 .source .numbers { flex: none; padding-right: 0; color: var(--quiet); text-align: right; user-select: none; }
 .source .text { flex: 1; min-width: 0; overflow-x: auto; overflow-wrap: normal; color: var(--on-surface); }
+.blame { width: 100%; border-collapse: collapse; font: 13px/20px var(--mono); }
+.blame tr + tr { border-top: 1px solid var(--line); }
+.blame :is(th, td) { padding: 6px 0; vertical-align: top; }
+.blame th { width: 260px; min-width: 260px; max-width: 260px; padding-inline: 20px 12px; border-right: 1px solid var(--line); background: var(--side); font: 13px/20px var(--sans); text-align: left; }
+.blame th :is(strong, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blame th strong { color: var(--on-surface); font-weight: 500; }
+.blame th span { color: var(--quiet); }
+.blame pre { margin: 0; font: inherit; tab-size: 4; white-space: pre; overflow-wrap: normal; }
+.blame td:nth-child(2) { width: 1%; padding-left: 16px; color: var(--quiet); text-align: right; user-select: none; }
+.blame td:last-child { padding-inline: 20px; color: var(--on-surface); }
+.content:has(.blame) { overflow-x: auto; }
 
 /* Markdown */
 .prose { max-width: 880px; padding: 28px 40px 64px; color: light-dark(rgb(42 42 42 / .9), rgb(249 249 249 / .8)); line-height: 1.65; }
@@ -335,6 +346,7 @@ img.avatar { object-fit: cover; }
 	/* A phone has room for the list or the file, so an opened path shows only itself. */
 	.has-path .files { display: none; }
 	.files { border-bottom: 1px solid var(--line); }
+	.blame th { width: 120px; min-width: 120px; max-width: 120px; padding-inline: 12px 8px; }
 	.prose { padding: 20px 20px 48px; }
 	.page { padding: 24px 16px 64px; }
 	.settings { grid-template-columns: minmax(0, 1fr); gap: 24px; }

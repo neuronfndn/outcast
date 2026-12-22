@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/gitproc"
@@ -111,6 +113,63 @@ func (s *Store) Diff(ctx context.Context, rid, from, to string, o repo.DiffOptio
 		args = append(args, "-p", "--full-index", "-U"+strconv.Itoa(o.Context))
 	}
 	return s.run.Output(ctx, o.Max, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Args: append(args, from, to)})
+}
+
+func (s *Store) Blame(ctx context.Context, rid, commit, path string, max int) ([]repo.BlameHunk, error) {
+	dir, err := s.in(rid, commit)
+	if err != nil {
+		return nil, err
+	}
+	if path == "" || strings.ContainsRune(path, 0) {
+		return nil, fmt.Errorf("invalid path %q", path)
+	}
+	out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Env: []string{"GIT_LITERAL_PATHSPECS=1"},
+		Args: []string{"blame", "--incremental", commit, "--", path}})
+	if err != nil {
+		return nil, err
+	}
+	return parseBlame(string(out))
+}
+
+// parseBlame reads entries that start with "<commit> <old line> <line> <count>"
+// and end with a filename. Only a commit's first entry describes it.
+func parseBlame(out string) ([]repo.BlameHunk, error) {
+	var hunks []repo.BlameHunk
+	about := map[string]repo.BlameHunk{}
+	var h repo.BlameHunk
+	for line := range strings.Lines(out) {
+		k, v, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		if h.OID == "" {
+			f := strings.Fields(v)
+			if !oidRE.MatchString(k) || len(f) != 3 {
+				return nil, fmt.Errorf("git blame: got %q", line)
+			}
+			h = about[k]
+			var err1, err2 error
+			h.OID = k
+			h.Start, err1 = strconv.Atoi(f[1])
+			h.Lines, err2 = strconv.Atoi(f[2])
+			if err := errors.Join(err1, err2); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		switch k {
+		case "author":
+			h.Author = strings.ToValidUTF8(v, "\uFFFD")
+		case "summary":
+			h.Subject = strings.ToValidUTF8(v, "\uFFFD")
+		case "committer-time":
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 && n < 1<<37 {
+				h.When = time.Unix(n, 0)
+			}
+		case "filename":
+			about[h.OID] = h
+			hunks, h = append(hunks, h), repo.BlameHunk{}
+		}
+	}
+	slices.SortFunc(hunks, func(a, b repo.BlameHunk) int { return a.Start - b.Start })
+	return hunks, nil
 }
 
 func (s *Store) MergeTree(ctx context.Context, rid, base, ours, theirs string) (string, []string, error) {

@@ -143,7 +143,7 @@ templ RepoEmpty(r *repo.Repo, u CloneURLs) {
 	}
 }
 
-templ RepoCode(r *repo.Repo, v *browse.View, source bool) {
+templ RepoCode(r *repo.Repo, v *browse.View, view string, blame []browse.Blamed) {
 	<div class="subbar">
 		@branchPicker(r, v.Branches, v.Branch.Name, func(b string) templ.SafeURL { return fileURL(r, b, "") })
 		<a href={ commitsURL(r, v.Branch.Name, 1) }>
@@ -172,7 +172,7 @@ templ RepoCode(r *repo.Repo, v *browse.View, source bool) {
 				</ul>
 			}
 			if v.File != nil {
-				@fileContent(r, v, v.File, source)
+				@fileContent(r, v, v.File, view, blame)
 			} else if v.Path == "" {
 				<div class="empty"><p>This repo has no README. Choose a file to look at it.</p></div>
 			}
@@ -214,7 +214,7 @@ templ crumbs(r *repo.Repo, v *browse.View) {
 	}
 }
 
-templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, source bool) {
+templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, blame []browse.Blamed) {
 	<div class="content-head">
 		<h2>
 			if v.Folder {
@@ -223,28 +223,26 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, source bool) 
 				@crumbs(r, v)
 			}
 		</h2>
-		if f.HTML != "" {
-			<nav class="segments" aria-label="View">
-				<a
-					href={ fileURL(r, v.Branch.Name, f.Path) }
-					if !source {
-						aria-current="true"
-					}
-				>Preview</a>
-				<a
-					href={ fileURL(r, v.Branch.Name, f.Path) + "?view=code" }
-					if source {
-						aria-current="true"
-					}
-				>Code</a>
-			</nav>
-		} else if f.Kind == browse.File && !f.TooLarge {
+		if f.Kind == browse.File && !f.TooLarge && (f.HTML == "" || !v.Folder) {
 			<span class="caption">
 				if !f.Binary && f.Size > 0 {
 					{ plural(f.Lines, "line") },
 				}
 				{ size(int64(f.Size)) }
 			</span>
+		}
+		if f.Kind == browse.File && f.Text != "" && (f.HTML != "" || !v.Folder) {
+			<nav class="segments" aria-label="View">
+				if f.HTML != "" {
+					@fileView(r, v, f, "", view == "", "Preview")
+					@fileView(r, v, f, "code", view == "code", "Code")
+				} else {
+					@fileView(r, v, f, "", view != "blame", "Code")
+				}
+				if !v.Folder {
+					@fileView(r, v, f, "blame", view == "blame", "Blame")
+				}
+			</nav>
 		}
 	</div>
 	if f.Kind == browse.Submodule {
@@ -257,7 +255,20 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, source bool) 
 		<div class="empty"><p>This file is not text, so it cannot be shown here.</p></div>
 	} else if f.Size == 0 {
 		<div class="empty"><p>This file is empty.</p></div>
-	} else if f.HTML != "" && !source {
+	} else if blame != nil {
+		<table class="blame">
+			for _, h := range blame {
+				<tr>
+					<th scope="row" title={ h.Subject + "\n" + h.OID }>
+						<strong>{ h.Subject }</strong>
+						<span>{ blameLine(h) }</span>
+					</th>
+					<td aria-hidden="true"><pre>{ "\n" + numbersFrom(h.Start, h.Lines) }</pre></td>
+					<td><pre>{ "\n" + h.Text }</pre></td>
+				</tr>
+			}
+		</table>
+	} else if f.HTML != "" && view != "code" {
 		<article class="prose">
 			@templ.Raw(f.HTML)
 		</article>
@@ -268,6 +279,15 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, source bool) 
 		</div>
 		<script src={ asset("diff/file.js") } type="module"></script>
 	}
+}
+
+templ fileView(r *repo.Repo, v *browse.View, f *browse.Content, view string, current bool, label string) {
+	<a
+		href={ viewURL(r, v, f, view) }
+		if current {
+			aria-current="true"
+		}
+	>{ label }</a>
 }
 
 templ commitRow(c gitobj.Commit) {

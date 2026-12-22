@@ -30,6 +30,10 @@ const (
 	maxTips    = 4 << 20   // of commit messages in the branch list
 	timeout    = 30 * time.Second
 
+	maxBlame      = 4 << 20
+	maxBlameLines = 10_000
+	blameTimeout  = 15 * time.Second // it can walk the whole history
+
 	maxRows     = 2000 // shown of one folder
 	MaxBranches = 500  // shown
 	PageSize    = 50   // commits
@@ -424,4 +428,41 @@ func (s *Service) Log(ctx context.Context, r *repo.Repo, branch string, page int
 		l.Commits, l.More = l.Commits[:PageSize], true
 	}
 	return l, nil
+}
+
+// Blamed is a run of lines from one commit.
+type Blamed struct {
+	repo.BlameHunk
+	Text string
+}
+
+// Blame tells who last changed the lines of the file that v shows.
+func (s *Service) Blame(ctx context.Context, r *repo.Repo, v *View) ([]Blamed, error) {
+	f := v.File
+	if v.Folder || f == nil || f.Kind != File || f.Text == "" {
+		return nil, fail.ErrNotFound
+	}
+	if f.Lines > maxBlameLines {
+		return nil, fail.Invalid("This file is too long to blame here. Clone the repo and run git blame.")
+	}
+	return cache.Through(s.cache, fmt.Sprintf("%s blame %s %q", r.ID, v.Branch.OID, v.Path), func() ([]Blamed, int, error) {
+		ctx, cancel := context.WithTimeout(ctx, blameTimeout)
+		defer cancel()
+		hunks, err := s.store.Blame(ctx, r.ID, v.Branch.OID, v.Path, maxBlame)
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, repo.ErrTooLarge) {
+			return nil, 0, fail.Invalid("The history of this file is too long to blame here. Clone the repo and run git blame.")
+		} else if err != nil {
+			return nil, 0, err
+		}
+		lines := strings.SplitAfter(f.Text, "\n")
+		out, size := make([]Blamed, 0, len(hunks)), len(f.Text)
+		for _, h := range hunks {
+			if h.Start < 1 || h.Lines < 1 || h.Start-1+h.Lines > len(lines) {
+				return nil, 0, errors.New("blame does not match the file")
+			}
+			out = append(out, Blamed{h, strings.Join(lines[h.Start-1:h.Start-1+h.Lines], "")})
+			size += 200 + len(h.Subject) + len(h.Author)
+		}
+		return out, size, nil
+	})
 }

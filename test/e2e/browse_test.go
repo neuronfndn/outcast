@@ -83,3 +83,41 @@ func TestBrowse(t *testing.T) {
 	amy.get(r+"/commits/main").want(t, 200, "Older")
 	amy.get(r+"/commits/main?page=2").want(t, 200, "Newer", "First &lt;b&gt;commit")
 }
+
+func TestBlame(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy := root.invite("amy").machine("amy")
+	bob := root.invite("bob")
+	repo := amy.newRepo("kelp", "private")
+	r := "/" + repo
+	amy.git("", "init", "-q", "-b", "main", "w")
+	amy.git("w", "remote", "add", "origin", c.sshURL(repo))
+	amy.write("w", "--output=x", "tricky\n")
+	amy.write("w", ":(top)*.md", "magic\n")
+	amy.write("w", "README.md", "# Kelp\n")
+	amy.write("w", "binary", "a\x00b")
+	amy.write("w", "long", strings.Repeat("x\n", 10_001))
+	amy.commit("w", "src/a.txt", "one\ntwo\nthree\n", "Write <b>numbers</b>")
+	amy.commit("w", "src/a.txt", "one\n2 </pre><script>\nthree\nfour", "Change two")
+	amy.git("w", "push", "-q", "origin", "main")
+
+	at := r + "/tree/main/"
+	p := amy.get(at+"src/a.txt?view=blame").want(t, 200, "Write &lt;b&gt;numbers", "Change two", "2 &lt;/pre&gt;&lt;script&gt;", "<pre>\n3\n</pre>", "<pre>\n4\n</pre>")
+	if n := strings.Count(p.body, "<tr>"); n != 4 {
+		t.Errorf("%d runs of lines, want 4", n)
+	}
+	amy.get(at+"src/a.txt").want(t, 200, "?view=blame")
+	amy.get(at+"README.md").want(t, 200, "Preview", "Code", "Blame")
+	amy.get(at+"README.md?view=blame").want(t, 200, "# Kelp")
+	amy.get(at+"--output=x?view=blame").want(t, 200, "tricky", "Write")
+	amy.get(at+":%28top%29*.md?view=blame").want(t, 200, "magic", "Write")
+	amy.get(at+"long?view=blame").want(t, 422, "too long to blame")
+	for _, bad := range []string{"src?view=blame", "binary?view=blame", "nope?view=blame", "?view=blame", "..%2f..%2fconfig?view=blame"} {
+		if p := amy.get(at + bad); p.status != 404 {
+			t.Errorf("%s: got %d", bad, p.status)
+		}
+	}
+	bob.get(at+"src/a.txt?view=blame").want(t, 404)
+	c.browser().get(at+"src/a.txt?view=blame").want(t, 404)
+}
