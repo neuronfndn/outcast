@@ -19,6 +19,13 @@ templ tab(n RepoNav, t Tab, rest, iconName, label string) {
 	</a>
 }
 
+func reportsLabel(n int64) string {
+	if n == 0 {
+		return "Security"
+	}
+	return "Security (" + num(n) + ")"
+}
+
 templ copyField(label, value string) {
 	<label>{ label }</label>
 	<div class="copy">
@@ -63,6 +70,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@tab(n, TabBranches, "/branches", "branch", "Branches")
 					@tab(n, TabPulls, "/pulls", "push", "Push Requests")
 					@tab(n, TabStacks, "/stacks", "stack", "Stacks")
+					@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
 					if n.Repo.Access >= repo.Own {
 						@tab(n, TabSettings, "/settings", "settings", "Settings")
 					}

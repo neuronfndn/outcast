@@ -1,0 +1,194 @@
+package e2e
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestAdvisories(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, cat, eve := root.invite("amy").machine("amy"), root.invite("bob").machine("bob"), root.invite("cat").machine("cat"), root.invite("eve").machine("eve")
+	anon := c.browser()
+	r := amy.project("kelp", "public")
+	amy.post("/"+r+"/settings/collaborators", "username", "cat", "access", "write").want(t, 200)
+	sec := "/" + r + "/security"
+
+	anon.get(sec).want(t, 200, "None published")
+	anon.get(sec+"/new").want(t, 200, "Sign in")
+	anon.post(sec, "title", "x", "details", "y").want(t, 200, "Sign in")
+	for _, bad := range [][]string{
+		{"title", "", "details", "y"}, {"title", "x", "details", " "}, {"title", strings.Repeat("x", 257), "details", "y"}, {"title", "x", "details", strings.Repeat("y", 65<<10)},
+		{"title", "x", "details", "y", "severity", "awful"}, {"title", "x", "details", "y", "cve", "CVE-1"}, {"title", "x", "details", "y", "fixed_commit", "--all"},
+	} {
+		bob.post(sec, bad...).want(t, 422)
+	}
+	const secret = "Kelp leaks its roots"
+	p := bob.post(sec, "title", secret, "details", "Pull **hard** <script>alert(1)</script>", "credit", "1").want(t, 200, "Private", "<strong>hard</strong>")
+	if strings.Contains(p.body, "<script>alert") {
+		t.Error("runs scripts from a report")
+	}
+	one := p.path
+	id := one[strings.LastIndex(one, "/")+1:]
+	if !regexp.MustCompile(`^x_outcast-[a-z2-7]{12}$`).MatchString(id) {
+		t.Fatalf("ID %q", id)
+	}
+
+	// Private means private, on every route.
+	other := eve.project("other", "public")
+	for _, u := range []*browser{eve.browser, anon} {
+		u.get(one).want(t, 404)
+		u.get(one+".json").want(t, 404)
+		if p := u.get(sec); strings.Contains(p.body, secret) || strings.Contains(p.body, id) {
+			t.Error("the list shows a private report")
+		}
+	}
+	for _, action := range []string{"comment", "comment-delete", "edit", "publish", "withdraw", "close", "reopen", "fix"} {
+		eve.post(one+"/"+action, "body", "x", "title", "x", "details", "x").want(t, 404)
+		eve.post("/"+other+"/security/"+id+"/"+action, "body", "x", "title", "x", "details", "x").want(t, 404) // by way of their own repo
+	}
+	eve.get("/"+other+"/security/"+id).want(t, 404)
+	bob.get(one+".json").want(t, 404) // nothing to export yet
+	bob.get(sec).want(t, 200, secret)
+	if p := bob.get("/" + r); strings.Contains(p.body, "Security (") {
+		t.Error("the count is shown to people who cannot write")
+	}
+	cat.get("/"+r).want(t, 200, "Security (1)")
+	home := amy.get("/").want(t, 200, "new private security report for "+r)
+	if strings.Contains(home.body, secret) {
+		t.Error("the notice gives the title away")
+	}
+
+	// Who may do what.
+	bob.post(one+"/comment", "body", "Any news?").want(t, 200, "Any news?")
+	bob.post(one+"/comment", "body", "Hello?").want(t, 200)
+	if n := strings.Count(amy.get("/").body, "new comment on a private security report"); n != 1 {
+		t.Errorf("%d notices for two comments", n)
+	}
+	cat.post(one+"/comment", "body", "Looking.").want(t, 200, "Looking.")
+	note := regexp.MustCompile(`name="comment" value="([a-z2-7]{26})"`).FindStringSubmatch(cat.get(one).body)[1]
+	bob.post(one+"/comment-delete", "comment", note).want(t, 403)
+	amy.post(one+"/comment-delete", "comment", note).want(t, 200)
+	if strings.Contains(bob.get(one).body, "Looking.") {
+		t.Error("a deleted comment is still there")
+	}
+	bob.post(one+"/edit", "title", "x", "details", "y").want(t, 403)
+	bob.post(one+"/publish").want(t, 403)
+	cat.post(one+"/publish").want(t, 403)
+	bob.post(one+"/fix").want(t, 403)
+	amy.post(one+"/publish").want(t, 422, "Choose a severity")
+
+	// A private fix that the reporter can push to, and nobody else sees.
+	fix := cat.post(one+"/fix").want(t, 200).path[1:]
+	if !strings.HasPrefix(fix, "cat/kelp-fix-") {
+		t.Fatalf("the fix is in %s", fix)
+	}
+	cat.filled(fix)
+	if again := cat.post(one+"/fix").want(t, 200).path[1:]; again != fix {
+		t.Errorf("a second fix at %s", again)
+	}
+	eve.get("/"+fix).want(t, 404)
+	anon.get("/"+fix).want(t, 404)
+	amy.get("/"+fix).want(t, 200)
+	if p := eve.get("/cat"); strings.Contains(p.body, "kelp-fix") {
+		t.Error("a profile shows the private fix")
+	}
+	bob.git("", "clone", "-q", c.sshURL(fix), "fix")
+	commit := bob.commit("fix", "base.txt", "no roots\n", "Hide the roots")
+	bob.git("fix", "push", "-q", "origin", "main")
+	bob.get(one).want(t, 200, fix)
+
+	fields := []string{"title", secret, "details", "Do not pull.", "severity", "high", "cve", "cve-2026-12345", "affected", "up to 1.4", "fixed", "1.5", "fixed_commit", commit}
+	cat.post(one+"/edit", fields...).want(t, 200, "High", "CVE-2026-12345")
+	amy.post(one+"/publish").want(t, 200, "Published")
+	p = anon.get(one).want(t, 200, "Do not pull.", "up to 1.4", "Reported by", "bob")
+	for _, hidden := range []string{"Any news?", fix, "Private discussion"} {
+		if strings.Contains(p.body, hidden) {
+			t.Errorf("publishing showed %q", hidden)
+		}
+	}
+	anon.get(sec).want(t, 200, secret, "High")
+	bob.get("/").want(t, 200, "is now published")
+
+	var o struct {
+		SchemaVersion string `json:"schema_version"`
+		ID, Modified  string
+		Published     string
+		Withdrawn     string
+		Aliases       []string
+		Affected      []struct {
+			Ranges []struct {
+				Type, Repo string
+				Events     []map[string]string
+			}
+		}
+		Credits []struct{ Name, Type string }
+	}
+	if err := json.Unmarshal([]byte(anon.get(one+".json").want(t, 200).body), &o); err != nil {
+		t.Fatal(err)
+	}
+	if o.SchemaVersion == "" || o.ID != id || o.Modified == "" || o.Published == "" || o.Withdrawn != "" || o.Aliases[0] != "CVE-2026-12345" || o.Credits[0].Name != "bob" {
+		t.Errorf("export %+v", o)
+	}
+	if g := o.Affected[0].Ranges[0]; g.Type != "GIT" || !strings.HasSuffix(g.Repo, "/amy/kelp.git") || g.Events[0]["introduced"] != "0" || g.Events[1]["fixed"] != commit {
+		t.Errorf("range %+v", g)
+	}
+
+	// It cannot be hidden again, only withdrawn.
+	amy.post(one+"/close").want(t, 422)
+	amy.post(one+"/edit", "title", "x", "details", "y").want(t, 422, "needs a severity")
+	amy.post(one+"/withdraw").want(t, 200, "Withdrawn")
+	anon.get(one).want(t, 200, "This was withdrawn")
+	anon.get(one+".json").want(t, 200, `"withdrawn"`)
+
+	// Without credit, nobody learns who it was. One person cannot flood a repo.
+	two := bob.post(sec, "title", "Quiet", "details", "x", "severity", "low").want(t, 200).path
+	amy.post(two+"/publish").want(t, 200)
+	if p := anon.get(two).want(t, 200); strings.Contains(p.body, "bob") || strings.Contains(anon.get(two+".json").body, "bob") {
+		t.Error("names a reporter who did not want that")
+	}
+	for range 5 {
+		eve.post(sec, "title", "Noise", "details", "x").want(t, 200)
+	}
+	noise := eve.post(sec, "title", "Noise", "details", "x")
+	noise.want(t, 422, "5 open reports")
+	three := regexp.MustCompile(`/security/x_outcast-[a-z2-7]{12}`).FindString(eve.get(sec).body)
+	amy.post("/"+r+three+"/close").want(t, 200, "Closed")
+	eve.get("/"+r+three).want(t, 200, "Closed")
+	anon.get("/"+r+three).want(t, 404)
+	amy.post("/"+r+three+"/reopen").want(t, 200, "Private")
+
+	// In a private repo, "published" is for those who can read it.
+	amy.post("/"+r+"/settings/visibility", "visibility", "private").want(t, 200)
+	for _, u := range []*browser{anon, bob.browser} {
+		u.get(sec).want(t, 404)
+		u.get(one).want(t, 404)
+		u.get(one+".json").want(t, 404)
+	}
+	amy.post("/"+r+"/settings/delete", "confirm", "kelp").want(t, 200)
+}
+
+// In an organization, people who can only read see all repos, but no reports
+// and no fixes.
+func TestAdvisoriesInOrgs(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, eve := root.invite("amy").machine("amy"), root.invite("bob").machine("bob"), root.invite("eve").machine("eve")
+	amy.post("/-/orgs", "name", "reef").want(t, 200)
+	amy.post("/-/repos", "owner", "reef", "name", "kelp", "visibility", "public").want(t, 200)
+	amy.post("/-/orgs/reef/invite", "username", "eve", "role", "1").want(t, 200)
+	eve.post("/-/orgs/reef/accept").want(t, 200)
+	if got := c.row("SELECT COUNT(*) FROM members WHERE role = 1 AND accepted_at IS NOT NULL"); got != "1" {
+		t.Fatalf("%s readers", got)
+	}
+	amy.git("", "init", "-q", "-b", "main", "w")
+	amy.commit("w", "a", "a\n", "One")
+	amy.git("w", "push", "-q", c.sshURL("reef/kelp"), "main")
+	one := bob.post("/reef/kelp/security", "title", "Hole", "details", "x").want(t, 200).path
+	eve.get(one).want(t, 404)
+	fix := amy.post(one+"/fix").want(t, 200).path
+	eve.get(fix).want(t, 404)
+	bob.get(fix).want(t, 200)
+}

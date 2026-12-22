@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/db"
@@ -129,7 +130,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}

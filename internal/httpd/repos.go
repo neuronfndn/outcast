@@ -29,6 +29,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
 	s.pullRoutes(m)
+	s.advisoryRoutes(m)
 	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 }
 
@@ -224,6 +225,9 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 		return err
 	}
 	n.Parent = names[n.Repo.ParentID]
+	if n.Reports, err = s.Advisories.Waiting(c.ctx(), n.Repo); err != nil {
+		return err
+	}
 	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
 }
 

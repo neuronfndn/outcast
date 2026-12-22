@@ -209,6 +209,16 @@ An organization has the same page as a person, with these differences (`internal
 - Approvals count from people who can write, for the current code only. The author's and the last pusher's do not. One open "request changes" from someone who can write blocks the merge.
 - The push request page says how many approvals it has and needs. The merge buttons are gone until it has them. In a stack, everything below needs them too.
 
+## Security advisories
+
+- **Security** is a tab of every repo, before Settings. People who can write see the number of open reports in it.
+- A report is private: only its reporter and people who can write to the repo see it. To everyone else it does not exist.
+- People choose the severity; Outcast never guesses one. High and critical are red.
+- **Start a private fix** makes a private fork that belongs to whoever starts it, never to an organization, because everyone who can read an organization's repos would see it there.
+- Owners publish. The discussion stays private, and the reporter is named only if they wanted that. A published advisory can be withdrawn but not hidden.
+- Published ones have a file in the OSV format for scanners. Their IDs start with `x_outcast-`, which the format reserves for databases that osv.dev does not collect.
+- Notices never say what a report is about.
+
 ## Using it in Outcast
 
 - **Fonts:** serve them from the Cast, never from Google or another site. Inter is in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the 48 kB Latin file, and the second one only for letters outside it. Check each font's licence when adding it. Add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.

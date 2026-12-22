@@ -22,6 +22,7 @@ const (
 	TabBranches Tab = "branches"
 	TabPulls    Tab = "pulls"
 	TabStacks   Tab = "stacks"
+	TabSecurity Tab = "security"
 	TabSettings Tab = "settings"
 )
 
@@ -33,6 +34,8 @@ type RepoNav struct {
 	// Parent is the full name of the repo this is a fork of, if the reader can
 	// see it.
 	Parent string
+	// Reports is how many security reports are open, for people who can write.
+	Reports int64
 	// Fill makes the page as tall as the window, with parts that scroll.
 	Fill bool
 }

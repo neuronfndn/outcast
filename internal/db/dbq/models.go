@@ -15,6 +15,36 @@ type AccessToken struct {
 	LastUsedAt *int64
 }
 
+type Advisory struct {
+	ID               string
+	RepoID           string
+	ReporterID       string
+	State            string
+	Title            string
+	Details          string
+	Severity         string
+	Cve              string
+	Affected         string
+	Fixed            string
+	IntroducedCommit string
+	FixedCommit      string
+	Credit           int64
+	FixRepo          string
+	CreatedAt        int64
+	UpdatedAt        int64
+	PublishedAt      *int64
+	WithdrawnAt      *int64
+}
+
+type AdvisoryNote struct {
+	ID         string
+	AdvisoryID string
+	ActorID    string
+	Kind       string
+	Body       string
+	CreatedAt  int64
+}
+
 type AuditLog struct {
 	ID        int64
 	ActorID   *string

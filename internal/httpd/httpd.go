@@ -21,6 +21,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -36,17 +37,18 @@ import (
 const maxForm = 256 << 10
 
 type Deps struct {
-	Log      *slog.Logger
-	Config   *config.Config
-	Accounts *account.Service
-	Settings *settings.Store
-	GitLimit *ratelimit.Limiter // shared with SSH
-	Repos    *repo.Manager
-	Pulls    *pull.Service
-	Browse   *browse.Service
-	Profiles *profile.Service
-	Orgs     *org.Service
-	Health   func(ctx context.Context) ui.Health
+	Log        *slog.Logger
+	Config     *config.Config
+	Accounts   *account.Service
+	Settings   *settings.Store
+	GitLimit   *ratelimit.Limiter // shared with SSH
+	Repos      *repo.Manager
+	Pulls      *pull.Service
+	Advisories *advisory.Service
+	Browse     *browse.Service
+	Profiles   *profile.Service
+	Orgs       *org.Service
+	Health     func(ctx context.Context) ui.Health
 }
 
 type Server struct {

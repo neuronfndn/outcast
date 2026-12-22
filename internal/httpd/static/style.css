@@ -331,6 +331,9 @@ img.avatar { object-fit: cover; }
 .entry, .thread, [data-file] { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; }
 .thread, [data-comment-form] { background: var(--page); color: var(--text); font-family: var(--sans); white-space: normal; }
 .reply { margin-top: 8px; border-top: 1px solid var(--line); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; margin: 16px 0; }
+.facts dt { color: var(--quiet); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
 .warn { padding-left: 12px; border-left: 4px solid var(--orange); }
 .page pre { overflow-x: auto; }
 [data-file] { scroll-margin-top: 8px; }

@@ -1,0 +1,273 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/advisory"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+func advisoryURL(r *repo.Repo, id, rest string) templ.SafeURL {
+	return repoURL(r, "/security/"+id+rest)
+}
+
+func severityText(s string) string {
+	switch s {
+	case "low":
+		return "Low"
+	case "moderate":
+		return "Moderate"
+	case "high":
+		return "High"
+	case "critical":
+		return "Critical"
+	}
+	return "Not rated"
+}
+
+func noteText(kind string) string {
+	switch kind {
+	case advisory.Published:
+		return "published this"
+	case advisory.Withdrawn:
+		return "withdrew this"
+	case advisory.Closed:
+		return "closed this"
+	}
+	return "reopened this"
+}
+
+templ severity(s string) {
+	<span class={ "tag", templ.KV("is-closed", s == "high" || s == "critical") }>{ severityText(s) }</span>
+}
+
+templ advisoryState(s string) {
+	switch s {
+		case advisory.Published:
+			<strong class="tag is-open">Published</strong>
+		case advisory.Withdrawn:
+			<strong class="tag is-closed">Withdrawn</strong>
+		case advisory.Closed:
+			<strong class="tag">Closed</strong>
+		default:
+			<strong class="tag is-merged">Private</strong>
+	}
+}
+
+templ advisoryRows(r *repo.Repo, list []dbq.Advisory) {
+	<ul class="list">
+		for _, x := range list {
+			<li>
+				<div>
+					<strong><a href={ advisoryURL(r, x.ID, "") }>{ x.Title }</a></strong>
+					<span class="caption">
+						if x.PublishedAt != nil {
+							Published { date(*x.PublishedAt) }
+						} else {
+							Reported { date(x.CreatedAt) }
+						}
+						if x.Cve != "" {
+							· { x.Cve }
+						}
+					</span>
+				</div>
+				<span>
+					if x.State == advisory.Closed || x.State == advisory.Withdrawn {
+						@advisoryState(x.State)
+					}
+					@severity(x.Severity)
+				</span>
+			</li>
+		}
+	</ul>
+}
+
+templ AdvisoryList(r *repo.Repo, l *advisory.List) {
+	<div class="page-head">
+		<h2 class="h3">Security</h2>
+		<a class="btn btn-small btn-active" href={ repoURL(r, "/security/new") }>Report a problem</a>
+	</div>
+	<p class="secondary">Reports are private. Only the reporter and people who can write to this repo see them until an owner publishes them.</p>
+	if len(l.Private) > 0 {
+		<h3 class="h3">Private reports</h3>
+		@advisoryRows(r, l.Private)
+	}
+	<h3 class="h3">Advisories</h3>
+	if len(l.Published) == 0 {
+		<p>None published.</p>
+	}
+	@advisoryRows(r, l.Published)
+}
+
+templ advisoryFields(x dbq.Advisory, full bool) {
+	<p><label class="stacked">Title <input class="field" name="title" required maxlength="256" value={ x.Title }/></label></p>
+	<p><label class="stacked">What is wrong, and how can someone see it? (Markdown) <textarea class="field" name="details" required>{ "\n" + x.Details }</textarea></label></p>
+	<p>
+		<label class="stacked">
+			Severity
+			<select class="field" name="severity">
+				<option value="">Not rated</option>
+				for _, s := range advisory.Severities {
+					<option value={ s } selected?={ s == x.Severity }>{ severityText(s) }</option>
+				}
+			</select>
+		</label>
+	</p>
+	<p><label class="stacked">Affected versions <input class="field" name="affected" maxlength="200" value={ x.Affected } placeholder="1.2 up to 1.4"/></label></p>
+	if full {
+		<p><label class="stacked">Fixed versions <input class="field" name="fixed" maxlength="200" value={ x.Fixed } placeholder="1.5"/></label></p>
+		<p><label class="stacked">CVE number, if it has one <input class="field" name="cve" maxlength="30" value={ x.Cve } placeholder="CVE-2026-12345"/></label></p>
+		<p><label class="stacked">First affected commit <input class="field" name="introduced_commit" maxlength="40" value={ x.IntroducedCommit } spellcheck="false" autocapitalize="none"/></label></p>
+		<p><label class="stacked">Commit with the fix <input class="field" name="fixed_commit" maxlength="40" value={ x.FixedCommit } spellcheck="false" autocapitalize="none"/></label></p>
+		<p class="caption">Commits let scanners find affected copies. With only a fix, everything before it counts as affected.</p>
+	}
+}
+
+templ AdvisoryNew(r *repo.Repo) {
+	<h2 class="h3">Report a security problem</h2>
+	<p>This goes only to the people who can write to { r.Path() }. Nobody else sees it unless an owner publishes it.</p>
+	<form method="post" action={ repoURL(r, "/security") }>
+		@advisoryFields(dbq.Advisory{}, false)
+		<p><label><input type="checkbox" name="credit" value="1" checked/> Name me as the reporter if it is published</label></p>
+		<p><button class="btn btn-active">Send report</button></p>
+	</form>
+}
+
+templ advisoryFact(name, value string) {
+	if value != "" {
+		<dt>{ name }</dt>
+		<dd>{ value }</dd>
+	}
+}
+
+templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
+	<div class="page-head">
+		<h2 class="h3">{ v.Title }</h2>
+	</div>
+	<p>
+		@advisoryState(v.State)
+		@severity(v.Severity)
+		if v.ReporterID != "" {
+			Reported by
+			@person(v.Person(v.ReporterID))
+			if v.Inside {
+				on { date(v.CreatedAt) }
+			}
+		}
+	</p>
+	if v.State == advisory.Withdrawn {
+		<p class="warn">This was withdrawn { dateOr(v.WithdrawnAt, "") }. It may be wrong.</p>
+	}
+	<dl class="facts">
+		@advisoryFact("Affected", v.Affected)
+		@advisoryFact("Fixed", v.Fixed)
+		@advisoryFact("CVE", v.Cve)
+		@advisoryFact("Since commit", v.IntroducedCommit)
+		@advisoryFact("Fixed by commit", v.FixedCommit)
+		@advisoryFact("Published", dateOr(v.PublishedAt, ""))
+		<dt>ID</dt>
+		<dd>
+			{ v.ID }
+			if v.PublishedAt != nil {
+				· <a href={ advisoryURL(r, v.ID, ".json") }>OSV file (JSON) for scanners</a>
+			}
+		</dd>
+	</dl>
+	<div class="entry">
+		@md(v.Details)
+	</div>
+	if r.Access >= repo.Write {
+		<details>
+			<summary>Edit</summary>
+			<form method="post" action={ advisoryURL(r, v.ID, "/edit") }>
+				@advisoryFields(v.Advisory, true)
+				<p><button class="btn btn-active">Save</button></p>
+			</form>
+		</details>
+	}
+	if v.Inside {
+		if v.State == advisory.Open {
+			@advisoryFix(r, v)
+		}
+		<h3 class="h3">Private discussion</h3>
+		if v.PublishedAt != nil {
+			<p class="caption">This part did not become public.</p>
+		}
+		for _, n := range v.Notes {
+			@advisoryNote(r, v, n, a)
+		}
+		<form method="post" action={ advisoryURL(r, v.ID, "/comment") }>
+			<p><label class="stacked">Comment (Markdown) <textarea class="field" name="body" required></textarea></label></p>
+			<p><button class="btn">Comment</button></p>
+		</form>
+	}
+	if r.Access >= repo.Own {
+		@advisoryOwner(r, v)
+	}
+}
+
+templ advisoryFix(r *repo.Repo, v *advisory.View) {
+	if v.Fix != "" {
+		<p>The fix is being made in private, in <a href={ templ.URL("/" + v.Fix) }>{ v.Fix }</a>. Bring it here right before you publish: a push request from there shows the fix to everyone who can see this repo.</p>
+	} else if r.Access >= repo.Write {
+		<form method="post" action={ advisoryURL(r, v.ID, "/fix") }>
+			<p>Work on the fix without showing it to anyone else. This makes a private fork under your name that the reporter and everyone who can write here can push to.</p>
+			<p><button class="btn">Start a private fix</button></p>
+		</form>
+	}
+}
+
+templ advisoryNote(r *repo.Repo, v *advisory.View, n dbq.AdvisoryNote, a repo.Actor) {
+	if n.Kind != advisory.Comment {
+		<p>
+			@person(v.Person(n.ActorID))
+			{ noteText(n.Kind) }
+			<small>{ date(n.CreatedAt) }</small>
+		</p>
+	} else {
+		<div class="entry">
+			<p>
+				<strong>
+					@person(v.Person(n.ActorID))
+				</strong>
+				<small>{ date(n.CreatedAt) }</small>
+			</p>
+			@md(n.Body)
+			if n.ActorID == a.UserID || r.Access >= repo.Own {
+				@remove("delete-"+n.ID, advisoryURL(r, v.ID, "/comment-delete"), "Delete", "Delete this comment?", "It cannot be brought back.") {
+					<input type="hidden" name="comment" value={ n.ID }/>
+				}
+			}
+		</div>
+	}
+}
+
+templ advisoryOwner(r *repo.Repo, v *advisory.View) {
+	switch v.State {
+		case advisory.Open:
+			<div class="actions">
+				<button type="button" class="btn btn-active" popovertarget="publish">Publish</button>
+				<form method="post" action={ advisoryURL(r, v.ID, "/close") }><button class="btn">Close without publishing</button></form>
+			</div>
+			@dialog("publish", "Publish this advisory?") {
+				<p>
+					Everyone who can see { r.Path() } can read the title, the description and the facts above.
+					if v.Credit == 1 {
+						It names { v.Person(v.ReporterID).Name } as the reporter.
+					} else {
+						It does not name the reporter.
+					}
+					The discussion stays private. You can withdraw it later, but not hide it again.
+				</p>
+				<form method="post" action={ advisoryURL(r, v.ID, "/publish") }>
+					@dialogActions("publish", "Publish", "btn-active")
+				</form>
+			}
+		case advisory.Closed:
+			<form method="post" action={ advisoryURL(r, v.ID, "/reopen") }><button class="btn">Reopen</button></form>
+		case advisory.Published:
+			@remove("withdraw", advisoryURL(r, v.ID, "/withdraw"), "Withdraw", "Withdraw this advisory?", "Do this if it turned out to be wrong. It stays readable, marked as withdrawn.") {
+			}
+		case advisory.Withdrawn:
+			<form method="post" action={ advisoryURL(r, v.ID, "/publish") }><button class="btn">Publish again</button></form>
+	}
+}
