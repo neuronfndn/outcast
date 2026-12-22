@@ -195,10 +195,17 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 		err = s.Pulls.Review(c.ctx(), a, r, n, v("verdict"), v("body"), v("head"))
 	case "edit":
 		err = s.Pulls.Edit(c.ctx(), a, r, n, v("title"), v("body"), v("target"))
-	case "close":
-		err = s.Pulls.Close(c.ctx(), a, r, n)
-	case "reopen":
-		err = s.Pulls.Reopen(c.ctx(), a, r, n)
+	case "close", "reopen": // what is in the comment box goes along
+		if strings.TrimSpace(v("body")) != "" {
+			if err = s.Pulls.Comment(c.ctx(), a, r, n, v("body"), "", nil); err != nil {
+				return err
+			}
+		}
+		if c.r.PathValue("action") == "close" {
+			err = s.Pulls.Close(c.ctx(), a, r, n)
+		} else {
+			err = s.Pulls.Reopen(c.ctx(), a, r, n)
+		}
 	case "merge":
 		err = s.Pulls.Merge(c.ctx(), a, r, n, v("method"), v("head"))
 	default:

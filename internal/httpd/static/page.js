@@ -4,6 +4,12 @@ document.addEventListener("click", (e) => {
     if (!menu.contains(e.target)) menu.open = false;
   }
 });
+// A choice in a menu closes it, but not while someone moves with the arrow keys.
+for (const label of document.querySelectorAll(".menu-body label")) {
+  label.addEventListener("click", (e) => {
+    if (e.detail > 0) label.closest("details").open = false;
+  });
+}
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   for (const menu of document.querySelectorAll("details.menu[open]")) {

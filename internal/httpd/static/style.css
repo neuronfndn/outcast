@@ -435,6 +435,21 @@ img.avatar { object-fit: cover; }
 .composer { display: grid; gap: 12px; }
 .page .composer { margin-top: 24px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions.is-end { justify-content: flex-end; }
+.split { position: relative; display: flex; gap: 1px; width: max-content; max-width: 100%; }
+.split .btn { min-height: 38px; padding: 7px 16px; }
+.split > .btn { border-radius: 14px 0 0 14px; }
+.split .menu { position: static; }
+.split summary.btn { height: 100%; padding: 7px 10px; border-radius: 0 14px 14px 0; }
+.split .menu-body { width: 340px; }
+.split label { display: flex; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+.split label:hover { background: var(--hover); }
+.split label .radio { flex: none; margin-top: 2px; }
+.split strong { display: block; color: var(--on-surface); font-size: 15px; font-weight: 500; }
+.split small { display: block; line-height: 1.45; }
+.split [data-for] { display: none; }
+.split:has([value=merge]:checked) [data-for=merge], .split:has([value=squash]:checked) [data-for=squash], .split:has([value=rebase]:checked) [data-for=rebase] { display: inline; }
+.page-head .btn ~ .btn { margin-left: 0; }
 .composer .btn { min-height: 38px; padding: 7px 14px; gap: 6px; border-radius: 14px; }
 .composer .btn .icon { display: block; width: 16px; height: 16px; }
 .rail { display: grid; font-size: 14px; }

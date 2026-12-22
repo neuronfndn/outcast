@@ -697,3 +697,28 @@ func TestConcurrentPulls(t *testing.T) {
 		t.Errorf("%s push requests are merged with their comment", got)
 	}
 }
+
+func TestPullButtons(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob := root.invite("amy").machine("amy"), root.invite("bob")
+	r := amy.project("kelp", "public")
+	one := "/" + r + "/pulls/1"
+	amy.git("kelp", "checkout", "-qb", "side")
+	amy.commit("kelp", "side.txt", "x\n", "Add side")
+	amy.git("kelp", "push", "-q", "origin", "side")
+	amy.post("/"+r+"/pulls", "source", "side", "target", "main", "title", "Side").want(t, 200)
+
+	if p := amy.get(one).want(t, 200, "Close push request"); strings.Contains(p.body, "Submit review") {
+		t.Error("amy can review their own push request")
+	}
+	for _, tab := range []string{"", "/files"} {
+		bob.get(one+tab).want(t, 200, "Submit review")
+	}
+	if p := bob.get(one); strings.Contains(p.body, "Close push request") {
+		t.Error("bob is offered to close it")
+	}
+	bob.post(one+"/close", "body", "Bye").want(t, 403)
+	amy.post(one+"/close", "body", "Not needed after all").want(t, 200, "Not needed after all", "Reopen push request")
+	amy.post(one+"/reopen", "body", "").want(t, 200, "Close push request")
+}

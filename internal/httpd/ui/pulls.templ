@@ -200,6 +200,9 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 				</form>
 			}
 		}
+		if pg.canReview(v) {
+			@reviewDialog(pg, v)
+		}
 	</div>
 	<div class="line under-title">
 		@pullState(v)
@@ -389,35 +392,82 @@ templ composer(pg PullPage, v *pull.View) {
 		<p><a href="/-/login">Sign in</a> to comment.</p>
 	} else {
 		<form class="composer" method="post" action={ pg.url(v.Number, "/comment") }>
-			<input type="hidden" name="head" value={ v.Last().Head }/>
 			<textarea class="field" name="body" required aria-label="Comment" placeholder="Write a comment. Markdown works."></textarea>
-			<div class="actions">
-				<button class="btn btn-active">Comment</button>
-				if v.State == pull.Open && v.Author != pg.Actor.UserID {
-					<button class="btn" name="verdict" value={ pull.Approve } formaction={ string(pg.url(v.Number, "/review")) } formnovalidate>
-						<span class="is-good">
-							@icon("check")
-						</span>
-						Approve
-					</button>
-					<button class="btn" name="verdict" value={ pull.RequestChanges } formaction={ string(pg.url(v.Number, "/review")) } formnovalidate>Request changes</button>
-				}
+			<div class="actions is-end">
 				if pull.CanEdit(pg.Actor, pg.Repo, v.Pull) {
 					if v.State == pull.Open {
-						<button class="btn-flat" formaction={ string(pg.url(v.Number, "/close")) } formnovalidate>
+						<button class="btn" formaction={ string(pg.url(v.Number, "/close")) } formnovalidate>
 							if v.InStack {
 								Close the whole stack
 							} else {
-								Close without merging
+								Close push request
 							}
 						</button>
 					} else if v.State == pull.Closed {
-						<button class="btn-flat" formaction={ string(pg.url(v.Number, "/reopen")) } formnovalidate>Reopen</button>
+						<button class="btn" formaction={ string(pg.url(v.Number, "/reopen")) } formnovalidate>Reopen push request</button>
 					}
 				}
+				<button class="btn btn-active">Comment</button>
 			</div>
 		</form>
 	}
+}
+
+func (pg PullPage) canReview(v *pull.View) bool {
+	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Author != pg.Actor.UserID
+}
+
+templ verdictOption(value, title, about string) {
+	<label class="option">
+		<input class="radio" type="radio" name="verdict" value={ value } required/>
+		<span><strong>{ title }</strong><small>{ about }</small></span>
+	</label>
+}
+
+// reviewDialog is on both tabs, so people can review next to the code.
+templ reviewDialog(pg PullPage, v *pull.View) {
+	<button type="button" class="btn btn-small btn-active" popovertarget="review">Review</button>
+	@dialog("review", "Review revision "+num(int64(len(v.Revisions)))) {
+		<form method="post" action={ pg.url(v.Number, "/review") }>
+			<input type="hidden" name="head" value={ v.Last().Head }/>
+			<textarea class="field" name="body" aria-label="Comment" placeholder="Leave a comment, if you like. Markdown works."></textarea>
+			<fieldset class="options">
+				<legend class="sr">Verdict</legend>
+				@verdictOption(pull.Approve, "Approve", "This is ready to merge.")
+				@verdictOption(pull.RequestChanges, "Request changes", "Something has to change first.")
+			</fieldset>
+			@dialogActions("review", "Submit review", "btn-active")
+		</form>
+	}
+}
+
+templ mergeOption(value, title, about string, checked bool) {
+	<label>
+		<input class="radio" type="radio" name="method" value={ value } checked?={ checked }/>
+		<span><strong>{ title }</strong><small>{ about }</small></span>
+	</label>
+}
+
+// mergeButton merges the way that is chosen in its menu. The style sheet shows
+// the label that goes with it.
+templ mergeButton() {
+	<div class="split">
+		<button class="btn btn-green">
+			<span data-for="merge">Merge push request</span>
+			<span data-for="squash">Squash and merge</span>
+			<span data-for="rebase">Rebase and merge</span>
+		</button>
+		<details class="menu menu-left">
+			<summary class="btn btn-green" aria-label="Choose how to merge">
+				@icon("down")
+			</summary>
+			<div class="menu-body" role="radiogroup" aria-label="How to merge">
+				@mergeOption(pull.MergeCommit, "Merge commit", "Keeps every commit and adds one that joins them.", true)
+				@mergeOption(pull.Squash, "Squash and merge", "Turns the push request into one commit.", false)
+				@mergeOption(pull.Rebase, "Rebase and merge", "Puts each commit on top of the target branch.", false)
+			</div>
+		</details>
+	</div>
 }
 
 templ mergeBox(pg PullPage, v *pull.View) {
@@ -460,11 +510,7 @@ templ mergeBox(pg PullPage, v *pull.View) {
 							}
 						</small>
 					}
-					<div class="actions">
-						<button class="btn btn-green" name="method" value={ pull.MergeCommit }>Merge commit</button>
-						<button class="btn" name="method" value={ pull.Squash }>Squash</button>
-						<button class="btn" name="method" value={ pull.Rebase }>Rebase</button>
-					</div>
+					@mergeButton()
 				</form>
 			}
 		}

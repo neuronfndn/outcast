@@ -122,6 +122,14 @@ func (s *Server) advisoryAction(c *reqCtx, r *repo.Repo) error {
 	back := "/" + r.Path() + "/security/"
 	var err error
 	switch c.r.PathValue("action") {
+	case "publish", "close", "reopen": // what is in the comment box goes along
+		if strings.TrimSpace(v("body")) != "" {
+			if err = s.Advisories.Comment(c.ctx(), a, r, aid, v("body")); err != nil {
+				return err
+			}
+		}
+	}
+	switch c.r.PathValue("action") {
 	case "comment":
 		err = s.Advisories.Comment(c.ctx(), a, r, aid, v("body"))
 	case "comment-delete":

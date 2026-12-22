@@ -351,11 +351,11 @@ templ advisoryInside(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	}
 	<form class="composer" method="post" action={ advisoryURL(r, v.ID, "/comment") }>
 		<textarea class="field" name="body" required aria-label="Comment" placeholder="Write a comment. Markdown works."></textarea>
-		<div class="actions">
-			<button class="btn btn-active">Comment</button>
+		<div class="actions is-end">
 			if r.Access >= repo.Own {
 				@advisoryOwner(r, v)
 			}
+			<button class="btn btn-active">Comment</button>
 		</div>
 	</form>
 	if r.Access >= repo.Own && v.State == advisory.Published {
@@ -459,12 +459,12 @@ templ advisoryNote(r *repo.Repo, v *advisory.View, n dbq.AdvisoryNote, a repo.Ac
 templ advisoryOwner(r *repo.Repo, v *advisory.View) {
 	switch v.State {
 		case advisory.Open:
-			<button class="btn-flat" formaction={ string(advisoryURL(r, v.ID, "/close")) } formnovalidate>Close without publishing</button>
+			<button class="btn" formaction={ string(advisoryURL(r, v.ID, "/close")) } formnovalidate>Close without publishing</button>
 		case advisory.Closed:
-			<button class="btn-flat" formaction={ string(advisoryURL(r, v.ID, "/reopen")) } formnovalidate>Reopen</button>
+			<button class="btn" formaction={ string(advisoryURL(r, v.ID, "/reopen")) } formnovalidate>Reopen</button>
 		case advisory.Published:
-			@flatButton("withdraw", "Withdraw")
+			<button type="button" class="btn" popovertarget="withdraw">Withdraw</button>
 		case advisory.Withdrawn:
-			<button class="btn-flat" formaction={ string(advisoryURL(r, v.ID, "/publish")) } formnovalidate>Publish again</button>
+			<button class="btn" formaction={ string(advisoryURL(r, v.ID, "/publish")) } formnovalidate>Publish again</button>
 	}
 }
