@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -53,6 +54,11 @@ func (s *Server) showcaseChange(c *reqCtx) error {
 		return c.then(s.Profiles.MoveCard(c.ctx(), user, card, 1), showcaseURL(c))
 	}
 	return fail.ErrNotFound
+}
+
+func (s *Server) vouch(c *reqCtx) error {
+	name := c.r.PathValue("name")
+	return c.then(s.Profiles.SetVouch(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name))
 }
 
 func showcaseURL(c *reqCtx) string { return "/" + c.sess.User.Username + "?edit=showcase#showcase" }

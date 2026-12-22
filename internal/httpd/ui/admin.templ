@@ -51,6 +51,9 @@ templ AdminUsers(list []dbq.User, next string) {
 						if u.IsAdmin == 1 {
 							, admin
 						}
+						if u.VerifiedAt != nil {
+							, verified
+						}
 					</td>
 					<td>{ date(u.CreatedAt) }</td>
 					<td>
@@ -65,6 +68,11 @@ templ AdminUsers(list []dbq.User, next string) {
 							@userAction(u.ID, "revoke-admin", "Remove admin")
 						} else {
 							@userAction(u.ID, "grant-admin", "Make admin")
+						}
+						if u.VerifiedAt != nil {
+							@userAction(u.ID, "unverify", "Remove checkmark")
+						} else if u.State == "active" {
+							@userAction(u.ID, "verify", "Verify")
 						}
 						if u.State == "active" {
 							@userAction(u.ID, "suspend", "Suspend")

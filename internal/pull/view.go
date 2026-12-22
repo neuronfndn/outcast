@@ -37,10 +37,10 @@ func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int6
 	for _, row := range rows {
 		ids[row.AuthorID] = true
 	}
-	names, err := s.Names(ctx, ids)
+	names, err := s.people(ctx, ids)
 	var out []Listed
 	for _, row := range rows {
-		out = append(out, Listed{row, names[row.AuthorID]})
+		out = append(out, Listed{row, names[row.AuthorID].Name})
 	}
 	return out, err
 }
@@ -67,7 +67,7 @@ func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, erro
 	for _, p := range rows {
 		pulls[p.ID], ids[p.AuthorID] = p, true
 	}
-	names, err := s.Names(ctx, ids)
+	names, err := s.people(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, erro
 		for _, e := range st.Entries {
 			if p, ok := pulls[e.Pull]; ok {
 				l.Rows = append(l.Rows, StackRow{Number: p.Number, Title: p.Title, State: p.State})
-				l.AuthorName, l.UpdatedAt = names[p.AuthorID], max(l.UpdatedAt, p.UpdatedAt)
+				l.AuthorName, l.UpdatedAt = names[p.AuthorID].Name, max(l.UpdatedAt, p.UpdatedAt)
 			}
 		}
 		if len(l.Rows) > 0 {
@@ -181,7 +181,7 @@ type View struct {
 	Stack     []StackRow // open entries, bottom first; empty without a stack
 	Past      []StackRow // merged or dropped entries of the same stack
 	InStack   bool
-	Names     map[string]string
+	People    map[string]Person
 	Commits   []gitobj.Commit
 	More      bool
 	Places    map[string]Place // by comment, in the current revision
@@ -192,11 +192,12 @@ type View struct {
 	Branches  []string         // possible targets
 }
 
-func (v *View) Name(id string) string {
-	if n := v.Names[id]; n != "" {
-		return n
+// Person is never empty, also for someone whose account is gone.
+func (v *View) Person(id string) Person {
+	if p, ok := v.People[id]; ok {
+		return p
 	}
-	return "deleted user"
+	return Person{Name: "deleted user"}
 }
 
 // Get loads a pull request. checks also compares it with its target branch,
@@ -229,7 +230,7 @@ func (s *Service) get(ctx context.Context, r *repo.Repo, number int64) (*View, e
 			return nil, err
 		}
 	}
-	if v.Names, err = s.Names(ctx, ids); err != nil {
+	if v.People, err = s.people(ctx, ids); err != nil {
 		return nil, err
 	}
 	v.Problem, err = s.db.Read().PullProblem(ctx, dbq.PullProblemParams{RepoID: r.ID, ObjectID: object})

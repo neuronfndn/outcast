@@ -86,6 +86,15 @@ func (q *Queries) ClearShowcase(ctx context.Context, userID string) error {
 	return err
 }
 
+const clearVouches = `-- name: ClearVouches :exec
+DELETE FROM vouches WHERE user_id = ?1 OR by_id = ?1
+`
+
+func (q *Queries) ClearVouches(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearVouches, id)
+	return err
+}
+
 const commitsByMonth = `-- name: CommitsByMonth :many
 SELECT CAST(strftime('%Y%m', x.authored_at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
 FROM contributions x JOIN repos r ON r.id = x.repo_id
@@ -504,6 +513,20 @@ func (q *Queries) SetUserAvatar(ctx context.Context, arg SetUserAvatarParams) er
 	return err
 }
 
+const setUserVerified = `-- name: SetUserVerified :exec
+UPDATE users SET verified_at = ? WHERE id = ?
+`
+
+type SetUserVerifiedParams struct {
+	VerifiedAt *int64
+	ID         string
+}
+
+func (q *Queries) SetUserVerified(ctx context.Context, arg SetUserVerifiedParams) error {
+	_, err := q.db.ExecContext(ctx, setUserVerified, arg.VerifiedAt, arg.ID)
+	return err
+}
+
 const showcase = `-- name: Showcase :many
 SELECT id, user_id, position, kind, repo_id, pull_id, title, about, url FROM showcase WHERE user_id = ? ORDER BY position, id
 `
@@ -531,6 +554,65 @@ func (q *Queries) Showcase(ctx context.Context, userID string) ([]Showcase, erro
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unvouch = `-- name: Unvouch :exec
+DELETE FROM vouches WHERE user_id = ? AND by_id = ?
+`
+
+type UnvouchParams struct {
+	UserID string
+	ByID   string
+}
+
+func (q *Queries) Unvouch(ctx context.Context, arg UnvouchParams) error {
+	_, err := q.db.ExecContext(ctx, unvouch, arg.UserID, arg.ByID)
+	return err
+}
+
+const vouch = `-- name: Vouch :exec
+INSERT INTO vouches (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type VouchParams struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
+}
+
+func (q *Queries) Vouch(ctx context.Context, arg VouchParams) error {
+	_, err := q.db.ExecContext(ctx, vouch, arg.UserID, arg.ByID, arg.CreatedAt)
+	return err
+}
+
+const vouchers = `-- name: Vouchers :many
+
+SELECT w.username FROM vouches v JOIN users w ON w.id = v.by_id
+WHERE v.user_id = ? AND w.state = 'active' ORDER BY v.created_at DESC, w.username
+`
+
+// Only people with an active account count.
+func (q *Queries) Vouchers(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, vouchers, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var username string
+		if err := rows.Scan(&username); err != nil {
+			return nil, err
+		}
+		items = append(items, username)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -596,12 +596,16 @@ func (q *Queries) UpsertStack(ctx context.Context, arg UpsertStackParams) error 
 }
 
 const userNames = `-- name: UserNames :many
-SELECT id, username FROM users WHERE id IN (/*SLICE:ids*/?) AND state <> 'deleted'
+SELECT u.id, u.username, u.verified_at,
+       CAST((SELECT COUNT(*) FROM vouches v JOIN users w ON w.id = v.by_id WHERE v.user_id = u.id AND w.state = 'active') AS INTEGER) AS vouches
+FROM users u WHERE u.id IN (/*SLICE:ids*/?) AND u.state <> 'deleted'
 `
 
 type UserNamesRow struct {
-	ID       string
-	Username string
+	ID         string
+	Username   string
+	VerifiedAt *int64
+	Vouches    int64
 }
 
 func (q *Queries) UserNames(ctx context.Context, ids []string) ([]UserNamesRow, error) {
@@ -623,7 +627,12 @@ func (q *Queries) UserNames(ctx context.Context, ids []string) ([]UserNamesRow, 
 	var items []UserNamesRow
 	for rows.Next() {
 		var i UserNamesRow
-		if err := rows.Scan(&i.ID, &i.Username); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.VerifiedAt,
+			&i.Vouches,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -148,6 +148,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/settings/profile", s.user(s.profileSave))
 	m.HandleFunc(avatarRoute, s.user(s.limit(s.limits.write, s.avatarSave)))
 	m.HandleFunc("POST /-/settings/avatar/remove", s.user(s.avatarRemove))
+	m.HandleFunc("POST /-/vouch/{name}", s.user(s.vouch))
 	m.HandleFunc("POST /-/settings/showcase", s.user(s.showcaseAdd))
 	m.HandleFunc("POST /-/settings/showcase/{id}", s.user(s.showcaseChange))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))

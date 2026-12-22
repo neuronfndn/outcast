@@ -245,4 +245,11 @@ type User struct {
 	Links       string
 	Avatar      string
 	ShowPrivate int64
+	VerifiedAt  *int64
+}
+
+type Vouch struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
 }

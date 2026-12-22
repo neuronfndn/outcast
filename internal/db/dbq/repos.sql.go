@@ -431,7 +431,8 @@ func (q *Queries) RenameRepo(ctx context.Context, arg RenameRepoParams) error {
 }
 
 const repoAccess = `-- name: RepoAccess :one
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner, o.avatar AS owner_avatar,
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, o.username AS owner, o.avatar AS owner_avatar, o.verified_at AS owner_verified_at,
+       CAST((SELECT COUNT(*) FROM vouches v JOIN users w ON w.id = v.by_id WHERE v.user_id = o.id AND w.state = 'active') AS INTEGER) AS owner_vouches,
        CAST(COALESCE((SELECT 1 + c.can_write FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = ?1), 0) AS INTEGER) AS grant_level
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.username = ?2 AND r.name = ?3 AND o.state = 'active' AND r.state IN ('active', 'disabled')
@@ -444,10 +445,12 @@ type RepoAccessParams struct {
 }
 
 type RepoAccessRow struct {
-	Repo        Repo
-	Owner       string
-	OwnerAvatar string
-	GrantLevel  int64
+	Repo            Repo
+	Owner           string
+	OwnerAvatar     string
+	OwnerVerifiedAt *int64
+	OwnerVouches    int64
+	GrantLevel      int64
 }
 
 func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAccessRow, error) {
@@ -470,6 +473,8 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 		&i.Repo.Language,
 		&i.Owner,
 		&i.OwnerAvatar,
+		&i.OwnerVerifiedAt,
+		&i.OwnerVouches,
 		&i.GrantLevel,
 	)
 	return i, err

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/profile"
 )
@@ -29,6 +30,23 @@ func linkSlots(u dbq.User) []string {
 	out := make([]string, profile.MaxLinks)
 	copy(out, strings.Split(u.Links, "\n"))
 	return out
+}
+
+// sealPath is a circle with eight soft waves, behind a checkmark.
+const sealPath = "M8.59 3.78Q12.00 -0.50 15.41 3.78Q20.84 3.16 20.22 8.59Q24.50 12.00 20.22 15.41Q20.84 20.84 15.41 20.22Q12.00 24.50 8.59 20.22Q3.16 20.84 3.78 15.41Q-0.50 12.00 3.78 8.59Q3.16 3.16 8.59 3.78z"
+
+func badgeText(b badge.Badge) string {
+	if b == badge.Verified {
+		return "Verified by an admin"
+	}
+	return "Vouched for by " + strconv.Itoa(badge.Needed) + " or more people"
+}
+
+func vouchedBy(n int) string {
+	if n == 1 {
+		return "Vouched for by 1 person"
+	}
+	return "Vouched for by " + strconv.Itoa(n) + " people"
 }
 
 func repoCount(n int) string { return strconv.Itoa(n) }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"strconv"
@@ -62,6 +63,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 		<div class="person-text">
 			<h1 class="h2">
 				{ p.Username }
+				@checkmark(p.Badge)
 				if p.Pronouns != "" {
 					<span class="pronouns">{ p.Pronouns }</span>
 				}
@@ -89,6 +91,16 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						</a>
 					</li>
 				}
+				if p.Vouches > 0 {
+					<li>
+						@icon("shield")
+						if len(p.Vouchers) > 0 {
+							<button type="button" class="fact-button" popovertarget="vouchers">{ vouchedBy(p.Vouches) }</button>
+						} else {
+							{ vouchedBy(p.Vouches) }
+						}
+					</li>
+				}
 				<li>
 					@icon("calendar")
 					Joined { unixDay(p.CreatedAt) }
@@ -100,6 +112,20 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				@icon("pencil")
 				Edit profile
 			</a>
+		} else if p.CanVouch {
+			@vouchButton(p)
+		}
+		if len(p.Vouchers) > 0 {
+			@dialog("vouchers", vouchedBy(p.Vouches)) {
+				<ul class="vouchers">
+					for _, n := range p.Vouchers {
+						<li><a href={ templ.URL(profileURL(n)) }>{ n }</a></li>
+					}
+				</ul>
+				<div class="dialog-actions">
+					<button type="button" class="btn" popovertarget="vouchers" popovertargetaction="hide">Close</button>
+				</div>
+			}
 		}
 	</header>
 	<section id="showcase">
@@ -139,6 +165,45 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 		<h2>Activity</h2>
 		@activity(p)
 	</section>
+}
+
+templ vouchButton(p *profile.Profile) {
+	<button type="button" class="btn btn-small" popovertarget="vouch">
+		@icon("shield")
+		if p.Vouched {
+			Vouched
+		} else {
+			Vouch
+		}
+	</button>
+	if p.Vouched {
+		@dialog("vouch", "You vouch for "+p.Username) {
+			<p>You can take it back at any time.</p>
+			<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+				<input type="hidden" name="on" value="0"/>
+				@dialogActions("vouch", "Take back", "btn-evil")
+			</form>
+		}
+	} else {
+		@dialog("vouch", "Vouch for "+p.Username+"?") {
+			<p>Do this for people you know and trust. Everyone with an account here can see that it was you.</p>
+			<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+				<input type="hidden" name="on" value="1"/>
+				@dialogActions("vouch", "Vouch", "btn-active")
+			</form>
+		}
+	}
+}
+
+// checkmark stands right after a name: an outline for people that many vouch
+// for, a filled one for people an admin verified.
+templ checkmark(b badge.Badge) {
+	if b != badge.None {
+		<span class={ "checkmark", "is-" + string(b) } title={ badgeText(b) }>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ sealPath }></path><path class="tick" d="m8 12.300 2.800 2.700 5.200-5.700"></path></svg>
+			<span class="sr">({ badgeText(b) })</span>
+		</span>
+	}
 }
 
 templ profileRepos(p *profile.Profile) {

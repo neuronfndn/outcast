@@ -328,3 +328,71 @@ func TestShowcasePullRequests(t *testing.T) {
 	p := bob.get("/bob?edit=showcase").want(t, 200, "No longer available")
 	bob.post(p.cardID(t, "this card"), "do", "remove").want(t, 200, "0 of 6 used")
 }
+
+func TestCheckmarks(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy := root.invite("amy").machine("amy")
+	r := amy.newRepo("kelp", "public")
+	uid, anon := root.userID("amy"), c.browser()
+	const outline, filled = `class="checkmark is-vouched"`, `class="checkmark is-verified"`
+	badge := func(want string) {
+		t.Helper()
+		for _, path := range []string{"/amy", "/" + r} {
+			got := ""
+			for _, b := range []string{outline, filled} {
+				if strings.Contains(anon.get(path).want(t, 200).body, b) {
+					got += b
+				}
+			}
+			if got != want {
+				t.Errorf("%s: got %q, want %q", path, got, want)
+			}
+		}
+	}
+	amy.post("/-/vouch/amy", "on", "1").want(t, 422, "yourself")
+	amy.post("/-/vouch/nobody", "on", "1").want(t, 404)
+	anon.post("/-/vouch/amy", "on", "1").want(t, 200, "Sign in")
+	if p := amy.get("/amy"); strings.Contains(p.body, "/-/vouch/") {
+		t.Error("offers to vouch for yourself")
+	}
+
+	var friends []*browser
+	for i := range 10 {
+		f := root.invite(fmt.Sprintf("friend%d", i))
+		friends = append(friends, f)
+		if i < 9 {
+			f.post("/-/vouch/amy", "on", "1").want(t, 200, "Vouched")
+			f.post("/-/vouch/amy", "on", "1").want(t, 200) // counts once
+		}
+	}
+	badge("")
+	friends[9].post("/-/vouch/amy", "on", "1").want(t, 200, "Vouched for by 10 people", "friend3")
+	badge(outline)
+	// Signed out, the number shows but not who has an account.
+	if p := anon.get("/amy").want(t, 200, "Vouched for by 10 people"); strings.Contains(p.body, "friend") || strings.Contains(p.body, "/-/vouch/") {
+		t.Error("tells a visitor who vouches")
+	}
+	friends[0].post("/-/vouch/amy", "on", "0").want(t, 200, "Vouched for by 9 people")
+	badge("")
+	friends[0].post("/-/vouch/amy", "on", "1").want(t, 200)
+	sock := root.userID("friend1")
+	root.post("/-/admin/users/"+sock+"/suspend").want(t, 200)
+	badge("")
+	root.post("/-/admin/users/"+sock+"/unsuspend").want(t, 200)
+	badge(outline)
+
+	// Only admins verify.
+	amy.post("/-/admin/users/"+uid+"/verify").want(t, 404)
+	badge(outline)
+	root.post("/-/admin/users/"+uid+"/verify").want(t, 200, ", verified", "Remove checkmark")
+	badge(filled)
+	root.get("/-/admin/audit").want(t, 200, "user.verify")
+	root.post("/-/admin/users/"+uid+"/unverify").want(t, 200)
+	badge(outline)
+	root.post("/-/admin/users/"+root.userID("friend2")+"/delete").want(t, 200)
+	badge("")
+
+	// Nothing beside a name may look like a checkmark.
+	friends[4].post("/-/settings/profile", "pronouns", "she ✔").want(t, 422)
+}

@@ -80,6 +80,21 @@ func (s *Service) SetAdmin(ctx context.Context, sess *Session, userID string, ad
 	})
 }
 
+// SetVerified gives someone the filled checkmark, or takes it away.
+func (s *Service) SetVerified(ctx context.Context, sess *Session, userID string, verified bool) error {
+	action, at := "user.unverify", (*int64)(nil)
+	if verified {
+		now := s.unix()
+		action, at = "user.verify", &now
+	}
+	return s.adminUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, u dbq.User) error {
+		if verified && u.State != "active" {
+			return fail.Invalid("Only active users can be verified.")
+		}
+		return q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{VerifiedAt: at, ID: u.ID})
+	})
+}
+
 func (s *Service) SetSuspended(ctx context.Context, sess *Session, userID string, suspended bool) error {
 	action, state := "user.unsuspend", "active"
 	if suspended {
@@ -112,6 +127,8 @@ func (s *Service) DeleteUser(ctx context.Context, sess *Session, userID string) 
 			q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{ID: u.ID}),
 			q.DeleteAvatar(ctx, u.ID),
 			q.ClearShowcase(ctx, u.ID),
+			q.ClearVouches(ctx, u.ID),
+			q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: u.ID}),
 			q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &u.ID}),
 			q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: u.ID}),
 			q.SetUserState(ctx, dbq.SetUserStateParams{State: "deleted", DeletedAt: &now, ID: u.ID}),

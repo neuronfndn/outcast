@@ -90,3 +90,21 @@ SELECT p.repo_id, p.id, p.number, p.title, r.name AS repo, r.private, o.username
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.repo_id = sqlc.arg(repo_id) AND p.id = sqlc.arg(id) AND p.author_id = sqlc.arg(author_id) AND p.state = 'merged' AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR r.owner_id = sqlc.arg(viewer) OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id = r.id AND c.user_id = sqlc.arg(viewer)));
+
+-- Only people with an active account count.
+
+-- name: Vouchers :many
+SELECT w.username FROM vouches v JOIN users w ON w.id = v.by_id
+WHERE v.user_id = ? AND w.state = 'active' ORDER BY v.created_at DESC, w.username;
+
+-- name: Vouch :exec
+INSERT INTO vouches (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING;
+
+-- name: Unvouch :exec
+DELETE FROM vouches WHERE user_id = ? AND by_id = ?;
+
+-- name: ClearVouches :exec
+DELETE FROM vouches WHERE user_id = sqlc.arg(id) OR by_id = sqlc.arg(id);
+
+-- name: SetUserVerified :exec
+UPDATE users SET verified_at = ? WHERE id = ?;

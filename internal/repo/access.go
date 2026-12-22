@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -32,6 +33,7 @@ type Repo struct {
 	dbq.Repo
 	Owner       string
 	OwnerAvatar string
+	OwnerBadge  badge.Badge
 	Access      Access
 }
 
@@ -49,7 +51,7 @@ func Find(ctx context.Context, d *db.DB, a Actor, owner, name string, need Acces
 	} else if err != nil {
 		return nil, err
 	}
-	r := &Repo{Repo: row.Repo, Owner: row.Owner, OwnerAvatar: row.OwnerAvatar}
+	r := &Repo{Repo: row.Repo, Owner: row.Owner, OwnerAvatar: row.OwnerAvatar, OwnerBadge: badge.Of(row.OwnerVerifiedAt, row.OwnerVouches)}
 	switch {
 	case !a.Anonymous() && r.OwnerID == a.UserID:
 		r.Access = Own

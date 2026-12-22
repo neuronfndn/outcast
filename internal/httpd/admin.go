@@ -36,6 +36,10 @@ func (s *Server) adminUserAction(c *reqCtx) error {
 		err = s.Accounts.SetAdmin(c.ctx(), c.sess, uid, true)
 	case "revoke-admin":
 		err = s.Accounts.SetAdmin(c.ctx(), c.sess, uid, false)
+	case "verify":
+		err = s.Accounts.SetVerified(c.ctx(), c.sess, uid, true)
+	case "unverify":
+		err = s.Accounts.SetVerified(c.ctx(), c.sess, uid, false)
 	case "suspend":
 		err = s.Accounts.SetSuspended(c.ctx(), c.sess, uid, true)
 	case "unsuspend":

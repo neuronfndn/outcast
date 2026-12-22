@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/cache"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/db"
@@ -557,12 +558,18 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 	return nil
 }
 
-// Names maps user IDs to usernames. Deleted users are missing.
-func (s *Service) Names(ctx context.Context, ids map[string]bool) (map[string]string, error) {
+// Person is someone who did something here.
+type Person struct {
+	Name  string
+	Badge badge.Badge
+}
+
+// people looks up users by ID. Deleted users are missing.
+func (s *Service) people(ctx context.Context, ids map[string]bool) (map[string]Person, error) {
 	rows, err := s.db.Read().UserNames(ctx, slices.Collect(maps.Keys(ids)))
-	out := map[string]string{}
+	out := map[string]Person{}
 	for _, r := range rows {
-		out[r.ID] = r.Username
+		out[r.ID] = Person{r.Username, badge.Of(r.VerifiedAt, r.Vouches)}
 	}
 	return out, err
 }

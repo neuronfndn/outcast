@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -42,7 +44,14 @@ type Profile struct {
 	Repos  []dbq.Repo
 	Cards  []Card  // the showcase
 	Months []Month // oldest first, ending with this one
-	Hidden bool    // some work is in private repos, and its owner wants it counted
+	Badge  badge.Badge
+	// How many people vouch for them, and who, unless the viewer is signed out.
+	Vouches  int
+	Vouchers []string
+	CanVouch bool // the viewer is someone else and signed in
+	Vouched  bool // the viewer vouches for them
+
+	Hidden bool // some work is in private repos, and its owner wants it counted
 }
 
 // Month counts what someone did in it.
@@ -68,6 +77,14 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	if viewer.Anonymous() && len(p.Repos) == 0 {
 		return nil, fail.ErrNotFound
+	}
+	vouchers, err := q.Vouchers(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	p.Vouches, p.Badge = len(vouchers), badge.Of(u.VerifiedAt, int64(len(vouchers)))
+	if !viewer.Anonymous() { // who has an account is not for everyone to know
+		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine, slices.Contains(vouchers, viewer.Username)
 	}
 	if p.Cards, err = cards(ctx, q, p, viewer.UserID); err != nil {
 		return nil, err
@@ -158,6 +175,9 @@ func (s *Service) Update(ctx context.Context, userID string, d Details) error {
 			return err
 		}
 	}
+	if strings.ContainsAny(d.Pronouns, "✓✔☑✅🗸🗹") {
+		return fail.Invalid("Pronouns stand beside your name, so they cannot have a checkmark.")
+	}
 	links, err := cleanLinks(d.Links)
 	if err != nil {
 		return err
@@ -168,5 +188,24 @@ func (s *Service) Update(ctx context.Context, userID string, d Details) error {
 	}
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
 		return q.SetProfile(ctx, dbq.SetProfileParams{Pronouns: d.Pronouns, Bio: d.Bio, Location: d.Location, Links: links, ShowPrivate: private, ID: userID})
+	})
+}
+
+// SetVouch says that by knows and trusts someone, or takes it back.
+func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error {
+	return s.db.Tx(ctx, func(q *dbq.Queries) error {
+		u, err := q.UserByName(ctx, name)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && u.State != "active" {
+			return fail.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if u.ID == by {
+			return fail.Invalid("You cannot vouch for yourself.")
+		}
+		if !on {
+			return q.Unvouch(ctx, dbq.UnvouchParams{UserID: u.ID, ByID: by})
+		}
+		return q.Vouch(ctx, dbq.VouchParams{UserID: u.ID, ByID: by, CreatedAt: time.Now().Unix()})
 	})
 }

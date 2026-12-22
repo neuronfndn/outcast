@@ -40,7 +40,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@star()
 				</a>
 				<h1 class="repo-name">
-					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>{ n.Repo.Owner }</a><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
+					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>{ n.Repo.Owner }
+					@checkmark(n.Repo.OwnerBadge)
+					</a><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
 					if n.Repo.Private == 1 {
 						<span class="private" title="Private">
 							@icon("lock")

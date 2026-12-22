@@ -162,7 +162,8 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 	</div>
 	<p>
 		@pullState(v)
-		{ v.Name(v.Author) } wants to merge <code>{ v.Source }</code> into <code>{ v.Target }</code> · revision { num(int64(len(v.Revisions))) }
+		@person(v.Person(v.Author))
+		wants to merge <code>{ v.Source }</code> into <code>{ v.Target }</code> · revision { num(int64(len(v.Revisions))) }
 	</p>
 	if v.Unreadable {
 		<p class="warn">This push request was changed by a newer version of Outcast. This Cast can only show the parts it understands.</p>
@@ -185,7 +186,9 @@ templ stackRow(pg PullPage, v *pull.View, s pull.StackRow) {
 		<small>
 			{ s.State }
 			for _, u := range reviewers(s.Verdicts) {
-				, { v.Name(u) } { verdict(s.Verdicts[u]) }
+				,
+				@person(v.Person(u))
+				{ verdict(s.Verdicts[u]) }
 			}
 		</small>
 	</li>
@@ -293,7 +296,10 @@ templ pullActions(pg PullPage, v *pull.View) {
 	if v.State == pull.Open {
 		<h2>Merge</h2>
 		for _, u := range reviewers(v.Verdicts()) {
-			<p>{ v.Name(u) } { verdict(v.Verdicts()[u]) }.</p>
+			<p>
+				@person(v.Person(u))
+				{ verdict(v.Verdicts()[u]) }.
+			</p>
 		}
 		if len(v.Conflicts) > 0 {
 			<p class="warn">This conflicts with { v.Target } in:</p>
@@ -363,7 +369,9 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 		case "review":
 			<div class="entry">
 				<p>
-					<strong>{ v.Name(it.Actor) }</strong> { verdict(it.Verdict) } <small>on revision { num(int64(it.Revision)) }, { date(it.At) }</small>
+					<strong>
+					@person(v.Person(it.Actor))
+					</strong> { verdict(it.Verdict) } <small>on revision { num(int64(it.Revision)) }, { date(it.At) }</small>
 					if it.Revision < len(v.Revisions) {
 						<small>(there is a newer revision)</small>
 					}
@@ -375,15 +383,22 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 		case "revision":
 			<p>
 				<small>
-					{ v.Name(it.Actor) }: <a href={ pg.url(v.Number, filesQuery(it.Revision, it.Revision-1)) }>revision { num(int64(it.Revision)) }</a>, { matched(it.Match) }, { date(it.At) }
+					@person(v.Person(it.Actor))
+					pushed <a href={ pg.url(v.Number, filesQuery(it.Revision, it.Revision-1)) }>revision { num(int64(it.Revision)) }</a>, { matched(it.Match) }, { date(it.At) }
 				</small>
 			</p>
 		case "state":
-			<p><small>{ v.Name(it.Actor) } { stateText(*it) }, { date(it.At) }</small></p>
+			<p><small>
+			@person(v.Person(it.Actor))
+			{ stateText(*it) }, { date(it.At) }</small></p>
 		case "merge":
-			<p><small>{ v.Name(it.Actor) } merged this into { v.Target } as <code>{ v.MergedAs[:10] }</code> ({ it.Method }), { date(it.At) }</small></p>
+			<p><small>
+			@person(v.Person(it.Actor))
+			merged this into { v.Target } as <code>{ v.MergedAs[:10] }</code> ({ it.Method }), { date(it.At) }</small></p>
 		case "edit":
-			<p><small>{ v.Name(it.Actor) } edited the title or description, { date(it.At) }</small></p>
+			<p><small>
+			@person(v.Person(it.Actor))
+			edited the title or description, { date(it.At) }</small></p>
 	}
 }
 
@@ -392,7 +407,9 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 		<p><em>This comment was deleted.</em></p>
 	} else {
 		<p>
-			<strong>{ v.Name(it.Actor) }</strong> <small>{ date(it.At) }
+			<strong>
+			@person(v.Person(it.Actor))
+			</strong> <small>{ date(it.At) }
 			if it.Edited {
 				(edited)
 			}
@@ -577,4 +594,9 @@ templ StackList(r *repo.Repo, list []pull.StackListed) {
 			</ol>
 		</section>
 	}
+}
+
+templ person(p pull.Person) {
+	{ p.Name }
+	@checkmark(p.Badge)
 }
