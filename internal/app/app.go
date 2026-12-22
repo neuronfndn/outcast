@@ -182,6 +182,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, time.Minute, "index pull requests", a.pulls.Reconcile) })
 
 	work.Go(func() { a.repos.RunMaintenance(workCtx) })
+	work.Go(func() { a.repos.RunFills(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })
 
 	failed := make(chan error, 2)

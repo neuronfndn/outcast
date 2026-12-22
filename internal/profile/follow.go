@@ -38,19 +38,25 @@ type follower struct{ s *Service }
 func (follower) Name() string { return "profile-push" }
 
 func (f follower) Handle(ctx context.Context, e events.Event) error {
-	if e.Type != repo.EventPush {
+	if e.Type != repo.EventPush && e.Type != repo.EventFilled {
 		return nil
 	}
-	var push repo.PushEvent
-	if err := json.Unmarshal(e.Payload, &push); err != nil {
-		return err
+	var push repo.PushEvent // stays empty for a new fork or import: its history is not news
+	if e.Type == repo.EventPush {
+		if err := json.Unmarshal(e.Payload, &push); err != nil {
+			return err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, workTimeout)
 	defer cancel()
-	if r, err := f.s.db.Read().RepoByID(ctx, e.RepoID); errors.Is(err, sql.ErrNoRows) || err == nil && r.State == "deleting" {
+	r, err := f.s.db.Read().RepoByID(ctx, e.RepoID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.State == "deleting" {
 		return nil
 	} else if err != nil {
 		return err
+	}
+	if r.ParentID != "" { // work in a fork counts once it is merged
+		push.Updates = nil
 	}
 	branches := 0
 	for _, u := range push.Updates {
@@ -60,7 +66,7 @@ func (f follower) Handle(ctx context.Context, e events.Event) error {
 		if branches++; branches > maxBranches {
 			break
 		}
-		if err := f.s.count(ctx, e.RepoID, e.ActorID, u); err != nil {
+		if err := f.s.count(ctx, e.RepoID, e.ActorID, u, push.Credit); err != nil {
 			return err
 		}
 	}
@@ -70,9 +76,14 @@ func (f follower) Handle(ctx context.Context, e events.Event) error {
 // count records the commits in a push that the pusher wrote. Git lets anyone
 // put any name on a commit, so "wrote" means the same address as whoever made
 // the newest one. This keeps the history of an imported project from counting
-// as the work of the person who imported it.
-func (s *Service) count(ctx context.Context, repoID, userID string, u repo.RefUpdate) error {
-	tip, err := s.commits(ctx, repoID, []string{u.New})
+// as the work of the person who imported it. With credit, it is about someone
+// else, who made the commit named there.
+func (s *Service) count(ctx context.Context, repoID, userID string, u repo.RefUpdate, credit *repo.Credit) error {
+	example := u.New
+	if credit != nil {
+		userID, example = credit.UserID, credit.Commit
+	}
+	tip, err := s.commits(ctx, repoID, []string{example})
 	if errors.Is(err, repo.ErrMissing) || errors.Is(err, repo.ErrTooLarge) {
 		return nil // replaced since, or not worth reading
 	} else if err != nil {

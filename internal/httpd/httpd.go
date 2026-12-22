@@ -182,6 +182,8 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/repos/new", s.user(s.repoNew))
 	m.HandleFunc("POST /-/repos", s.user(s.repoCreate))
+	m.HandleFunc("GET /-/repos/import", s.user(s.importNew))
+	m.HandleFunc("POST /-/repos/import", s.user(s.importCreate))
 
 	m.HandleFunc("GET /-/admin/repos", s.admin(s.adminRepos))
 	m.HandleFunc("POST /-/admin/repos/{id}/{action}", s.admin(s.adminRepoAction))

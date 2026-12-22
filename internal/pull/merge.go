@@ -169,12 +169,18 @@ func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 		if st != nil {
 			known = st.Head()
 		}
-		if tip := branches[p.Source]; tip != "" && tip != known {
+		source := ""
+		if p.From == "" {
+			source = branches[p.Source]
+		} else {
+			b.credit = &repo.Credit{UserID: p.Author, Commit: head}
+		}
+		if source != "" && source != known {
 			return fail.Invalidf("The branch %s has moved on. Reload the page to see what was pushed.", p.Source)
 		}
 		m := &merger{s: s, b: b, who: s.identity(a, b), tip: target, trees: map[string]string{}}
 		if st != nil {
-			return s.mergeStack(ctx, m, st, p, method, target, branches[p.Source])
+			return s.mergeStack(ctx, m, st, p, method, target, source)
 		}
 		return s.mergeOne(ctx, m, p, method, target)
 	})
@@ -252,7 +258,7 @@ func (s *Service) mergeStack(ctx context.Context, m *merger, st *Stack, upTo *Pu
 		m.trees[c.OID] = c.Tree()
 		pulls, commits = append(pulls, p), append(commits, c)
 	}
-	next := Action{Type: "arrange", Target: st.Target, Source: st.Source}
+	next := Action{Type: "arrange", Target: st.Target, Source: st.Source, From: st.From}
 	for i, p := range pulls[:top+1] {
 		c := commits[i]
 		var err error
@@ -278,8 +284,9 @@ func (s *Service) mergeStack(ctx context.Context, m *merger, st *Stack, upTo *Pu
 	if result != target {
 		moves = append(moves, repo.RefUpdate{Ref: heads + st.Target, Old: target, New: result})
 	}
-	// After a merge commit the rest still sits on commits the target has.
-	if method != MergeCommit && len(next.Entries) > 0 {
+	// After a merge commit the rest still sits on commits the target has. In a
+	// fork it also stays, because that branch is not ours to move.
+	if st.From == "" && method != MergeCommit && len(next.Entries) > 0 {
 		moved, err := s.restack(ctx, m, pulls[top+1:], commits[top+1:])
 		if con, ok := err.(*restackConflict); ok {
 			b.problems[st.ID] = fmt.Sprintf("The changes above could not be moved onto %s: #%d “%s” conflicts in %s. Rebase them yourself and push again.", st.Target, con.pull.Number, cut(con.pull.Title, 60), listFiles(con.files))

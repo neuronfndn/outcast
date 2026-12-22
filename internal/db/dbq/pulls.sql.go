@@ -43,7 +43,7 @@ func (q *Queries) DeleteStacksOf(ctx context.Context, repoID string) error {
 }
 
 const listPulls = `-- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, stack_id, updated_at FROM pulls
+SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at FROM pulls
 WHERE repo_id = ?1 AND (state = 'open') = CAST(?2 AS INTEGER) AND number < ?3
 ORDER BY number DESC LIMIT ?4
 `
@@ -56,14 +56,15 @@ type ListPullsParams struct {
 }
 
 type ListPullsRow struct {
-	Number    int64
-	Title     string
-	State     string
-	AuthorID  string
-	Target    string
-	Source    string
-	StackID   string
-	UpdatedAt int64
+	Number     int64
+	Title      string
+	State      string
+	AuthorID   string
+	Target     string
+	Source     string
+	SourceRepo string
+	StackID    string
+	UpdatedAt  int64
 }
 
 func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPullsRow, error) {
@@ -87,6 +88,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPul
 			&i.AuthorID,
 			&i.Target,
 			&i.Source,
+			&i.SourceRepo,
 			&i.StackID,
 			&i.UpdatedAt,
 		); err != nil {
@@ -115,16 +117,17 @@ func (q *Queries) NextPullNumber(ctx context.Context, repoID string) (int64, err
 }
 
 const openPullsFrom = `-- name: OpenPullsFrom :many
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at FROM pulls WHERE repo_id = ? AND source = ? AND state = 'open' AND stack_id = ''
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = ''
 `
 
 type OpenPullsFromParams struct {
-	RepoID string
-	Source string
+	RepoID     string
+	SourceRepo string
+	Source     string
 }
 
 func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([]Pull, error) {
-	rows, err := q.db.QueryContext(ctx, openPullsFrom, arg.RepoID, arg.Source)
+	rows, err := q.db.QueryContext(ctx, openPullsFrom, arg.RepoID, arg.SourceRepo, arg.Source)
 	if err != nil {
 		return nil, err
 	}
@@ -147,6 +150,7 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 			&i.UpdatedAt,
 			&i.Data,
 			&i.CreatedAt,
+			&i.SourceRepo,
 		); err != nil {
 			return nil, err
 		}
@@ -162,7 +166,7 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 }
 
 const openStacks = `-- name: OpenStacks :many
-SELECT repo_id, id, tip, source, open, data FROM stacks WHERE repo_id = ? AND open = 1 ORDER BY rowid DESC LIMIT 100
+SELECT repo_id, id, tip, source, open, data, source_repo FROM stacks WHERE repo_id = ? AND open = 1 ORDER BY rowid DESC LIMIT 100
 `
 
 func (q *Queries) OpenStacks(ctx context.Context, repoID string) ([]Stack, error) {
@@ -181,6 +185,7 @@ func (q *Queries) OpenStacks(ctx context.Context, repoID string) ([]Stack, error
 			&i.Source,
 			&i.Open,
 			&i.Data,
+			&i.SourceRepo,
 		); err != nil {
 			return nil, err
 		}
@@ -196,16 +201,17 @@ func (q *Queries) OpenStacks(ctx context.Context, repoID string) ([]Stack, error
 }
 
 const openStacksFrom = `-- name: OpenStacksFrom :many
-SELECT repo_id, id, tip, source, open, data FROM stacks WHERE repo_id = ? AND source = ? AND open = 1
+SELECT repo_id, id, tip, source, open, data, source_repo FROM stacks WHERE repo_id = ? AND source_repo = ? AND source = ? AND open = 1
 `
 
 type OpenStacksFromParams struct {
-	RepoID string
-	Source string
+	RepoID     string
+	SourceRepo string
+	Source     string
 }
 
 func (q *Queries) OpenStacksFrom(ctx context.Context, arg OpenStacksFromParams) ([]Stack, error) {
-	rows, err := q.db.QueryContext(ctx, openStacksFrom, arg.RepoID, arg.Source)
+	rows, err := q.db.QueryContext(ctx, openStacksFrom, arg.RepoID, arg.SourceRepo, arg.Source)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +226,7 @@ func (q *Queries) OpenStacksFrom(ctx context.Context, arg OpenStacksFromParams) 
 			&i.Source,
 			&i.Open,
 			&i.Data,
+			&i.SourceRepo,
 		); err != nil {
 			return nil, err
 		}
@@ -235,7 +242,7 @@ func (q *Queries) OpenStacksFrom(ctx context.Context, arg OpenStacksFromParams) 
 }
 
 const pullByID = `-- name: PullByID :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at FROM pulls WHERE repo_id = ? AND id = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND id = ?
 `
 
 type PullByIDParams struct {
@@ -261,12 +268,13 @@ func (q *Queries) PullByID(ctx context.Context, arg PullByIDParams) (Pull, error
 		&i.UpdatedAt,
 		&i.Data,
 		&i.CreatedAt,
+		&i.SourceRepo,
 	)
 	return i, err
 }
 
 const pullByNumber = `-- name: PullByNumber :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at FROM pulls WHERE repo_id = ? AND number = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo FROM pulls WHERE repo_id = ? AND number = ?
 `
 
 type PullByNumberParams struct {
@@ -292,6 +300,7 @@ func (q *Queries) PullByNumber(ctx context.Context, arg PullByNumberParams) (Pul
 		&i.UpdatedAt,
 		&i.Data,
 		&i.CreatedAt,
+		&i.SourceRepo,
 	)
 	return i, err
 }
@@ -388,8 +397,48 @@ func (q *Queries) PullsInOpenStacks(ctx context.Context, repoID string) ([]Pulls
 	return items, nil
 }
 
+const pullsToFollow = `-- name: PullsToFollow :many
+SELECT repo_id, id, source_repo FROM pulls WHERE pulls.repo_id = ?1 AND pulls.source_repo = '' AND pulls.source = ?2 AND pulls.state = 'open' AND pulls.stack_id = ''
+UNION ALL
+SELECT repo_id, id, source_repo FROM pulls WHERE pulls.source_repo = ?1 AND pulls.source_repo <> '' AND pulls.source = ?2 AND pulls.state = 'open' AND pulls.stack_id = ''
+`
+
+type PullsToFollowParams struct {
+	RepoID string
+	Source string
+}
+
+type PullsToFollowRow struct {
+	RepoID     string
+	ID         string
+	SourceRepo string
+}
+
+func (q *Queries) PullsToFollow(ctx context.Context, arg PullsToFollowParams) ([]PullsToFollowRow, error) {
+	rows, err := q.db.QueryContext(ctx, pullsToFollow, arg.RepoID, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PullsToFollowRow
+	for rows.Next() {
+		var i PullsToFollowRow
+		if err := rows.Scan(&i.RepoID, &i.ID, &i.SourceRepo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pullsWithChange = `-- name: PullsWithChange :many
-SELECT id, number, state, stack_id FROM pulls WHERE repo_id = ? AND change_id = ? AND state <> 'closed'
+SELECT id, number, state, stack_id, source_repo FROM pulls WHERE repo_id = ? AND change_id = ? AND state <> 'closed'
 `
 
 type PullsWithChangeParams struct {
@@ -398,10 +447,11 @@ type PullsWithChangeParams struct {
 }
 
 type PullsWithChangeRow struct {
-	ID      string
-	Number  int64
-	State   string
-	StackID string
+	ID         string
+	Number     int64
+	State      string
+	StackID    string
+	SourceRepo string
 }
 
 func (q *Queries) PullsWithChange(ctx context.Context, arg PullsWithChangeParams) ([]PullsWithChangeRow, error) {
@@ -418,6 +468,7 @@ func (q *Queries) PullsWithChange(ctx context.Context, arg PullsWithChangeParams
 			&i.Number,
 			&i.State,
 			&i.StackID,
+			&i.SourceRepo,
 		); err != nil {
 			return nil, err
 		}
@@ -505,7 +556,7 @@ func (q *Queries) SetPullsIndex(ctx context.Context, arg SetPullsIndexParams) er
 }
 
 const stackByID = `-- name: StackByID :one
-SELECT repo_id, id, tip, source, open, data FROM stacks WHERE repo_id = ? AND id = ?
+SELECT repo_id, id, tip, source, open, data, source_repo FROM stacks WHERE repo_id = ? AND id = ?
 `
 
 type StackByIDParams struct {
@@ -523,31 +574,73 @@ func (q *Queries) StackByID(ctx context.Context, arg StackByIDParams) (Stack, er
 		&i.Source,
 		&i.Open,
 		&i.Data,
+		&i.SourceRepo,
 	)
 	return i, err
 }
 
+const stacksToFollow = `-- name: StacksToFollow :many
+SELECT repo_id, id, source_repo FROM stacks WHERE stacks.repo_id = ?1 AND stacks.source_repo = '' AND stacks.source = ?2 AND stacks.open = 1
+UNION ALL
+SELECT repo_id, id, source_repo FROM stacks WHERE stacks.source_repo = ?1 AND stacks.source_repo <> '' AND stacks.source = ?2 AND stacks.open = 1
+`
+
+type StacksToFollowParams struct {
+	RepoID string
+	Source string
+}
+
+type StacksToFollowRow struct {
+	RepoID     string
+	ID         string
+	SourceRepo string
+}
+
+func (q *Queries) StacksToFollow(ctx context.Context, arg StacksToFollowParams) ([]StacksToFollowRow, error) {
+	rows, err := q.db.QueryContext(ctx, stacksToFollow, arg.RepoID, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StacksToFollowRow
+	for rows.Next() {
+		var i StacksToFollowRow
+		if err := rows.Scan(&i.RepoID, &i.ID, &i.SourceRepo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertPull = `-- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, change_id, created_at, updated_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
     target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at, data = excluded.data
 `
 
 type UpsertPullParams struct {
-	RepoID    string
-	ID        string
-	Tip       string
-	Number    int64
-	State     string
-	Title     string
-	AuthorID  string
-	Target    string
-	Source    string
-	ChangeID  string
-	CreatedAt int64
-	UpdatedAt int64
-	Data      string
+	RepoID     string
+	ID         string
+	Tip        string
+	Number     int64
+	State      string
+	Title      string
+	AuthorID   string
+	Target     string
+	Source     string
+	SourceRepo string
+	ChangeID   string
+	CreatedAt  int64
+	UpdatedAt  int64
+	Data       string
 }
 
 func (q *Queries) UpsertPull(ctx context.Context, arg UpsertPullParams) error {
@@ -561,6 +654,7 @@ func (q *Queries) UpsertPull(ctx context.Context, arg UpsertPullParams) error {
 		arg.AuthorID,
 		arg.Target,
 		arg.Source,
+		arg.SourceRepo,
 		arg.ChangeID,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -570,17 +664,18 @@ func (q *Queries) UpsertPull(ctx context.Context, arg UpsertPullParams) error {
 }
 
 const upsertStack = `-- name: UpsertStack :exec
-INSERT INTO stacks (repo_id, id, tip, source, open, data) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO stacks (repo_id, id, tip, source, source_repo, open, data) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, open = excluded.open, data = excluded.data
 `
 
 type UpsertStackParams struct {
-	RepoID string
-	ID     string
-	Tip    string
-	Source string
-	Open   int64
-	Data   string
+	RepoID     string
+	ID         string
+	Tip        string
+	Source     string
+	SourceRepo string
+	Open       int64
+	Data       string
 }
 
 func (q *Queries) UpsertStack(ctx context.Context, arg UpsertStackParams) error {
@@ -589,6 +684,7 @@ func (q *Queries) UpsertStack(ctx context.Context, arg UpsertStackParams) error 
 		arg.ID,
 		arg.Tip,
 		arg.Source,
+		arg.SourceRepo,
 		arg.Open,
 		arg.Data,
 	)

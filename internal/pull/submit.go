@@ -120,7 +120,8 @@ func (s *Service) submit(ctx context.Context, b *batch, st *Stack, target, sourc
 			if r.State == Merged {
 				return fail.Invalidf("Commit %s was already merged as #%d. Rebase your branch onto %s, or give the commit a new change ID.", describe(l.Commit), r.Number, target)
 			}
-			if r.StackID != st.ID {
+			// Forks do not get in each other's way, or in ours.
+			if r.StackID != st.ID && r.SourceRepo == st.From {
 				return fail.Invalidf("Commit %s already belongs to #%d in another open stack.", describe(l.Commit), r.Number)
 			}
 		}
@@ -129,7 +130,7 @@ func (s *Service) submit(ctx context.Context, b *batch, st *Stack, target, sourc
 	if err != nil {
 		return err
 	}
-	arrange := Action{Type: "arrange", Target: target, Source: source}
+	arrange := Action{Type: "arrange", Target: target, Source: source, From: st.From}
 	for _, l := range layers {
 		p, err := s.submitLayer(ctx, b, st, l, target, source, push, &next)
 		if err != nil {
@@ -165,7 +166,7 @@ func (s *Service) submitLayer(ctx context.Context, b *batch, st *Stack, l layer,
 	if !ok {
 		title, body := message(l.Commit)
 		p := &Pull{}
-		err := b.pull(p, Action{Type: "open", Number: *next, Title: title, Body: body, Target: target, Source: source, ChangeID: l.change}, rev)
+		err := b.pull(p, Action{Type: "open", Number: *next, Title: title, Body: body, Target: target, Source: source, From: st.From, ChangeID: l.change}, rev)
 		*next++
 		return p.ID, err
 	}
@@ -240,34 +241,34 @@ func (f follower) Handle(ctx context.Context, e events.Event) error {
 		if !ok {
 			continue
 		}
-		err := f.s.follow(ctx, e.RepoID, e.ActorID, source, push.PushID, u)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) { // no rows: the repo is gone
+		if err := f.s.follow(ctx, e.RepoID, e.ActorID, source, push.PushID, u); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// follow applies one pushed branch. Events can repeat or arrive out of order,
-// so a push counts as the next revision only if it started from the last one.
-// Otherwise the pull request catches up with where the branch is now.
+// follow applies one pushed branch to the pull requests from it, here and in
+// related repos. Events can repeat or arrive out of order, so a push counts as
+// the next revision only if it started from the last one. Otherwise the pull
+// request catches up with where the branch is now.
 func (s *Service) follow(ctx context.Context, repoID, actor, source, pushID string, u repo.RefUpdate) error {
 	q := s.db.Read()
-	pulls, err := q.OpenPullsFrom(ctx, dbq.OpenPullsFromParams{RepoID: repoID, Source: source})
+	pulls, err := q.PullsToFollow(ctx, dbq.PullsToFollowParams{RepoID: repoID, Source: source})
 	if err != nil {
 		return err
 	}
-	stacks, err := q.OpenStacksFrom(ctx, dbq.OpenStacksFromParams{RepoID: repoID, Source: source})
+	stacks, err := q.StacksToFollow(ctx, dbq.StacksToFollowParams{RepoID: repoID, Source: source})
 	if err != nil {
 		return err
 	}
 	for _, row := range pulls {
-		err := s.write(ctx, repoID, actor, func(ctx context.Context, b *batch) error {
-			p, err := s.byID(ctx, repoID, row.ID)
+		err := s.followIn(ctx, row.RepoID, actor, row.ID, row.SourceRepo, func(ctx context.Context, b *batch) error {
+			p, err := s.byID(ctx, row.RepoID, row.ID)
 			if err != nil || p.State != Open || p.Unreadable {
 				return err
 			}
-			return s.catchUp(ctx, b, p.ID, source, p.Target, p.Last().Head, u, func(target, tip string) error {
+			return s.catchUp(ctx, b, p.ID, p.From, source, p.Target, p.Last().Head, u, func(target, tip string) error {
 				return s.revise(ctx, b, p, target, tip, pushID)
 			})
 		})
@@ -276,12 +277,12 @@ func (s *Service) follow(ctx context.Context, repoID, actor, source, pushID stri
 		}
 	}
 	for _, row := range stacks {
-		err := s.write(ctx, repoID, actor, func(ctx context.Context, b *batch) error {
-			st, err := s.stackByID(ctx, repoID, row.ID)
+		err := s.followIn(ctx, row.RepoID, actor, row.ID, row.SourceRepo, func(ctx context.Context, b *batch) error {
+			st, err := s.stackByID(ctx, row.RepoID, row.ID)
 			if err != nil || len(st.Entries) == 0 || st.Unreadable {
 				return err
 			}
-			return s.catchUp(ctx, b, st.ID, source, st.Target, st.Head(), u, func(target, tip string) error {
+			return s.catchUp(ctx, b, st.ID, st.From, source, st.Target, st.Head(), u, func(target, tip string) error {
 				return s.submit(ctx, b, st, st.Target, source, target, tip, pushID)
 			})
 		})
@@ -292,10 +293,39 @@ func (s *Service) follow(ctx context.Context, repoID, actor, source, pushID stri
 	return nil
 }
 
-func (s *Service) catchUp(ctx context.Context, b *batch, id, source, target, last string, u repo.RefUpdate, apply func(targetTip, tip string) error) error {
+// followIn runs fn as the only writer of the repo with a pull request, unless
+// that repo is gone or closed to whoever pushed to the fork.
+func (s *Service) followIn(ctx context.Context, repoID, actor, object, from string, fn func(ctx context.Context, b *batch) error) error {
+	if from != "" {
+		level, err := s.repos.Level(ctx, actor, repoID)
+		if err != nil {
+			return err
+		}
+		if level < repo.Read {
+			fn = func(ctx context.Context, b *batch) error {
+				b.problems[object] = "The last push to the fork came from someone who cannot see this repo, so it was not applied."
+				return b.saveProblems(ctx)
+			}
+		}
+	}
+	err := s.write(ctx, repoID, actor, fn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+func (s *Service) catchUp(ctx context.Context, b *batch, id, from, source, target, last string, u repo.RefUpdate, apply func(targetTip, tip string) error) error {
 	branches, err := s.branches(ctx, b.repo.ID)
 	if err != nil {
 		return err
+	}
+	theirs, where := branches, b.repo.ID
+	if from != "" {
+		where = from
+		if theirs, err = s.sources(ctx, b.repo.ID, from); err != nil {
+			return err
+		}
 	}
 	fresh := func() *batch {
 		return &batch{s: s, repo: b.repo, actor: b.actor, now: b.now, problems: map[string]string{}}
@@ -305,10 +335,10 @@ func (s *Service) catchUp(ctx context.Context, b *batch, id, source, target, las
 		f.problems[id] = msg
 		return f.saveProblems(ctx)
 	}
-	tip := branches[source]
-	if u.Old == last && u.New != repo.ZeroOID {
+	tip := theirs[source]
+	if theirs != nil && u.Old == last && u.New != repo.ZeroOID {
 		// Read it first: a push that never landed left no objects behind.
-		if _, err := s.commit(ctx, b.repo.ID, u.New); err == nil {
+		if _, err := s.commit(ctx, where, u.New); err == nil {
 			tip = u.New
 		} else if !errors.Is(err, repo.ErrMissing) {
 			return err
@@ -323,7 +353,9 @@ func (s *Service) catchUp(ctx context.Context, b *batch, id, source, target, las
 		b.problems[id] = ""
 		return b.saveProblems(ctx)
 	}
-	err = apply(branches[target], tip)
+	if err = s.bring(ctx, b, from, tip); err == nil {
+		err = apply(branches[target], tip)
+	}
 	if err == nil {
 		err = b.commit(ctx)
 	}

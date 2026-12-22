@@ -133,8 +133,23 @@ func filesQuery(rev, from int) string {
 	return fmt.Sprintf("/files?rev=%d", rev)
 }
 
+func fromFork(id string) string {
+	if id == "" {
+		return ""
+	}
+	return " in a fork"
+}
+
+// sourceName is the branch that a push request comes from, in full.
+func sourceName(v *pull.View) string {
+	if v.Fork != "" {
+		return v.Fork + ":" + v.Source
+	}
+	return v.Source
+}
+
 func pullLine(p pull.Listed) string {
-	s := orDeleted(p.AuthorName) + ", " + p.Source + " into " + p.Target
+	s := orDeleted(p.AuthorName) + ", " + p.Source + fromFork(p.SourceRepo) + " into " + p.Target
 	if p.State != pull.Open {
 		s = p.State + ", " + s
 	}

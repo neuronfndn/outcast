@@ -33,6 +33,7 @@ type Action struct {
 	Body     string `json:"body,omitempty"`
 	Target   string `json:"target,omitempty"`
 	Source   string `json:"source,omitempty"`
+	From     string `json:"sourceRepo,omitempty"` // ID of the repo with the source branch, if it is another one
 	ChangeID string `json:"changeId,omitempty"`
 
 	Base  string `json:"base,omitempty"`

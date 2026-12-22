@@ -46,7 +46,7 @@ A change commit looks like this:
 
 | Action | Fields |
 | --- | --- |
-| `open` | number, title, body, target branch, source branch, change ID if any |
+| `open` | number, title, body, target branch, source branch, ID of the source repo if it is another one, change ID if any |
 | `revision` | base, head, how it was matched to the previous one, ID of the push that brought it |
 | `edit` | title, body, target branch |
 | `comment` | revision, body, reply to, location |
@@ -86,6 +86,20 @@ Changes are matched only by change ID: the `change-id` header, or else the
 | One commit naming two IDs, as a careless squash leaves behind | Submission refused, naming the commit |
 | No ID | Submission refused, with a pointer to the `commit-msg` hook |
 | ID already merged, or in another open stack | Submission refused, naming that pull request |
+
+## From a fork
+
+A source branch can be in another repo of the same family (`sourceRepo`). Before
+a change names a commit, the commit is copied into the target repo, so a pull
+request does not need its fork any more and survives it. A push to the fork is
+applied only if whoever pushed can see the target.
+
+A merge never moves a branch in a fork. The rest of a partly merged stack stays
+on its old commits until its author rebases.
+
+Change IDs only have to be unique among open stacks from the same repo.
+
+## Ordinary pull requests
 
 Ordinary pull requests need no change IDs and can hold many commits.
 

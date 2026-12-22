@@ -278,6 +278,9 @@ templ profileRepos(p *profile.Profile) {
 }
 
 templ repoTags(r dbq.Repo) {
+	if r.ParentID != "" {
+		<span class="tag">Fork</span>
+	}
 	if r.Private == 1 {
 		<span class="tag">Private</span>
 	}

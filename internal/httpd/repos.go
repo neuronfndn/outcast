@@ -24,6 +24,8 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/tree/{rest...}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/commits/{branch...}", s.gitPage(repo.Read, s.repoCommits))
 	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
+	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
+	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
 	s.pullRoutes(m)
@@ -100,12 +102,68 @@ func (s *Server) repoCreate(c *reqCtx) error {
 	return c.redirect("/" + owner.Username + "/" + name)
 }
 
+func (s *Server) importNew(c *reqCtx) error {
+	owners, err := s.owners(c)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "Import a repo", ui.RepoImport(owners, c.r.URL.Query().Get("owner")))
+}
+
+func (s *Server) importCreate(c *reqCtx) error {
+	owner, err := s.newOwner(c)
+	if err != nil {
+		return err
+	}
+	if !s.limits.write.Allow(c.sess.User.ID) {
+		return fail.ErrBusy
+	}
+	v := c.r.PostFormValue
+	return c.then(s.Repos.Import(c.ctx(), c.sess.User.ID, owner, v("name"), v("visibility") != "public", v("address")), "/"+owner.Username+"/"+v("name"))
+}
+
+func (s *Server) forkNew(c *reqCtx, r *repo.Repo) error {
+	if c.actor().Anonymous() {
+		return c.redirect("/-/login")
+	}
+	owners, err := s.owners(c)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabCode, "Fork "+r.Path(), ui.RepoFork(r, owners))
+}
+
+func (s *Server) forkCreate(c *reqCtx, r *repo.Repo) error {
+	if c.actor().Anonymous() {
+		return c.redirect("/-/login")
+	}
+	owner, err := s.newOwner(c)
+	if err != nil {
+		return err
+	}
+	if !s.limits.write.Allow(c.sess.User.ID) {
+		return fail.ErrBusy
+	}
+	v := c.r.PostFormValue
+	return c.then(s.Repos.Fork(c.ctx(), c.actor(), r, owner, v("name"), v("visibility") != "public"), "/"+owner.Username+"/"+v("name"))
+}
+
 func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 	v, err := s.Browse.Open(c.ctx(), r, strings.TrimSuffix(c.r.PathValue("rest"), "/"))
 	if err != nil {
 		return err
 	}
 	if len(v.Branches) == 0 {
+		f, err := s.Repos.Fill(c.ctx(), r)
+		if err != nil {
+			return err
+		}
+		if f != nil {
+			if f.State != "failed" {
+				c.w.Header().Set("Refresh", "3")
+			}
+			return s.renderRepo(c, r, ui.TabCode, r.Path(), ui.RepoFilling(r, f))
+		}
 		return s.renderRepo(c, r, ui.TabCode, r.Path(), ui.RepoEmpty(r, s.clone(r)))
 	}
 	title := r.Path()
@@ -161,6 +219,11 @@ func (s *Server) renderRepo(c *reqCtx, r *repo.Repo, tab ui.Tab, title string, b
 }
 
 func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Component) error {
+	names, err := s.Repos.Names(c.ctx(), c.actor(), n.Repo.ParentID)
+	if err != nil {
+		return err
+	}
+	n.Parent = names[n.Repo.ParentID]
 	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
 }
 
@@ -186,6 +249,8 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back+"#collaborators")
 	case "remove-collaborator":
 		return c.then(s.Repos.RemoveCollaborator(c.ctx(), r, v("user_id")), back+"#collaborators")
+	case "retry":
+		return c.then(s.Repos.RetryFill(c.ctx(), r), "/"+r.Path())
 	case "delete":
 		if v("confirm") != r.Name {
 			return fail.Invalid("Type the name of the repo to delete it.")

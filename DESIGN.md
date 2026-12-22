@@ -195,6 +195,14 @@ An organization has the same page as a person, with these differences (`internal
 - **Verified** ones get the yellow checkmark, 12 places in the showcase, 4 times the default limits, and "Member of" on the profiles of their people. None of it changes who may do what.
 - Vouches of its own people do not count.
 
+## Forks and imports
+
+- **Fork** is in the bar of every repo. The fork shows a small fork icon behind its name that leads to the original, but only to people who can see the original.
+- A fork or import exists at once and fills in the background. Its page says so and reloads by itself; if it fails, it says why and offers to try again.
+- **Contributing without write access:** "New push request" is there for everyone with an account. It lists the forks they can push to, or tells them to make one.
+- A push request from a fork shows the full `owner/repo:branch`. If the reader cannot see the fork, it says that instead of naming it.
+- **Import it** is a link under "New repo". It takes public `https` addresses only, and never asks for a password.
+
 ## Using it in Outcast
 
 - **Fonts:** serve them from the Cast, never from Google or another site. Inter is in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the 48 kB Latin file, and the second one only for letters outside it. Check each font's licence when adding it. Add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.

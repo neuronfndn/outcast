@@ -3,6 +3,7 @@ package pull
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	"database/sql"
@@ -93,6 +94,9 @@ func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, erro
 
 // Proposal is what a new pull request would contain.
 type Proposal struct {
+	Repos          []string // full names of those the reader can offer branches of
+	From           string   // one of them
+	Sources        []string // its branches
 	Branches       []string
 	Source, Target string
 	Commits        []gitobj.Commit
@@ -102,19 +106,43 @@ type Proposal struct {
 	StackProblem   string // why it cannot be opened as a stack
 }
 
-// Propose previews a pull request. Without a source it only lists branches.
-func (s *Service) Propose(ctx context.Context, r *repo.Repo, source, target string) (*Proposal, error) {
+// Propose previews a pull request. Without a source it only lists branches,
+// and without anywhere to take them from, not even those.
+func (s *Service) Propose(ctx context.Context, a repo.Actor, r *repo.Repo, fork, source, target string) (*Proposal, error) {
 	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()
+	pr := &Proposal{Source: source, Target: target}
+	var err error
+	if pr.Repos, err = s.repos.Relatives(ctx, a, r); err != nil {
+		return nil, err
+	}
+	if r.Access >= repo.Write {
+		pr.Repos = append([]string{r.Path()}, pr.Repos...)
+	}
+	if len(pr.Repos) == 0 {
+		return pr, nil
+	}
+	if fork == "" {
+		fork = pr.Repos[0]
+	}
+	from, err := s.from(ctx, a, r, fork)
+	if err != nil {
+		return nil, err
+	}
+	pr.From = r.Path()
+	if from != "" {
+		pr.From = fork
+		ctx = repo.WithObjectsOf(ctx, from) // to compare without copying
+	}
 	branches, err := s.branches(ctx, r.ID)
 	if err != nil {
 		return nil, busy(ctx, err)
 	}
-	pr := &Proposal{Source: source, Target: target}
-	for b := range branches {
-		pr.Branches = append(pr.Branches, b)
+	theirs, err := s.sources(ctx, r.ID, from)
+	if err != nil {
+		return nil, busy(ctx, err)
 	}
-	slices.Sort(pr.Branches)
+	pr.Branches, pr.Sources = slices.Sorted(maps.Keys(branches)), slices.Sorted(maps.Keys(theirs))
 	if target == "" {
 		for _, b := range []string{"main", "master", "trunk"} {
 			if branches[b] != "" {
@@ -126,7 +154,7 @@ func (s *Service) Propose(ctx context.Context, r *repo.Repo, source, target stri
 	if source == "" {
 		return pr, nil
 	}
-	err = s.propose(ctx, r.ID, pr)
+	err = s.propose(ctx, r.ID, from, pr)
 	var inv fail.Invalid
 	if errors.As(err, &inv) {
 		pr.Problem, err = inv.Error(), nil
@@ -134,12 +162,12 @@ func (s *Service) Propose(ctx context.Context, r *repo.Repo, source, target stri
 	return pr, busy(ctx, err)
 }
 
-func (s *Service) propose(ctx context.Context, repoID string, pr *Proposal) error {
-	head, onto, err := s.tips(ctx, repoID, pr.Source, pr.Target)
+func (s *Service) propose(ctx context.Context, repoID, from string, pr *Proposal) error {
+	head, onto, err := s.tips(ctx, repoID, from, pr.Source, pr.Target)
 	if err != nil {
 		return err
 	}
-	if err := s.free(ctx, repoID, pr.Source); err != nil {
+	if err := s.free(ctx, repoID, from, pr.Source); err != nil {
 		return err
 	}
 	base, err := s.mergeBase(ctx, repoID, onto, head)
@@ -190,6 +218,7 @@ type View struct {
 	Mergeable bool             // the check ran and found no conflicts
 	CheckNote string           // why the check did not run
 	Branches  []string         // possible targets
+	Fork      string           // full name of the repo it comes from, if that is another one the reader can see
 }
 
 // Person is never empty, also for someone whose account is gone.
@@ -202,19 +231,24 @@ func (v *View) Person(id string) Person {
 
 // Get loads a pull request. checks also compares it with its target branch,
 // which costs Git processes the first time.
-func (s *Service) Get(ctx context.Context, r *repo.Repo, number int64) (*View, error) {
+func (s *Service) Get(ctx context.Context, a repo.Actor, r *repo.Repo, number int64) (*View, error) {
 	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()
-	v, err := s.get(ctx, r, number)
+	v, err := s.get(ctx, a, r, number)
 	return v, busy(ctx, err)
 }
 
-func (s *Service) get(ctx context.Context, r *repo.Repo, number int64) (*View, error) {
+func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number int64) (*View, error) {
 	p, stackID, err := s.byNumber(ctx, r.ID, number)
 	if err != nil {
 		return nil, err
 	}
 	v := &View{Pull: p, InStack: stackID != "", Places: map[string]Place{}}
+	names, err := s.repos.Names(ctx, a, p.From)
+	if err != nil {
+		return nil, err
+	}
+	v.Fork = names[p.From]
 	ids := map[string]bool{p.Author: true}
 	for _, it := range p.Items {
 		ids[it.Actor] = true
@@ -301,7 +335,7 @@ func (s *Service) check(ctx context.Context, repoID string, st *Stack, v *View) 
 		return err
 	}
 	for b := range branches {
-		if b != v.Source {
+		if b != v.Source || v.From != "" {
 			v.Branches = append(v.Branches, b)
 		}
 	}
@@ -324,7 +358,7 @@ func (s *Service) check(ctx context.Context, repoID string, st *Stack, v *View) 
 	} else if base, err = s.mergeBase(ctx, repoID, target, head); err != nil {
 		return err
 	}
-	if tip := branches[v.Source]; tip != "" && tip != known && v.Problem == "" {
+	if tip := branches[v.Source]; v.From == "" && tip != "" && tip != known && v.Problem == "" {
 		v.CheckNote = "A push to this branch is still being processed. Reload the page in a moment."
 		return nil
 	}
@@ -360,15 +394,15 @@ type Thread struct {
 	Inline  bool // Files shows its lines
 }
 
-func (s *Service) Changes(ctx context.Context, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
+func (s *Service) Changes(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
 	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()
-	c, err := s.changes(ctx, r, number, rev, from)
+	c, err := s.changes(ctx, a, r, number, rev, from)
 	return c, busy(ctx, err)
 }
 
-func (s *Service) changes(ctx context.Context, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
-	v, err := s.get(ctx, r, number)
+func (s *Service) changes(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, rev, from int) (*Changes, error) {
+	v, err := s.get(ctx, a, r, number)
 	if err != nil {
 		return nil, err
 	}

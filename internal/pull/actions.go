@@ -36,18 +36,24 @@ func cleanBody(s string, need bool) (string, error) {
 }
 
 // tips looks up the branches of a pull request that is about to be opened.
-func (s *Service) tips(ctx context.Context, repoID, source, target string) (sourceTip, targetTip string, err error) {
+func (s *Service) tips(ctx context.Context, repoID, from, source, target string) (sourceTip, targetTip string, err error) {
 	branches, err := s.branches(ctx, repoID)
 	if err != nil {
 		return "", "", err
 	}
-	sourceTip, targetTip = branches[source], branches[target]
+	theirs := branches
+	if from != "" {
+		if theirs, err = s.sources(ctx, repoID, from); err != nil {
+			return "", "", err
+		}
+	}
+	sourceTip, targetTip = theirs[source], branches[target]
 	switch {
 	case sourceTip == "":
 		return "", "", fail.Invalidf("There is no branch named %q.", cut(source, 100))
 	case targetTip == "":
 		return "", "", fail.Invalidf("There is no branch named %q.", cut(target, 100))
-	case source == target:
+	case source == target && from == "":
 		return "", "", fail.Invalid("Choose two different branches.")
 	}
 	return sourceTip, targetTip, nil
@@ -55,16 +61,16 @@ func (s *Service) tips(ctx context.Context, repoID, source, target string) (sour
 
 // free fails if an open pull request or stack already follows a branch. One
 // push must never mean two things.
-func (s *Service) free(ctx context.Context, repoID, source string) error {
+func (s *Service) free(ctx context.Context, repoID, from, source string) error {
 	q := s.db.Read()
-	pulls, err := q.OpenPullsFrom(ctx, dbq.OpenPullsFromParams{RepoID: repoID, Source: source})
+	pulls, err := q.OpenPullsFrom(ctx, dbq.OpenPullsFromParams{RepoID: repoID, SourceRepo: from, Source: source})
 	if err != nil {
 		return err
 	}
 	if len(pulls) > 0 {
 		return fail.Invalidf("#%d is already open for the branch %s. Pushes to the branch update it.", pulls[0].Number, source)
 	}
-	stacks, err := q.OpenStacksFrom(ctx, dbq.OpenStacksFromParams{RepoID: repoID, Source: source})
+	stacks, err := q.OpenStacksFrom(ctx, dbq.OpenStacksFromParams{RepoID: repoID, SourceRepo: from, Source: source})
 	if err != nil {
 		return err
 	}
@@ -74,11 +80,13 @@ func (s *Service) free(ctx context.Context, repoID, source string) error {
 	return nil
 }
 
-func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, source, target, title, body string) (int64, error) {
-	if r.Access < repo.Write {
-		return 0, fail.ErrForbidden
+// Open opens a pull request for a branch of r, or of the repo that fork names.
+func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, fork, source, target, title, body string) (int64, error) {
+	from, err := s.from(ctx, a, r, fork)
+	if err != nil {
+		return 0, err
 	}
-	title, err := cleanTitle(title)
+	title, err = cleanTitle(title)
 	if err != nil {
 		return 0, err
 	}
@@ -87,11 +95,14 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, source, 
 	}
 	var number int64
 	err = s.write(ctx, r.ID, a.UserID, func(ctx context.Context, b *batch) error {
-		head, onto, err := s.tips(ctx, r.ID, source, target)
+		head, onto, err := s.tips(ctx, r.ID, from, source, target)
 		if err != nil {
 			return err
 		}
-		if err := s.free(ctx, r.ID, source); err != nil {
+		if err := s.free(ctx, r.ID, from, source); err != nil {
+			return err
+		}
+		if err := s.bring(ctx, b, from, head); err != nil {
 			return err
 		}
 		base, err := s.mergeBase(ctx, r.ID, onto, head)
@@ -107,7 +118,7 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, source, 
 		if number, err = s.db.Read().NextPullNumber(ctx, r.ID); err != nil {
 			return err
 		}
-		err = b.pull(&Pull{}, Action{Type: "open", Number: number, Title: title, Body: body, Target: target, Source: source},
+		err = b.pull(&Pull{}, Action{Type: "open", Number: number, Title: title, Body: body, Target: target, Source: source, From: from},
 			Action{Type: "revision", Base: base, Head: head, Match: "branch"})
 		if err != nil {
 			return err
@@ -118,20 +129,24 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, source, 
 }
 
 // OpenStack opens one pull request per commit and returns the bottom one.
-func (s *Service) OpenStack(ctx context.Context, a repo.Actor, r *repo.Repo, source, target string) (int64, error) {
-	if r.Access < repo.Write {
-		return 0, fail.ErrForbidden
+func (s *Service) OpenStack(ctx context.Context, a repo.Actor, r *repo.Repo, fork, source, target string) (int64, error) {
+	from, err := s.from(ctx, a, r, fork)
+	if err != nil {
+		return 0, err
 	}
 	var number int64
-	err := s.write(ctx, r.ID, a.UserID, func(ctx context.Context, b *batch) error {
-		head, onto, err := s.tips(ctx, r.ID, source, target)
+	err = s.write(ctx, r.ID, a.UserID, func(ctx context.Context, b *batch) error {
+		head, onto, err := s.tips(ctx, r.ID, from, source, target)
 		if err != nil {
 			return err
 		}
-		if err := s.free(ctx, r.ID, source); err != nil {
+		if err := s.free(ctx, r.ID, from, source); err != nil {
 			return err
 		}
-		st := &Stack{}
+		if err := s.bring(ctx, b, from, head); err != nil {
+			return err
+		}
+		st := &Stack{From: from}
 		if err := s.submit(ctx, b, st, target, source, onto, head, ""); err != nil {
 			return err
 		}
@@ -194,7 +209,7 @@ func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, number i
 				return err
 			}
 			tip := branches[target]
-			if tip == "" || target == p.Source {
+			if tip == "" || target == p.Source && p.From == "" {
 				return fail.Invalidf("%q cannot be the target branch.", cut(target, 100))
 			}
 			last := p.Last()
@@ -353,7 +368,7 @@ func (s *Service) Close(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 		if err != nil {
 			return err
 		}
-		next := Action{Type: "arrange", Target: st.Target, Source: st.Source}
+		next := Action{Type: "arrange", Target: st.Target, Source: st.Source, From: st.From}
 		for _, e := range st.Entries {
 			p, err := s.byID(ctx, r.ID, e.Pull)
 			if err != nil {
@@ -389,11 +404,22 @@ func (s *Service) Reopen(ctx context.Context, a repo.Actor, r *repo.Repo, number
 		if st != nil && len(st.Entries) > 0 {
 			return fail.Invalid("This change was dropped from its stack. It reopens when a commit with its change ID is pushed again.")
 		}
-		if err := s.free(ctx, r.ID, p.Source); err != nil {
+		if err := s.free(ctx, r.ID, p.From, p.Source); err != nil {
 			return err
 		}
-		head, onto, err := s.tips(ctx, r.ID, p.Source, p.Target)
+		if p.From != "" {
+			// This takes whatever the branch has now, so they must be able to see it.
+			if level, err := s.repos.Level(ctx, a.UserID, p.From); err != nil {
+				return err
+			} else if level < repo.Read {
+				return fail.Invalid("The fork that this came from is gone, or you cannot see it.")
+			}
+		}
+		head, onto, err := s.tips(ctx, r.ID, p.From, p.Source, p.Target)
 		if err != nil {
+			return err
+		}
+		if err := s.bring(ctx, b, p.From, head); err != nil {
 			return err
 		}
 		if st != nil {

@@ -5,8 +5,8 @@ UPDATE repos SET pulls_index = ? WHERE id = ?;
 SELECT id FROM repos WHERE state = 'active' AND pulls_index <> ? LIMIT 100;
 
 -- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, change_id, created_at, updated_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
     target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at, data = excluded.data;
 
@@ -14,7 +14,7 @@ ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.sta
 UPDATE pulls SET stack_id = ? WHERE repo_id = ? AND id = ?;
 
 -- name: UpsertStack :exec
-INSERT INTO stacks (repo_id, id, tip, source, open, data) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO stacks (repo_id, id, tip, source, source_repo, open, data) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, open = excluded.open, data = excluded.data;
 
 -- name: DeletePullsOf :exec
@@ -36,21 +36,31 @@ SELECT * FROM pulls WHERE repo_id = ? AND id = ?;
 SELECT CAST(COALESCE(MAX(number), 0) + 1 AS INTEGER) FROM pulls WHERE repo_id = ?;
 
 -- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, stack_id, updated_at FROM pulls
+SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at FROM pulls
 WHERE repo_id = sqlc.arg(repo_id) AND (state = 'open') = CAST(sqlc.arg(open) AS INTEGER) AND number < sqlc.arg(before)
 ORDER BY number DESC LIMIT sqlc.arg(n);
 
 -- name: OpenPullsFrom :many
-SELECT * FROM pulls WHERE repo_id = ? AND source = ? AND state = 'open' AND stack_id = '';
+SELECT * FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = '';
+
+-- name: PullsToFollow :many
+SELECT repo_id, id, source_repo FROM pulls WHERE pulls.repo_id = sqlc.arg(repo_id) AND pulls.source_repo = '' AND pulls.source = sqlc.arg(source) AND pulls.state = 'open' AND pulls.stack_id = ''
+UNION ALL
+SELECT repo_id, id, source_repo FROM pulls WHERE pulls.source_repo = sqlc.arg(repo_id) AND pulls.source_repo <> '' AND pulls.source = sqlc.arg(source) AND pulls.state = 'open' AND pulls.stack_id = '';
+
+-- name: StacksToFollow :many
+SELECT repo_id, id, source_repo FROM stacks WHERE stacks.repo_id = sqlc.arg(repo_id) AND stacks.source_repo = '' AND stacks.source = sqlc.arg(source) AND stacks.open = 1
+UNION ALL
+SELECT repo_id, id, source_repo FROM stacks WHERE stacks.source_repo = sqlc.arg(repo_id) AND stacks.source_repo <> '' AND stacks.source = sqlc.arg(source) AND stacks.open = 1;
 
 -- name: PullsWithChange :many
-SELECT id, number, state, stack_id FROM pulls WHERE repo_id = ? AND change_id = ? AND state <> 'closed';
+SELECT id, number, state, stack_id, source_repo FROM pulls WHERE repo_id = ? AND change_id = ? AND state <> 'closed';
 
 -- name: StackByID :one
 SELECT * FROM stacks WHERE repo_id = ? AND id = ?;
 
 -- name: OpenStacksFrom :many
-SELECT * FROM stacks WHERE repo_id = ? AND source = ? AND open = 1;
+SELECT * FROM stacks WHERE repo_id = ? AND source_repo = ? AND source = ? AND open = 1;
 
 -- name: SetPullProblem :exec
 INSERT INTO pull_problems (repo_id, object_id, message) VALUES (?, ?, ?)

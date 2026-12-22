@@ -148,6 +148,7 @@ type batch struct {
 	pulls    map[string]*Pull
 	stacks   map[string]*Stack
 	problems map[string]string // by object; empty clears
+	credit   *repo.Credit      // for the branches that move
 }
 
 func (b *batch) add(objs ...gitobj.Object) {
@@ -264,7 +265,7 @@ func (b *batch) commit(ctx context.Context, branches ...repo.RefUpdate) error {
 	if err := s.db.Tx(ctx, mark(-indexVersion)); err != nil {
 		return err
 	}
-	if err := s.repos.MoveRefs(ctx, b.actor, b.repo.ID, branches, updates); err != nil {
+	if err := s.repos.MoveRefs(ctx, b.actor, b.repo.ID, repo.Move{Branches: branches, Others: updates, Credit: b.credit}); err != nil {
 		if errors.Is(err, repo.ErrStale) {
 			return errMoved
 		}
@@ -335,7 +336,7 @@ func savePull(ctx context.Context, q *dbq.Queries, repoID string, p *Pull) error
 	}
 	return q.UpsertPull(ctx, dbq.UpsertPullParams{
 		RepoID: repoID, ID: p.ID, Tip: p.Tip, Number: p.Number, State: p.State, Title: p.Title, AuthorID: p.Author,
-		Target: p.Target, Source: p.Source, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated, Data: string(data),
+		Target: p.Target, Source: p.Source, SourceRepo: p.From, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated, Data: string(data),
 	})
 }
 
@@ -348,7 +349,7 @@ func saveStack(ctx context.Context, q *dbq.Queries, repoID string, st *Stack) er
 	if len(st.Entries) > 0 {
 		open = 1
 	}
-	if err := q.UpsertStack(ctx, dbq.UpsertStackParams{RepoID: repoID, ID: st.ID, Tip: st.Tip, Source: st.Source, Open: open, Data: string(data)}); err != nil {
+	if err := q.UpsertStack(ctx, dbq.UpsertStackParams{RepoID: repoID, ID: st.ID, Tip: st.Tip, Source: st.Source, SourceRepo: st.From, Open: open, Data: string(data)}); err != nil {
 		return err
 	}
 	for _, id := range st.Known {

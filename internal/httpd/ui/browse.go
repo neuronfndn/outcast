@@ -30,6 +30,9 @@ type RepoNav struct {
 	Repo  *repo.Repo
 	Tab   Tab
 	Clone CloneURLs
+	// Parent is the full name of the repo this is a fork of, if the reader can
+	// see it.
+	Parent string
 	// Fill makes the page as tall as the window, with parts that scroll.
 	Fill bool
 }

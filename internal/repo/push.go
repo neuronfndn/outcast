@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,7 +48,7 @@ func (m *Manager) Serve(ctx context.Context, a Actor, r *Repo, svc Service, s St
 		Before: func(ctx context.Context, u []RefUpdate, incoming int64) error {
 			return m.beforePush(ctx, a, r.ID, pushID, u, incoming)
 		},
-		After: func(ctx context.Context, u []RefUpdate) error { return m.finishPush(ctx, pushID, u) },
+		After: func(ctx context.Context, u []RefUpdate) error { return m.finishPush(ctx, pushID, u, nil) },
 	}, s)
 	// Usually After has already closed the intent and this finds nothing.
 	if serr := m.settle(context.WithoutCancel(ctx), pushID, true); serr != nil {
@@ -108,6 +109,11 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 		if a.Anonymous() || Access(got.Level) < Write {
 			return fail.Invalid("You no longer have write access to this repo.")
 		}
+		if f, err := q.FillOf(ctx, repoID); err == nil && f.State != "failed" {
+			return fail.Invalid("This repo is still being filled. Try again when that is done.")
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		if err := m.checkQuota(ctx, q, row, owner, incoming); err != nil {
 			return err
 		}
@@ -143,7 +149,8 @@ const settingsMB = 1 << 20
 
 // finishPush records the push event and closes the intent in one transaction,
 // so a push produces its event exactly once however often this runs.
-func (m *Manager) finishPush(ctx context.Context, pushID string, moved []RefUpdate) error {
+func (m *Manager) finishPush(ctx context.Context, pushID string, moved []RefUpdate, credit *Credit) error {
+	repoID := ""
 	err := m.db.Tx(ctx, func(q *dbq.Queries) error {
 		in, err := q.TakePushIntent(ctx, pushID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -154,13 +161,21 @@ func (m *Manager) finishPush(ctx context.Context, pushID string, moved []RefUpda
 		if len(moved) == 0 {
 			return nil
 		}
+		repoID = in.RepoID
 		now := time.Now().Unix()
 		if err := q.AddRepoSize(ctx, dbq.AddRepoSizeParams{Incoming: in.Incoming, PushedAt: &now, ID: in.RepoID}); err != nil {
 			return err
 		}
-		return events.Emit(ctx, q, EventPush, in.RepoID, in.ActorID, PushEvent{PushID: pushID, Updates: moved})
+		return events.Emit(ctx, q, EventPush, in.RepoID, in.ActorID, PushEvent{PushID: pushID, Updates: moved, Credit: credit})
 	})
 	m.wake()
+	if err == nil && repoID != "" && slices.ContainsFunc(moved, func(u RefUpdate) bool {
+		return strings.HasPrefix(u.Ref, heads) && (u.Old == ZeroOID || u.New == ZeroOID)
+	}) {
+		if herr := m.fixHead(ctx, repoID); herr != nil {
+			m.log.Error("choose default branch", "repo", repoID, "err", herr)
+		}
+	}
 	return err
 }
 
@@ -201,7 +216,7 @@ func (m *Manager) settle(ctx context.Context, pushID string, final bool) error {
 	if len(moved) == 0 && !final {
 		return nil
 	}
-	return m.finishPush(ctx, pushID, moved)
+	return m.finishPush(ctx, pushID, moved, nil)
 }
 
 // Reconcile repairs what a crash may have left behind. The app runs it at
@@ -230,17 +245,29 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// MoveRefs changes refs for the server itself, all or none. Moves of branches
-// are recorded and announced like a push by actorID.
-func (m *Manager) MoveRefs(ctx context.Context, actorID, repoID string, branches, others []RefUpdate) error {
-	all := append(append([]RefUpdate{}, branches...), others...)
-	if len(branches) == 0 {
+// Move is a change of refs by the server itself.
+type Move struct {
+	Branches []RefUpdate // recorded and announced like a push
+	Others   []RefUpdate
+	Credit   *Credit
+}
+
+// Credit names whose work a push brings, when that is not the pusher.
+type Credit struct {
+	UserID string `json:"user_id"`
+	Commit string `json:"commit"` // one they made, which shows the address they use
+}
+
+// MoveRefs changes refs for the server, all or none.
+func (m *Manager) MoveRefs(ctx context.Context, actorID, repoID string, mv Move) error {
+	all := append(append([]RefUpdate{}, mv.Branches...), mv.Others...)
+	if len(mv.Branches) == 0 {
 		return m.store.UpdateRefs(ctx, repoID, all)
 	}
 	pushID := id.New()
 	m.setActive(pushID, true)
 	defer m.setActive(pushID, false)
-	if err := m.beforePush(ctx, Actor{UserID: actorID}, repoID, pushID, branches, 0); err != nil {
+	if err := m.beforePush(ctx, Actor{UserID: actorID}, repoID, pushID, mv.Branches, 0); err != nil {
 		return err
 	}
 	err := m.store.UpdateRefs(ctx, repoID, all)
@@ -248,5 +275,27 @@ func (m *Manager) MoveRefs(ctx context.Context, actorID, repoID string, branches
 	if err != nil {
 		return errors.Join(err, m.settle(done, pushID, true))
 	}
-	return m.finishPush(done, pushID, branches)
+	return m.finishPush(done, pushID, mv.Branches, mv.Credit)
+}
+
+const heads = "refs/heads/"
+
+// fixHead points clones at a branch that exists.
+func (m *Manager) fixHead(ctx context.Context, repoID string) error {
+	refs, err := m.store.Refs(ctx, repoID, heads)
+	if err != nil || len(refs) == 0 {
+		return err
+	}
+	return m.store.SetHead(ctx, repoID, defaultBranch(refs))
+}
+
+// defaultBranch is the one that the pages of a repo open with too.
+func defaultBranch(refs []Ref) string {
+	first := strings.TrimPrefix(refs[0].Name, heads)
+	for _, want := range []string{"main", "master"} {
+		if slices.ContainsFunc(refs, func(r Ref) bool { return r.Name == heads+want }) {
+			return want
+		}
+	}
+	return first
 }

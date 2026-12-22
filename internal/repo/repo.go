@@ -27,6 +27,7 @@ const (
 	EventCreated = "repo.created"
 	EventDeleted = "repo.deleted"
 	EventPush    = "repo.push"
+	EventFilled  = "repo.filled" // a fork or an import has arrived
 
 	maxRefsPerPush   = 5000
 	maxCollaborators = 100
@@ -45,11 +46,13 @@ type Manager struct {
 
 	mu     sync.Mutex
 	active map[string]bool // IDs of pushes running in this process
+
+	forks, imports chan struct{} // wake the workers that fill repos
 }
 
 // New returns a Manager. wake tells event workers that there is something new.
 func New(d *db.DB, store Store, st *settings.Store, acc *account.Service, log *slog.Logger, wake func()) *Manager {
-	return &Manager{db: d, store: store, settings: st, accounts: acc, log: log, wake: wake, active: map[string]bool{}}
+	return &Manager{db: d, store: store, settings: st, accounts: acc, log: log, wake: wake, active: map[string]bool{}, forks: make(chan struct{}, 1), imports: make(chan struct{}, 1)}
 }
 
 func (m *Manager) Find(ctx context.Context, a Actor, owner, name string, need Access) (*Repo, error) {
@@ -83,6 +86,11 @@ func limits(u dbq.User, st settings.Values) (repos, bytes int64) {
 // Create makes a repo for owner, which is the actor or an organization that the
 // actor is an owner of.
 func (m *Manager) Create(ctx context.Context, actorID string, owner dbq.User, name string, private bool) error {
+	return m.create(ctx, actorID, owner, name, private, nil)
+}
+
+// create also takes what a worker should fill the new repo with, if anything.
+func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, name string, private bool, f *filling) error {
 	if err := checkName(name); err != nil {
 		return err
 	}
@@ -106,14 +114,21 @@ func (m *Manager) Create(ctx context.Context, actorID string, owner dbq.User, na
 		if err != nil {
 			return err
 		}
-		if limit, _ := limits(u, m.settings.Get()); use.Repos >= limit {
+		limit, space := limits(u, m.settings.Get())
+		if use.Repos >= limit {
 			return fail.Invalidf("%s has reached the limit of %d repos.", u.Username, limit)
+		}
+		if f != nil && use.Bytes+f.size > space {
+			return fail.Invalidf("%s does not have enough storage left for this.", u.Username)
 		}
 		err = q.CreateRepo(ctx, dbq.CreateRepoParams{ID: rid, OwnerID: u.ID, Name: name, Private: flag(private), CreatedAt: time.Now().Unix()})
 		if db.IsUnique(err) {
 			return errNameTaken
 		}
-		return err
+		if err != nil || f == nil {
+			return err
+		}
+		return f.save(ctx, q, rid, actorID)
 	})
 	if err != nil {
 		return err
@@ -311,6 +326,7 @@ func (d deleter) Handle(ctx context.Context, e events.Event) error {
 type PushEvent struct {
 	PushID  string      `json:"push_id"`
 	Updates []RefUpdate `json:"updates"`
+	Credit  *Credit     `json:"credit,omitempty"`
 }
 
 func decodeUpdates(s string) (u []RefUpdate, err error) {

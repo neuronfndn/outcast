@@ -45,6 +45,16 @@ type Store interface {
 	// the files it lists as conflicts.
 	MergeTree(ctx context.Context, id, base, ours, theirs string) (tree string, conflicts []string, err error)
 
+	// Copy brings commits and tags from another repository, with whatever they
+	// need that to lacks, and returns how large that was. Nothing refers to them
+	// until UpdateRefs. It fails with ErrTooLarge above max bytes.
+	Copy(ctx context.Context, from, to string, oids []string, max int64) (int64, error)
+	// Import fills an empty repository with the branches and tags at a public
+	// https address and returns the name of the default branch, if there is one.
+	Import(ctx context.Context, id, url string, max int64) (branch string, err error)
+	// SetHead chooses the branch that clones start on.
+	SetHead(ctx context.Context, id, branch string) error
+
 	// Maintain repacks and writes indexes that make serving clones cheap.
 	Maintain(ctx context.Context, id string, full bool) error
 	Size(ctx context.Context, id string) (int64, error)
@@ -116,6 +126,20 @@ type Push struct {
 	Before func(ctx context.Context, updates []RefUpdate, incoming int64) error
 	// After runs once refs have moved, with those that did.
 	After func(ctx context.Context, updates []RefUpdate) error
+}
+
+type alsoKey struct{}
+
+// WithObjectsOf lets ReadObjects, RevList and MergeBase also find what another
+// repository has, so that two can be compared without copying anything.
+func WithObjectsOf(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, alsoKey{}, id)
+}
+
+// AlsoObjectsOf returns what WithObjectsOf set, or nothing. Stores ask for it.
+func AlsoObjectsOf(ctx context.Context) string {
+	id, _ := ctx.Value(alsoKey{}).(string)
+	return id
 }
 
 type Ref struct{ Name, OID string }

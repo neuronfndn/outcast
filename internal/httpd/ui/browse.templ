@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -50,6 +51,12 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 							<span class="sr">Private</span>
 						</span>
 					}
+					if n.Parent != "" {
+						<a class="fork-of" href={ templ.URL("/" + n.Parent) } title={ "Fork of " + n.Parent }>
+							@icon("fork")
+							<span class="sr">Fork of { n.Parent }</span>
+						</a>
+					}
 				</h1>
 				<nav class="tabs" aria-label="Repo">
 					@tab(n, TabCode, "", "code", "Code")
@@ -61,6 +68,10 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					}
 				</nav>
 				<div class="bar-end">
+					<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy">
+						@icon("fork")
+						Fork
+					</a>
 					<details class="menu">
 						<summary class="btn btn-small btn-active">
 							Clone
@@ -130,6 +141,36 @@ templ branchPicker(r *repo.Repo, list []browse.Branch, current string, url func(
 			<a class="caption" href={ repoURL(r, "/branches") }>All branches</a>
 		</div>
 	</details>
+}
+
+// RepoFilling stands in for the code of a fork or import that is on its way.
+templ RepoFilling(r *repo.Repo, f *dbq.Fill) {
+	if f.State == "failed" {
+		<h2 class="h3">This did not work</h2>
+		<p>{ f.Message }</p>
+		if r.Access >= repo.Own {
+			<form class="actions" method="post" action={ repoURL(r, "/settings/retry") }>
+				<button class="btn btn-active">Try again</button>
+				<a class="btn" href={ repoURL(r, "/settings#danger") }>Delete this repo</a>
+			</form>
+		}
+	} else {
+		<h2 class="h3">
+			if f.Kind == "import" {
+				Importing
+			} else {
+				Forking
+			}
+		</h2>
+		<p role="status">
+			if f.State == "waiting" {
+				Waiting for its turn.
+			} else {
+				Copying branches and tags.
+			}
+			You can leave this page. It shows the code when everything is here.
+		</p>
+	}
 }
 
 templ RepoEmpty(r *repo.Repo, u CloneURLs) {

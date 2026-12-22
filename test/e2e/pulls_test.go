@@ -504,7 +504,7 @@ func TestPullPermissions(t *testing.T) {
 	}
 	eve.post(pulls+"/1/comment", "body", "hello").want(t, 200, "hello")
 	id := regexp.MustCompile(`id="c-([0-9a-f]{40})"`).FindStringSubmatch(eve.get(pulls + "/1").body)[1]
-	eve.get(pulls+"/new").want(t, 403)
+	eve.get(pulls+"/new").want(t, 200, "Fork it")
 	eve.post(pulls, "source", "topic", "target", "main", "title", "x").want(t, 403)
 	eve.post(pulls+"/1/edit", "title", "x").want(t, 403)
 	eve.post(pulls+"/1/close").want(t, 403)

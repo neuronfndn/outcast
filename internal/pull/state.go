@@ -28,6 +28,7 @@ type Pull struct {
 	Body       string
 	Target     string
 	Source     string
+	From       string `json:",omitempty"` // repo of the source branch, if it is another one
 	ChangeID   string
 	State      string
 	Reason     string // why it was closed
@@ -115,7 +116,7 @@ func (p *Pull) apply(c change) {
 		it := Item{ID: c.oid, Type: a.Type, Actor: c.actor, At: c.at.Unix(), Revision: len(p.Revisions)}
 		switch a.Type {
 		case "open":
-			p.Number, p.Title, p.Body, p.Target, p.Source, p.ChangeID, p.State = a.Number, a.Title, a.Body, a.Target, a.Source, a.ChangeID, Open
+			p.Number, p.Title, p.Body, p.Target, p.Source, p.From, p.ChangeID, p.State = a.Number, a.Title, a.Body, a.Target, a.Source, a.From, a.ChangeID, Open
 			continue
 		case "revision":
 			p.Revisions = append(p.Revisions, Revision{c.oid, a.Base, a.Head, a.Match, a.Push, c.actor, c.at.Unix()})
@@ -158,6 +159,7 @@ type Stack struct {
 	ID, Tip    string
 	Target     string
 	Source     string
+	From       string `json:",omitempty"`
 	Entries    []Entry
 	Known      map[string]string // every change ID it ever had, to its pull
 	Changes    int
@@ -181,7 +183,7 @@ func (st *Stack) apply(c change) {
 			st.Unreadable = true
 			return
 		}
-		st.Target, st.Source, st.Entries = a.Target, a.Source, a.Entries
+		st.Target, st.Source, st.From, st.Entries = a.Target, a.Source, a.From, a.Entries
 		for _, e := range a.Entries {
 			st.Known[e.ChangeID] = e.Pull
 		}

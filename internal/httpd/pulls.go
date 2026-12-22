@@ -26,8 +26,8 @@ func (s *Server) pullRoutes(m *http.ServeMux) {
 	}
 	m.HandleFunc("GET /{owner}/{repo}/pulls", s.page(s.repo(repo.Read, s.pullList)))
 	m.HandleFunc("GET /{owner}/{repo}/stacks", s.page(s.repo(repo.Read, s.stackList)))
-	m.HandleFunc("GET /{owner}/{repo}/pulls/new", page(repo.Write, s.pullNew))
-	m.HandleFunc("POST /{owner}/{repo}/pulls", post(repo.Write, s.pullOpen))
+	m.HandleFunc("GET /{owner}/{repo}/pulls/new", page(repo.Read, s.pullNew))
+	m.HandleFunc("POST /{owner}/{repo}/pulls", post(repo.Read, s.pullOpen))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}", page(repo.Read, s.pullShow))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}/files", page(repo.Read, s.pullFiles))
 	m.HandleFunc("POST /{owner}/{repo}/pulls/{number}/{action}", post(repo.Read, s.pullAction))
@@ -68,7 +68,7 @@ func (s *Server) pullList(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabPulls, r.Path()+" push requests", ui.PullList(r, list, open))
+	return s.renderRepo(c, r, ui.TabPulls, r.Path()+" push requests", ui.PullList(s.pullPage(c, r), list, open))
 }
 
 func (s *Server) stackList(c *reqCtx, r *repo.Repo) error {
@@ -80,8 +80,11 @@ func (s *Server) stackList(c *reqCtx, r *repo.Repo) error {
 }
 
 func (s *Server) pullNew(c *reqCtx, r *repo.Repo) error {
+	if c.actor().Anonymous() {
+		return c.redirect("/-/login")
+	}
 	q := c.r.URL.Query()
-	p, err := s.Pulls.Propose(c.ctx(), r, q.Get("source"), q.Get("target"))
+	p, err := s.Pulls.Propose(c.ctx(), c.actor(), r, q.Get("from"), q.Get("source"), q.Get("target"))
 	if err != nil {
 		return err
 	}
@@ -97,9 +100,9 @@ func (s *Server) pullOpen(c *reqCtx, r *repo.Repo) error {
 	var n int64
 	var err error
 	if v("stack") == "1" {
-		n, err = s.Pulls.OpenStack(c.ctx(), c.actor(), r, v("source"), v("target"))
+		n, err = s.Pulls.OpenStack(c.ctx(), c.actor(), r, v("from"), v("source"), v("target"))
 	} else {
-		n, err = s.Pulls.Open(c.ctx(), c.actor(), r, v("source"), v("target"), v("title"), v("body"))
+		n, err = s.Pulls.Open(c.ctx(), c.actor(), r, v("from"), v("source"), v("target"), v("title"), v("body"))
 	}
 	return c.then(err, pullURL(r, n))
 }
@@ -109,7 +112,7 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	v, err := s.Pulls.Get(c.ctx(), r, n)
+	v, err := s.Pulls.Get(c.ctx(), c.actor(), r, n)
 	if err != nil {
 		return err
 	}
@@ -133,7 +136,7 @@ func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {
 	if rev > 0 && from >= rev { // easy to pick in the form
 		return fail.Invalid("Compare a revision with an older one.")
 	}
-	ch, err := s.Pulls.Changes(c.ctx(), r, n, rev, from)
+	ch, err := s.Pulls.Changes(c.ctx(), c.actor(), r, n, rev, from)
 	if err != nil {
 		return err
 	}

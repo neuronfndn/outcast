@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,6 +32,11 @@ type Store struct {
 	socket    string
 	socketTmp string // directory to remove on Close, if any
 	ln        net.Listener
+
+	// Where imports may connect to, and more environment for them. Only tests
+	// change these.
+	reach     func(netip.AddrPort) bool
+	importEnv []string
 
 	mu     sync.Mutex
 	pushes map[string]*push // by hook token
@@ -85,7 +91,7 @@ const gitconfig = `# Written by Outcast at every start. Changes are lost.
 
 // Open prepares the directories under dataDir and starts the hook listener.
 func Open(dataDir, gitPath, binary string, limits func() gitproc.Limits, log *slog.Logger) (*Store, error) {
-	s := &Store{root: filepath.Join(dataDir, "repos"), log: log, binary: binary, pushes: map[string]*push{}}
+	s := &Store{root: filepath.Join(dataDir, "repos"), log: log, binary: binary, reach: public, pushes: map[string]*push{}}
 	sup := filepath.Join(dataDir, "git")
 	hooks, tmpl, home := filepath.Join(sup, "hooks"), filepath.Join(sup, "template"), filepath.Join(sup, "home")
 	for _, d := range []string{s.root, hooks, tmpl, home} {

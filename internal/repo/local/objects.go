@@ -43,7 +43,7 @@ func (s *Store) ReadObjects(ctx context.Context, rid string, oids []string, max 
 	if err != nil || len(oids) == 0 {
 		return nil, err
 	}
-	out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Light, Dir: dir, Stdin: strings.NewReader(strings.Join(oids, "\n") + "\n"), Args: []string{"cat-file", "--batch"}})
+	out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Light, Dir: dir, Env: s.also(ctx), Stdin: strings.NewReader(strings.Join(oids, "\n") + "\n"), Args: []string{"cat-file", "--batch"}})
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (s *Store) RevList(ctx context.Context, rid string, q repo.RevQuery) ([]str
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.run.Output(ctx, 42*(q.Max+1), gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Args: args})
+	out, err := s.run.Output(ctx, 42*(q.Max+1), gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Env: s.also(ctx), Args: args})
 	return strings.Fields(string(out)), err
 }
 
@@ -93,7 +93,7 @@ func (s *Store) MergeBase(ctx context.Context, rid, a, b string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	out, err := s.run.Output(ctx, 100, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Args: []string{"merge-base", a, b}})
+	out, err := s.run.Output(ctx, 100, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Env: s.also(ctx), Args: []string{"merge-base", a, b}})
 	var ee *gitproc.ExitError
 	if errors.As(err, &ee) && ee.Code == 1 {
 		return "", nil

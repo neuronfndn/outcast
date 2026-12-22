@@ -221,6 +221,8 @@ select.field {
 .segments button:focus-visible { outline: 2px solid var(--blue); }
 
 /* Profiles */
+.repo-name .fork-of { display: flex; flex: none; color: var(--quiet); }
+.repo-name .fork-of:hover { color: var(--text); }
 .repo-name .owner { color: var(--text); text-decoration: none; }
 .repo-name .owner:hover { text-decoration: underline; }
 img.avatar { object-fit: cover; }

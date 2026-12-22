@@ -6,6 +6,7 @@ import "github.com/a-h/templ"
 var icons = map[string]string{
 	"code":     `<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>`,
 	"branch":   `<circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 7v10M17 9c0 4-3 5-6 5-2 0-4 .5-4 3"/>`,
+	"fork":     `<circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v1a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V7M12 12v5"/>`,
 	"push":     `<circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 16V6M3 9l3-3 3 3M18 16v-5a4 4 0 0 0-4-4h-2"/>`,
 	"stack":    `<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>`,
 	"settings": `<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>`,

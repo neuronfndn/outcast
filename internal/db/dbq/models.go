@@ -85,6 +85,17 @@ type EventDelivery struct {
 	LastError string
 }
 
+type Fill struct {
+	RepoID    string
+	ActorID   string
+	Kind      string
+	Source    string
+	State     string
+	Attempts  int64
+	Message   string
+	CreatedAt int64
+}
+
 type Identity struct {
 	ID        string
 	UserID    string
@@ -130,6 +141,12 @@ type Notice struct {
 	CreatedAt int64
 }
 
+type OutsideByte struct {
+	RepoID string
+	UserID string
+	Bytes  int64
+}
+
 type Passkey struct {
 	IdentityID string
 	Name       string
@@ -138,20 +155,21 @@ type Passkey struct {
 }
 
 type Pull struct {
-	RepoID    string
-	ID        string
-	Tip       string
-	Number    int64
-	State     string
-	Title     string
-	AuthorID  string
-	Target    string
-	Source    string
-	ChangeID  string
-	StackID   string
-	UpdatedAt int64
-	Data      string
-	CreatedAt int64
+	RepoID     string
+	ID         string
+	Tip        string
+	Number     int64
+	State      string
+	Title      string
+	AuthorID   string
+	Target     string
+	Source     string
+	ChangeID   string
+	StackID    string
+	UpdatedAt  int64
+	Data       string
+	CreatedAt  int64
+	SourceRepo string
 }
 
 type PullProblem struct {
@@ -190,6 +208,8 @@ type Repo struct {
 	PullsIndex       int64
 	Description      string
 	Language         string
+	ParentID         string
+	RootID           string
 }
 
 type RepoAccess struct {
@@ -236,12 +256,13 @@ type SshKey struct {
 }
 
 type Stack struct {
-	RepoID string
-	ID     string
-	Tip    string
-	Source string
-	Open   int64
-	Data   string
+	RepoID     string
+	ID         string
+	Tip        string
+	Source     string
+	Open       int64
+	Data       string
+	SourceRepo string
 }
 
 type User struct {
