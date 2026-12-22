@@ -50,13 +50,6 @@ func dateOr(unix *int64, none string) string {
 	return date(*unix)
 }
 
-func timeOr(t time.Time, none string) string {
-	if t.IsZero() {
-		return none
-	}
-	return date(t.Unix())
-}
-
 func num(n int64) string { return strconv.FormatInt(n, 10) }
 
 func numOr(n *int64, unit int64) string {

@@ -254,7 +254,7 @@ func (c *reqCtx) then(err error, to string) error {
 }
 
 func (s *Server) passkeyRemove(c *reqCtx) error {
-	return c.then(s.Accounts.RemovePasskey(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings")
+	return c.then(s.Accounts.RemovePasskey(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#passkeys")
 }
 
 func (s *Server) codesNew(c *reqCtx) error {
@@ -266,11 +266,11 @@ func (s *Server) codesNew(c *reqCtx) error {
 }
 
 func (s *Server) keyAdd(c *reqCtx) error {
-	return c.then(s.Accounts.AddSSHKey(c.ctx(), c.sess, c.r.PostFormValue("name"), c.r.PostFormValue("key")), "/-/settings")
+	return c.then(s.Accounts.AddSSHKey(c.ctx(), c.sess, c.r.PostFormValue("name"), c.r.PostFormValue("key")), "/-/settings#keys")
 }
 
 func (s *Server) keyRemove(c *reqCtx) error {
-	return c.then(s.Accounts.RemoveSSHKey(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings")
+	return c.then(s.Accounts.RemoveSSHKey(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#keys")
 }
 
 func (s *Server) tokenAdd(c *reqCtx) error {
@@ -282,19 +282,19 @@ func (s *Server) tokenAdd(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "Access token", ui.Secret("Copy this token now. It will not be shown again. Use it as the password for Git over HTTPS.", secret, "/-/settings"))
+	return s.render(c, "Access token", ui.Secret("Copy this token now. It will not be shown again. Use it as the password for Git over HTTPS.", secret, "/-/settings#tokens"))
 }
 
 func (s *Server) tokenRemove(c *reqCtx) error {
-	return c.then(s.Accounts.RevokeToken(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings")
+	return c.then(s.Accounts.RevokeToken(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#tokens")
 }
 
 func (s *Server) emailAdd(c *reqCtx) error {
-	return c.then(s.Accounts.AddEmail(c.ctx(), c.sess, c.r.PostFormValue("email")), "/-/settings")
+	return c.then(s.Accounts.AddEmail(c.ctx(), c.sess, c.r.PostFormValue("email")), "/-/settings#email")
 }
 
 func (s *Server) emailRemove(c *reqCtx) error {
-	return c.then(s.Accounts.RemoveEmail(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings")
+	return c.then(s.Accounts.RemoveEmail(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#email")
 }
 
 func (s *Server) verifyPage(c *reqCtx) error {

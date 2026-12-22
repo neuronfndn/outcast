@@ -1,0 +1,75 @@
+package ui
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+func accountSections(mail bool) []section {
+	list := []section{{"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"tokens", "ticket", "Access tokens"}}
+	if mail {
+		list = append(list, section{"email", "mail", "Email"})
+	}
+	return append(list, section{"sessions", "door", "Sessions"})
+}
+
+func initial(name string) string {
+	r, _ := utf8.DecodeRuneInString(name)
+	return strings.ToUpper(string(r))
+}
+
+func pressed(on bool) string {
+	if on {
+		return "true"
+	}
+	return "false"
+}
+
+// ago is exact enough for people: "5 minutes ago", or a date after a month.
+func ago(unix int64) string { return since(time.Unix(unix, 0), time.Now()) }
+
+func since(t, now time.Time) string {
+	switch d := now.Sub(t); {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return plural(int(d/time.Minute), "minute") + " ago"
+	case d < 24*time.Hour:
+		return plural(int(d/time.Hour), "hour") + " ago"
+	case d < 30*24*time.Hour:
+		return plural(int(d/(24*time.Hour)), "day") + " ago"
+	}
+	return "on " + day(t)
+}
+
+func lastUsed(unix int64, ever bool) string {
+	if !ever {
+		return "Never used"
+	}
+	return "Last used " + ago(unix)
+}
+
+func lastUsedAt(unix *int64) string {
+	if unix == nil {
+		return "Never used"
+	}
+	return lastUsed(*unix, true)
+}
+
+func expiry(unix *int64) string {
+	switch {
+	case unix == nil:
+		return "Never expires"
+	case *unix <= time.Now().Unix():
+		return "Expired"
+	}
+	return "Expires on " + day(time.Unix(*unix, 0))
+}
+
+func scopeName(scope string) string {
+	if scope == "repo:write" {
+		return "Read and write"
+	}
+	return "Read"
+}

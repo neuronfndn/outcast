@@ -2,7 +2,7 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the repo pages use it, see [The repo pages](#the-repo-pages). Home, profile, organization and settings pages only have the basic look and still need a design.
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the settings pages, see [Settings](#settings). Home, profile and organization pages only have the basic look and still need a design.
 
 ## Where things are
 
@@ -126,11 +126,11 @@ These are not in Figma. The ones marked "ours" are already in `ubi.css` and can 
 | Hover, pressed, disabled and keyboard focus | Ours: brighter, darker, 45% opacity, blue outline |
 | Light normal button | Based on the light grey experiment `1738:132` |
 | Light inputs and chips (the light panel is empty) | Ours |
-| Input error, multi-line input, dropdown | To design |
-| Tabs, menus, lists, state tags, two-way switch (Preview / Code) | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments` |
+| Input error, multi-line input | To design |
+| Tabs, menus, lists, state tags, two-way switch (Preview / Code), choices, avatars | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments`, `.option`, `.avatar` |
 | Code, file list | Ours, flat: `.source`, `.files` |
 | Small button for dense places | Ours: `.btn-small`, 34 high, corner 12 |
-| Avatars, tooltips, alerts | To design |
+| Tooltips, alerts, profile pictures | To design |
 
 ## Readability problems to decide on
 
@@ -156,6 +156,17 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Other tabs** are one centred column, 1040 wide.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
+
+## Settings
+
+Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
+
+- A menu on the left that follows the scroll position; on phones it is a row on top.
+- Each section is a title, one plain sentence, and a card (`.group`) with one thing per row (`.setting-row`): icon, name, small grey details, action on the right.
+- Adding something opens the kit's dialog. So does removing, which always asks first and says what stops working.
+- Choices with consequences are `.option` cards with an explanation, not dropdowns.
+- Times read like "2 hours ago"; after 30 days they are dates.
+- Dialogs are `popover` elements, so they need no script. Scripts only grey out Save until something changed and mark the current menu entry.
 
 ## Using it in Outcast
 

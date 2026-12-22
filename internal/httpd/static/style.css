@@ -111,7 +111,7 @@
 .prose :is(h1, h2, h3, h4) { margin: 1.6em 0 .6em; color: var(--on-surface); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; }
 .prose h1 { font-size: 32px; } .prose h2 { font-size: 24px; } .prose h3 { font-size: 19px; } .prose h4 { font-size: 16px; }
 .prose :is(h1, h2) { padding-bottom: .35em; border-bottom: 1px solid var(--line); }
-:is(.prose, .page) a:not([class], .segments a, .list a, .stack a) { color: light-dark(#0068bd, #58b6ff); }
+:is(.prose, .page) a:not([class], .segments a, .list a, .stack a, .settings-nav a) { color: light-dark(#0068bd, #58b6ff); }
 .shell code { font-family: var(--mono); font-size: .88em; }
 :is(.prose, .page) :not(pre) > code { padding: 2px 6px; border-radius: 6px; background: var(--hover); }
 :is(.prose, .entry, .reply) pre, .block { overflow-x: auto; padding: 14px 16px; border-radius: 12px; background: light-dark(#f5f5f5, #1c1c1c); font: 14px/1.6 var(--mono); overflow-wrap: normal; }
@@ -154,6 +154,61 @@
 .stack li::before { content: ""; position: absolute; left: 2px; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .stack li:not(:last-child)::after { content: ""; position: absolute; left: 5px; top: 28px; bottom: -14px; width: 2px; background: var(--line); }
 
+/* Dialogs open as popovers, so they work without scripts. */
+.dialog[popover] { width: min(420px, calc(100vw - 32px)); background: light-dark(#efefef, #1d1d1d); box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .09)), inset 0 2px 2px light-dark(#fff, rgb(255 255 255 / .06)), 0 24px 64px rgb(0 0 0 / .3); max-height: calc(100vh - 32px); margin: auto; border: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.dialog[popover]:not(:popover-open) { display: none; }
+.dialog[popover]::backdrop { background: rgb(0 0 0 / .4); }
+.dialog p { margin: 0; }
+.dialog form { display: grid; gap: 16px; margin: 0; }
+.dialog .field, .setting-control .field { width: 100%; }
+.dialog textarea.field { min-height: 96px; font: 13px/1.5 var(--mono); }
+.dialog .dialog-actions { margin-top: 4px; }
+.stacked { display: grid; gap: 6px; color: var(--on-surface); font-size: 15px; font-weight: 500; }
+.page .stacked > .field { margin: 0; }
+select.field {
+	appearance: none; padding-right: 36px; cursor: pointer; background-repeat: no-repeat; background-size: 6px 6px; background-position: right 20px center, right 15px center;
+	background-image: linear-gradient(45deg, transparent 58%, currentColor 58% 78%, transparent 78%), linear-gradient(-45deg, transparent 58%, currentColor 58% 78%, transparent 78%);
+}
+
+/* Choices with an explanation */
+.options { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.option:hover { background: var(--hover); }
+.option:has(:checked) { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.option .icon { color: var(--quiet); }
+:is(.option, .setting-row, .setting-block) strong { display: block; color: var(--on-surface); font-size: 15px; font-weight: 500; }
+:is(.option, .setting-row) small { display: block; line-height: 1.45; }
+
+/* Settings */
+.page > h1 { margin-bottom: 24px; }
+.settings { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 56px; align-items: start; max-width: 940px; }
+.settings-nav { position: sticky; top: 24px; display: grid; gap: 2px; margin-left: -12px; }
+.shell .settings-nav a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; color: var(--quiet); font-size: 15px; text-decoration: none; white-space: nowrap; }
+.shell .settings-nav a:is(:hover, [aria-current]) { background: var(--hover); color: var(--on-surface); }
+.settings-nav [aria-current] { font-weight: 500; }
+.setting { margin-bottom: 44px; scroll-margin-top: 24px; }
+.setting > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.setting > header h2:not([class]) { margin: 0 0 2px; }
+.setting > header p { margin: 0; color: var(--quiet); font-size: 15px; }
+.group { margin: 0; padding: 0; list-style: none; border-radius: 18px; background: light-dark(#fff, #1a1a1a); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04); }
+.group > * + * { border-top: 1px solid var(--line); }
+.page .group form { margin: 0; }
+.setting-row { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 14px 18px; }
+.setting-row > :is(div, label):not(.setting-control, .dialog) { flex: 1; min-width: 0; }
+.setting-row > .icon { width: 20px; height: 20px; color: var(--quiet); }
+.setting-row code { display: block; overflow: hidden; margin: 2px 0; padding: 0 !important; background: none !important; color: var(--quiet); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.setting-row .btn { flex: none; }
+.setting-control { display: flex; gap: 8px; width: 300px; }
+.setting-block { display: grid; gap: 12px; justify-items: start; padding: 16px 18px 18px; }
+.setting-block .options { width: 100%; }
+.group .field { background-color: light-dark(#f4f4f4, #141414); }
+.group.is-danger { box-shadow: inset 0 0 0 1px light-dark(rgb(255 0 55 / .28), rgb(255 58 88 / .35)); }
+.is-warning { color: light-dark(#a34400, #ffb35c) !important; }
+.avatar { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--hover); color: var(--on-surface); font-size: 14px; font-weight: 600; }
+.segments button { padding: 4px 12px; border: 0; border-radius: 9px; background: none; color: var(--quiet); font: 400 14px/1.5 var(--sans); cursor: pointer; }
+.segments button[aria-pressed=true] { background: var(--card-raised); color: var(--on-surface); font-weight: 500; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / .08); }
+.segments button:focus-visible { outline: 2px solid var(--blue); }
+
 /* Reviews */
 .entry, .thread, [data-file] { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; }
 .thread, [data-comment-form] { background: var(--page); color: var(--text); font-family: var(--sans); white-space: normal; }
@@ -186,6 +241,11 @@
 	.files { border-bottom: 1px solid var(--line); }
 	.prose { padding: 20px 20px 48px; }
 	.page { padding: 24px 16px 64px; }
+	.settings { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+	.settings-nav { position: static; display: flex; gap: 4px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+	.setting-row { flex-wrap: wrap; padding: 14px 16px; }
+	.setting-row > :is(div, label):not(.setting-control, .dialog) { flex-basis: 55%; }
+	.setting-control { width: 100%; }
 	.list li { flex-wrap: wrap; }
 	.list li > div { flex-basis: 100%; }
 }

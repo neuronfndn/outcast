@@ -36,3 +36,40 @@ if (files) {
   }
   addEventListener("pagehide", () => sessionStorage.setItem(key, files.scrollTop));
 }
+
+// A save button is only live when there is something to save.
+for (const form of document.querySelectorAll("form[data-dirty]")) {
+  const button = form.querySelector("button");
+  const update = () => {
+    button.disabled = ![...form.elements].some((f) =>
+      f.type === "radio" ? f.checked !== f.defaultChecked : f.name && f.value !== f.defaultValue,
+    );
+  };
+  form.addEventListener("input", update);
+  addEventListener("pageshow", update);
+}
+
+// Marks the section being read in a settings menu.
+const spy = document.querySelector("[data-spy]");
+if (spy) {
+  const links = [...spy.querySelectorAll("a")];
+  const sections = links.map((a) => document.getElementById(a.hash.slice(1)));
+  const mark = (i) => links.forEach((a, n) => (n === i ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+  const update = () => {
+    let i = sections.findLastIndex((s) => s.getBoundingClientRect().top < 140);
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && scrollY > 0) {
+      // The last sections cannot reach the top, so follow the address there.
+      const asked = links.findIndex((a) => a.hash === location.hash);
+      i = asked > i ? asked : links.length - 1;
+    }
+    mark(Math.max(i, 0));
+  };
+  addEventListener("scroll", update, { passive: true });
+  addEventListener("hashchange", update);
+  update();
+}
+
+// On a phone the tabs scroll sideways: start with the current one in view.
+const tabs = document.querySelector(".tabs");
+const tab = tabs?.querySelector("[aria-current]");
+if (tab) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;

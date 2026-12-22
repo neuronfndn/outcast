@@ -30,58 +30,11 @@ templ RepoList(list []dbq.ListReposForRow) {
 	<p><a href="/-/repos/new">New repo</a></p>
 }
 
-templ visibilityField(private bool) {
-	<p><label>Visibility
-		<select class="field" name="visibility">
-			<option value="private" selected?={ private }>Private</option>
-			<option value="public" selected?={ !private }>Public</option>
-		</select></label></p>
-}
-
 templ RepoNew() {
 	<form method="post" action="/-/repos">
 		<p><label>Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
 		@visibilityField(true)
 		<p><button class="btn btn-active">Create repo</button></p>
-	</form>
-}
-
-templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
-	<div class="page-head"><h2 class="h3">Settings</h2></div>
-	<h2>Name</h2>
-	<form method="post" action={ repoURL(r, "/settings/rename") }>
-		<p><label>Name <input class="field" name="name" required maxlength="100" value={ r.Name }/></label> <button class="btn">Rename</button></p>
-	</form>
-	<p>The old address stops working.</p>
-	<h2>Visibility</h2>
-	<form method="post" action={ repoURL(r, "/settings/visibility") }>
-		@visibilityField(r.Private == 1)
-		<p><button class="btn">Save</button></p>
-	</form>
-	<h2>Collaborators</h2>
-	<ul>
-		for _, c := range list {
-			<li>
-				{ c.Username }
-				if c.CanWrite == 1 {
-					(write)
-				} else {
-					(read)
-				}
-				<form method="post" action={ repoURL(r, "/settings/remove-collaborator") }>
-					<input type="hidden" name="user_id" value={ c.ID }/><button class="btn">Remove</button>
-				</form>
-			</li>
-		}
-	</ul>
-	<form method="post" action={ repoURL(r, "/settings/collaborators") }>
-		<p><label>Username <input class="field" name="username" required/></label>
-			<label>Access <select class="field" name="access"><option value="read">Read</option><option value="write">Write</option></select></label>
-			<button class="btn">Add</button></p>
-	</form>
-	<h2>Delete</h2>
-	<form method="post" action={ repoURL(r, "/settings/delete") }>
-		<p><label>Type { r.Name } to delete this repo permanently <input class="field" name="confirm" required autocomplete="off"/></label> <button class="btn btn-evil">Delete repo</button></p>
 	</form>
 }
 

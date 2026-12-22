@@ -140,9 +140,9 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 	case "visibility":
 		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
 	case "collaborators":
-		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back)
+		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back+"#collaborators")
 	case "remove-collaborator":
-		return c.then(s.Repos.RemoveCollaborator(c.ctx(), r, v("user_id")), back)
+		return c.then(s.Repos.RemoveCollaborator(c.ctx(), r, v("user_id")), back+"#collaborators")
 	case "delete":
 		if v("confirm") != r.Name {
 			return fail.Invalid("Type the name of the repo to delete it.")

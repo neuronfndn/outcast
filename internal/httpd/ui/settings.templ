@@ -1,0 +1,300 @@
+package ui
+
+import "github.com/neuronfndn/outcast/internal/repo"
+
+type section struct{ ID, Icon, Label string }
+
+templ settingsNav(list []section) {
+	<nav class="settings-nav" aria-label="Settings" data-spy>
+		for _, s := range list {
+			<a href={ templ.URL("#" + s.ID) }>
+				@icon(s.Icon)
+				{ s.Label }
+			</a>
+		}
+	</nav>
+}
+
+// settingsSection is a heading with a card of rows. button opens the dialog
+// named add, if there is one.
+templ settingsSection(id, title, about, button, add string) {
+	<section class="setting" id={ id }>
+		<header>
+			<div>
+				<h2>{ title }</h2>
+				<p>{ about }</p>
+			</div>
+			if button != "" {
+				<button type="button" class="btn btn-small" popovertarget={ add }>{ button }</button>
+			}
+		</header>
+		{ children... }
+	</section>
+}
+
+templ dialog(id, title string) {
+	<div class="dialog" popover id={ id } role="dialog" aria-labelledby={ id + "-title" }>
+		<h3 class="h3" id={ id + "-title" }>{ title }</h3>
+		{ children... }
+	</div>
+}
+
+templ dialogActions(id, label, kind string) {
+	<div class="dialog-actions">
+		<button type="button" class="btn" popovertarget={ id } popovertargetaction="hide">Cancel</button>
+		<button class={ "btn", kind }>{ label }</button>
+	</div>
+}
+
+// remove is a button that asks before it does anything.
+templ remove(id string, action templ.SafeURL, verb, title, about string) {
+	<button type="button" class="btn btn-small" popovertarget={ id } aria-label={ title }>{ verb }</button>
+	@dialog(id, title) {
+		<p>{ about }</p>
+		<form method="post" action={ action }>
+			{ children... }
+			@dialogActions(id, verb, "btn-evil")
+		</form>
+	}
+}
+
+templ avatar(name string) {
+	<span class="avatar" aria-hidden="true">{ initial(name) }</span>
+}
+
+templ option(name, value, iconName, title, about string, checked bool) {
+	<label class="option">
+		<input class="radio" type="radio" name={ name } value={ value } checked?={ checked }/>
+		@icon(iconName)
+		<span><strong>{ title }</strong><small>{ about }</small></span>
+	</label>
+}
+
+templ visibilityField(private bool) {
+	<fieldset class="options">
+		<legend class="sr">Visibility</legend>
+		@option("visibility", "private", "lock", "Private", "Only you and collaborators can see it.", private)
+		@option("visibility", "public", "globe", "Public", "Everyone who can open this Cast can see and clone it.", !private)
+	</fieldset>
+}
+
+templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
+	<div class="settings">
+		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"danger", "trash", "Delete repo"}})
+		<div>
+			@settingsSection("general", "General", "What this repo is called and who can see it.", "", "") {
+				<div class="group">
+					<form class="setting-row" method="post" action={ repoURL(r, "/settings/rename") } data-dirty>
+						<label for="repo-name"><strong>Name</strong><small>Links and clones with the old name stop working.</small></label>
+						<div class="setting-control">
+							<input class="field" id="repo-name" name="name" required maxlength="100" value={ r.Name } autocapitalize="none" spellcheck="false"/>
+							<button class="btn">Rename</button>
+						</div>
+					</form>
+					<form class="setting-block" method="post" action={ repoURL(r, "/settings/visibility") } data-dirty>
+						<strong>Visibility</strong>
+						@visibilityField(r.Private == 1)
+						<button class="btn">Save visibility</button>
+					</form>
+				</div>
+			}
+			@settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge.", "Add someone", "add-person") {
+				<ul class="group">
+					<li class="setting-row">
+						@avatar(r.Owner)
+						<div><strong>{ r.Owner }</strong></div>
+						<span class="tag">Owner</span>
+					</li>
+					for _, c := range list {
+						<li class="setting-row">
+							@avatar(c.Username)
+							<div><strong>{ c.Username }</strong></div>
+							<form class="segments" method="post" action={ repoURL(r, "/settings/collaborators") } aria-label={ "Access of " + c.Username }>
+								<input type="hidden" name="username" value={ c.Username }/>
+								<button name="access" value="read" aria-pressed={ pressed(c.CanWrite == 0) }>Read</button>
+								<button name="access" value="write" aria-pressed={ pressed(c.CanWrite == 1) }>Write</button>
+							</form>
+							@remove("remove-"+c.ID, repoURL(r, "/settings/remove-collaborator"), "Remove", "Remove "+c.Username+"?", "They lose the access you gave them here.") {
+								<input type="hidden" name="user_id" value={ c.ID }/>
+							}
+						</li>
+					}
+				</ul>
+				@dialog("add-person", "Add someone") {
+					<form method="post" action={ repoURL(r, "/settings/collaborators") }>
+						<label class="stacked">Username <input class="field" name="username" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+						<fieldset class="options">
+							<legend class="sr">Access</legend>
+							@option("access", "read", "book", "Read", "See, clone and comment.", true)
+							@option("access", "write", "push", "Write", "Also push and merge.", false)
+						</fieldset>
+						@dialogActions("add-person", "Add", "btn-active")
+					</form>
+				}
+			}
+			@settingsSection("danger", "Delete repo", "There is no way back from this.", "", "") {
+				<div class="group is-danger">
+					<div class="setting-row">
+						<div><strong>Delete { r.Path() }</strong><small>Removes its code, push requests and comments for good.</small></div>
+						<button type="button" class="btn btn-evil" popovertarget="delete-repo">Delete repo</button>
+					</div>
+				</div>
+				@dialog("delete-repo", "Delete "+r.Name+"?") {
+					<p>Its code, push requests and comments will be gone for good.</p>
+					<form method="post" action={ repoURL(r, "/settings/delete") }>
+						<label class="stacked"><span>Type <b>{ r.Name }</b> to confirm</span> <input class="field" name="confirm" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+						@dialogActions("delete-repo", "Delete repo", "btn-evil")
+					</form>
+				}
+			}
+		</div>
+	</div>
+}
+
+templ SettingsPage(s Settings) {
+	<div class="settings">
+		@settingsNav(accountSections(s.Mail))
+		<div>
+			@settingsSection("passkeys", "Passkeys", "How you sign in. There is no password.", "", "") {
+				<ul class="group">
+					for _, p := range s.Passkeys {
+						<li class="setting-row">
+							@icon("key")
+							<div><strong>{ p.Name }</strong><small>Added { ago(p.Created.Unix()) } · { lastUsed(p.LastUsed.Unix(), !p.LastUsed.IsZero()) }</small></div>
+							if len(s.Passkeys) > 1 {
+								@remove("remove-"+p.ID, templ.URL("/-/settings/passkeys/"+p.ID+"/remove"), "Remove", "Remove “"+p.Name+"”?", "You can no longer sign in with it.")
+							}
+						</li>
+					}
+					<li class="setting-row">
+						if len(s.Passkeys) == 1 {
+							<div><strong>Add a second one</strong><small>If you lose this device, you can still get in.</small></div>
+						} else {
+							<div><strong>Another device</strong><small>Add a passkey for every device you use.</small></div>
+						}
+						<a class="btn btn-small" href="/-/passkeys/new">Add passkey</a>
+					</li>
+				</ul>
+			}
+			@settingsSection("recovery", "Recovery codes", "For when you lose every passkey. Each code works once.", "", "") {
+				<div class="group">
+					<div class="setting-row">
+						@icon("lifebuoy")
+						<div>
+							<strong>{ plural(int(s.CodesLeft), "code") } left</strong>
+							if s.CodesLeft < 3 {
+								<small class="is-warning">You are running out. Replace them to get new ones.</small>
+							} else {
+								<small>Keep them somewhere other than this device.</small>
+							}
+						</div>
+						<button type="button" class="btn btn-small" popovertarget="new-codes">Replace codes</button>
+					</div>
+				</div>
+				@dialog("new-codes", "Replace your codes?") {
+					<p>You get a new set, and the old codes stop working right away.</p>
+					<form method="post" action="/-/settings/codes">
+						@dialogActions("new-codes", "Replace", "btn-active")
+					</form>
+				}
+			}
+			@settingsSection("keys", "SSH keys", "For pushing and pulling over SSH.", "Add key", "add-key") {
+				<ul class="group">
+					if len(s.Keys) == 0 {
+						<li class="setting-row"><small>No SSH keys yet.</small></li>
+					}
+					for _, k := range s.Keys {
+						<li class="setting-row">
+							@icon("terminal")
+							<div><strong>{ k.Name }</strong><code>{ k.Fingerprint }</code><small>{ lastUsedAt(k.LastUsedAt) }</small></div>
+							@remove("remove-"+k.ID, templ.URL("/-/settings/keys/"+k.ID+"/remove"), "Remove", "Remove “"+k.Name+"”?", "Git on that device can no longer push or pull with this key.")
+						</li>
+					}
+				</ul>
+				@dialog("add-key", "Add an SSH key") {
+					<form method="post" action="/-/settings/keys">
+						<label class="stacked">Public key <textarea class="field" name="key" required autofocus rows="4" spellcheck="false" placeholder="ssh-ed25519 AAAA…"></textarea></label>
+						<small>Paste the file that ends in .pub, usually ~/.ssh/id_ed25519.pub. Never the other one.</small>
+						<label class="stacked">Name <input class="field" name="name" maxlength="100" placeholder="Optional, for example Laptop"/></label>
+						@dialogActions("add-key", "Add key", "btn-active")
+					</form>
+				}
+			}
+			@settingsSection("tokens", "Access tokens", "Stand in for a password when you use Git over HTTPS.", "New token", "add-token") {
+				<ul class="group">
+					if len(s.Tokens) == 0 {
+						<li class="setting-row"><small>No tokens yet.</small></li>
+					}
+					for _, t := range s.Tokens {
+						<li class="setting-row">
+							@icon("ticket")
+							<div>
+								<strong>{ t.Name }</strong>
+								<small>{ scopeName(t.Scope) } · { expiry(t.ExpiresAt) } · { lastUsedAt(t.LastUsedAt) }</small>
+							</div>
+							@remove("remove-"+t.ID, templ.URL("/-/settings/tokens/"+t.ID+"/remove"), "Revoke", "Revoke “"+t.Name+"”?", "Anything that still uses this token stops working.")
+						</li>
+					}
+				</ul>
+				@dialog("add-token", "New access token") {
+					<form method="post" action="/-/settings/tokens">
+						<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="100" placeholder="What is it for?"/></label>
+						<fieldset class="options">
+							<legend class="sr">Access</legend>
+							@option("scope", "repo:read", "book", "Read", "Clone and pull.", true)
+							@option("scope", "repo:write", "push", "Read and write", "Also push.", false)
+						</fieldset>
+						<label class="stacked">
+							Expires
+							<select class="field" name="days">
+								<option value="7">In a week</option>
+								<option value="30">In 30 days</option>
+								<option value="90" selected>In 90 days</option>
+								<option value="365">In a year</option>
+								<option value="0">Never</option>
+							</select>
+						</label>
+						@dialogActions("add-token", "Create", "btn-active")
+					</form>
+				}
+			}
+			if s.Mail {
+				@settingsSection("email", "Email", "Optional. A confirmed address can get you back into your account.", "Add address", "add-email") {
+					<ul class="group">
+						if len(s.Emails) == 0 {
+							<li class="setting-row"><small>No addresses yet.</small></li>
+						}
+						for _, e := range s.Emails {
+							<li class="setting-row">
+								@icon("mail")
+								<div><strong>{ e.Address }</strong></div>
+								if e.VerifiedAt == nil {
+									<span class="tag">not confirmed</span>
+								} else {
+									<span class="tag is-open">confirmed</span>
+								}
+								@remove("remove-"+e.ID, templ.URL("/-/settings/emails/"+e.ID+"/remove"), "Remove", "Remove this address?", e.Address+" can no longer be used to recover your account.")
+							</li>
+						}
+					</ul>
+					@dialog("add-email", "Add an address") {
+						<form method="post" action="/-/settings/emails">
+							<label class="stacked">Email <input class="field" type="email" name="email" required autofocus/></label>
+							<small>We send a link to confirm it.</small>
+							@dialogActions("add-email", "Add", "btn-active")
+						</form>
+					}
+				}
+			}
+			@settingsSection("sessions", "Sessions", "Where you are signed in.", "", "") {
+				<div class="group">
+					<form class="setting-row" method="post" action="/-/settings/logout-others">
+						@icon("door")
+						<div><strong>Sign out everywhere else</strong><small>Keeps you signed in here and ends every other session.</small></div>
+						<button class="btn btn-small">Sign out others</button>
+					</form>
+				</div>
+			}
+		</div>
+	</div>
+}
