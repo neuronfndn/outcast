@@ -92,7 +92,8 @@ WHERE p.repo_id = sqlc.arg(repo_id) AND p.id = sqlc.arg(id) AND p.author_id = sq
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)));
 
 -- name: Vouchers :many
-SELECT v.by_name FROM valid_vouches v WHERE v.user_id = ? ORDER BY v.created_at DESC, v.by_name;
+SELECT w.id, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+FROM valid_vouches v JOIN users w ON w.username = v.by_name WHERE v.user_id = ? ORDER BY v.created_at DESC, w.username;
 
 -- name: Vouch :exec
 INSERT INTO vouches (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING;

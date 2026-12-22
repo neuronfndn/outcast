@@ -596,22 +596,37 @@ func (q *Queries) Vouch(ctx context.Context, arg VouchParams) error {
 }
 
 const vouchers = `-- name: Vouchers :many
-SELECT v.by_name FROM valid_vouches v WHERE v.user_id = ? ORDER BY v.created_at DESC, v.by_name
+SELECT w.id, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+FROM valid_vouches v JOIN users w ON w.username = v.by_name WHERE v.user_id = ? ORDER BY v.created_at DESC, w.username
 `
 
-func (q *Queries) Vouchers(ctx context.Context, userID string) ([]string, error) {
+type VouchersRow struct {
+	ID         string
+	Username   string
+	Avatar     string
+	VerifiedAt *int64
+	Vouches    int64
+}
+
+func (q *Queries) Vouchers(ctx context.Context, userID string) ([]VouchersRow, error) {
 	rows, err := q.db.QueryContext(ctx, vouchers, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []VouchersRow
 	for rows.Next() {
-		var by_name string
-		if err := rows.Scan(&by_name); err != nil {
+		var i VouchersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Avatar,
+			&i.VerifiedAt,
+			&i.Vouches,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, by_name)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

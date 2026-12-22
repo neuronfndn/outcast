@@ -61,6 +61,8 @@ func (s *Server) profilePage(c *reqCtx) error {
 	switch q := c.r.URL.Query(); {
 	case q.Get("tab") == "repos":
 		tab = "repos"
+	case q.Get("tab") == "vouches":
+		tab = "vouches"
 	case q.Get("edit") == "showcase" && p.Mine:
 		tab = "edit"
 		if add, err = s.Profiles.Choices(c.ctx(), p); err != nil {
@@ -92,7 +94,7 @@ func (s *Server) showcaseChange(c *reqCtx, m mine) error {
 
 func (s *Server) vouch(c *reqCtx) error {
 	name := c.r.PathValue("name")
-	return c.then(s.Profiles.SetVouch(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name))
+	return c.then(s.Profiles.SetVouch(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name)+"?tab=vouches")
 }
 
 func (s *Server) profileSave(c *reqCtx, m mine) error {

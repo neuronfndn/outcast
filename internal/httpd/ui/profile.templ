@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// ProfileShell shows a tab of a profile: "" for the overview, "repos", or
+// ProfileShell shows a tab of a profile: "" for the overview, "repos", "vouches", or
 // "edit" for the overview with a showcase that its owner can change.
 templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices) {
 	<!DOCTYPE html>
@@ -24,7 +24,7 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 				<nav class="tabs" aria-label="Profile">
 					<a
 						href={ templ.URL(profileURL(who.Username)) }
-						if tab != "repos" {
+						if tab != "repos" && tab != "vouches" {
 							aria-current="page"
 						}
 					>
@@ -41,6 +41,16 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 						Repos
 						<span class="count">{ repoCount(len(who.Repos)) }</span>
 					</a>
+					<a
+						href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
+						if tab == "vouches" {
+							aria-current="page"
+						}
+					>
+						@icon("shield")
+						Vouches
+						<span class="count">{ num(int64(who.Vouches)) }</span>
+					</a>
 				</nav>
 				<div class="bar-end">
 					@accountMenu(p)
@@ -49,6 +59,8 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 			<main class="page">
 				if tab == "repos" {
 					@profileRepos(who)
+				} else if tab == "vouches" {
+					@profileVouches(who, p.User != "")
 				} else {
 					@profileOverview(who, tab == "edit", add)
 				}
@@ -106,16 +118,6 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						@checkmark(badge.Org)
 					</li>
 				}
-				if p.Vouches > 0 {
-					<li>
-						@icon("shield")
-						if len(p.Vouchers) > 0 {
-							<button type="button" class="fact-button" popovertarget="vouchers">{ vouchedBy(p.Vouches) }</button>
-						} else {
-							{ vouchedBy(p.Vouches) }
-						}
-					</li>
-				}
 				<li>
 					@icon("calendar")
 					if p.Org {
@@ -138,18 +140,6 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</a>
 		} else if p.CanVouch {
 			@vouchButton(p)
-		}
-		if len(p.Vouchers) > 0 {
-			@dialog("vouchers", vouchedBy(p.Vouches)) {
-				<ul class="vouchers">
-					for _, n := range p.Vouchers {
-						<li><a href={ templ.URL(profileURL(n)) }>{ n }</a></li>
-					}
-				</ul>
-				<div class="dialog-actions">
-					<button type="button" class="btn" popovertarget="vouchers" popovertargetaction="hide">Close</button>
-				</div>
-			}
 		}
 	</header>
 	<section id="showcase">
@@ -210,6 +200,40 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</ul>
 		</section>
 	}
+}
+
+templ profileVouches(p *profile.Profile, signedIn bool) {
+	<div class="page-head">
+		<h1 class="h3">
+			if p.Vouches == 0 {
+				Nobody vouches for { p.Username } yet
+			} else {
+				{ vouchedBy(p.Vouches) }
+			}
+		</h1>
+		if p.CanVouch {
+			@vouchButton(p)
+		}
+	</div>
+	<p class="quiet">
+		People vouch for those they know and trust. With { num(badge.Needed) } vouches, a checkmark appears next to the name.
+		if !signedIn && p.Vouches > 0 {
+			<a href="/-/login">Sign in</a> to see who they are.
+		}
+	</p>
+	<ul class="people">
+		for _, v := range p.Vouchers {
+			<li>
+				<a href={ templ.URL(profileURL(v.Username)) }>
+					@avatar(v.Username, v.Avatar, false)
+					<span>
+						<strong>{ v.Username }</strong>
+						@checkmark(badge.Of("person", v.VerifiedAt, v.Vouches))
+					</span>
+				</a>
+			</li>
+		}
+	</ul>
 }
 
 templ vouchButton(p *profile.Profile) {

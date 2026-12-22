@@ -264,11 +264,6 @@ img.avatar { object-fit: cover; }
 .checkmark.is-org path:first-child { fill: currentColor; }
 .checkmark.is-org .tick { stroke: #000; }
 .person h1 .checkmark { font-size: .8em; }
-.fact-button { padding: 0; border: 0; background: none; color: var(--on-surface); font: inherit; cursor: pointer; }
-.fact-button:hover { text-decoration: underline; }
-.vouchers { display: grid; gap: 2px; max-height: 300px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.vouchers a { display: block; padding: 6px 0; color: var(--on-surface); text-decoration: none; }
-.vouchers a:hover { text-decoration: underline; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 .people a { display: flex; align-items: center; gap: 12px; padding: 8px 0; color: var(--on-surface); text-decoration: none; }
 .people a:hover strong { text-decoration: underline; }

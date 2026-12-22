@@ -180,7 +180,7 @@ The content follows Tangled's profile page, in the frame of the repo pages: the 
 - **Only what the viewer may see** is shown or counted, the activity numbers included.
 - **Private work** is left out unless its owner turns it on in the settings. Then it gets a fourth line with a lock and one number a month, such as "12 private". It never tells repos or kinds of work apart. The owner sees their own work in full, with a note below the chart.
 - **Checkmarks** stand right after a name on profiles, in the bar of a repo and on push requests. An outline means that 10 or more active people vouch for someone; a filled one, black or white by theme, means that an admin verified them and replaces the outline. Hovering says which. A yellow one is for organizations that an admin verified. Pronouns cannot contain a checkmark, as they stand beside the name.
-- **Vouch** takes the place of "Edit profile" on other people's profiles. Who vouches is public to people with an account; others only see the number.
+- **Vouch** takes the place of "Edit profile" on other people's profiles. The number is in the **Vouches** tab of the profile. Who vouches is public to people with an account; others only see the number.
 - **Editing** is the first section of the account settings. Links are four separate boxes.
 - **Links** to a person on a known site show its logo in the text colour and their name there. Other links show a link icon and the address without `https://`, `www.` and anything after `?`. Logos are in `internal/httpd/ui/logos.go`, from Simple Icons (CC0).
 - **Language dots** are the one place with many colours. The name always stands beside the dot.

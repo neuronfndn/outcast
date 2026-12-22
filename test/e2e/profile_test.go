@@ -370,7 +370,7 @@ func TestCheckmarks(t *testing.T) {
 	friends[9].post("/-/vouch/amy", "on", "1").want(t, 200, "Vouched for by 10 people", "friend3")
 	badge(outline)
 	// Signed out, the number shows but not who has an account.
-	if p := anon.get("/amy").want(t, 200, "Vouched for by 10 people"); strings.Contains(p.body, "friend") || strings.Contains(p.body, "/-/vouch/") {
+	if p := anon.get("/amy?tab=vouches").want(t, 200, "Vouched for by 10 people", "to see who they are"); strings.Contains(p.body, "friend") || strings.Contains(p.body, "/-/vouch/") {
 		t.Error("tells a visitor who vouches")
 	}
 	friends[0].post("/-/vouch/amy", "on", "0").want(t, 200, "Vouched for by 9 people")

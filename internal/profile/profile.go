@@ -48,7 +48,7 @@ type Profile struct {
 	Badge  badge.Badge
 	// How many people vouch for them, and who, unless the viewer is signed out.
 	Vouches  int
-	Vouchers []string
+	Vouchers []dbq.VouchersRow
 	CanVouch bool // the viewer is someone else and signed in
 	Vouched  bool // the viewer vouches for them
 
@@ -93,7 +93,7 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	p.Vouches, p.Badge = len(vouchers), badge.Of(u.Kind, u.VerifiedAt, int64(len(vouchers)))
 	if !viewer.Anonymous() { // who has an account is not for everyone to know
-		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine, slices.Contains(vouchers, viewer.Username)
+		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine, slices.ContainsFunc(vouchers, func(v dbq.VouchersRow) bool { return v.ID == viewer.UserID })
 	}
 	member := false
 	if p.Org && !viewer.Anonymous() {
