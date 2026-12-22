@@ -34,7 +34,7 @@ templ AdminHealth(h Health) {
 }
 
 templ userAction(id, action, text string) {
-	<form method="post" action={ templ.URL("/-/admin/users/" + id + "/" + action) }><button>{ text }</button></form>
+	<form method="post" action={ templ.URL("/-/admin/users/" + id + "/" + action) }><button class="btn">{ text }</button></form>
 }
 
 templ AdminUsers(list []dbq.User, next string) {
@@ -55,9 +55,9 @@ templ AdminUsers(list []dbq.User, next string) {
 					<td>{ date(u.CreatedAt) }</td>
 					<td>
 						<form method="post" action={ templ.URL("/-/admin/users/" + u.ID + "/limits") }>
-							<label>Repos <input name="max_repos" type="number" min="0" value={ numOr(u.MaxRepos, 1) }/></label>
-							<label>Storage in MB <input name="max_mb" type="number" min="0" value={ numOr(u.MaxBytes, settings.MB) }/></label>
-							<button>Save</button>
+							<label>Repos <input class="field" name="max_repos" type="number" min="0" value={ numOr(u.MaxRepos, 1) }/></label>
+							<label>Storage in MB <input class="field" name="max_mb" type="number" min="0" value={ numOr(u.MaxBytes, settings.MB) }/></label>
+							<button class="btn">Save</button>
 						</form>
 					</td>
 					<td>
@@ -98,7 +98,7 @@ templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
 					by { *r.UsedByName }
 				}
 				if inviteOpen(r.Invite, now) {
-					<form method="post" action={ templ.URL("/-/invites/" + r.Invite.ID + "/revoke") }><button>Revoke</button></form>
+					<form method="post" action={ templ.URL("/-/invites/" + r.Invite.ID + "/revoke") }><button class="btn">Revoke</button></form>
 				}
 			</li>
 		}
@@ -106,14 +106,14 @@ templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
 }
 
 templ numField(label, name string, v int64) {
-	<p><label>{ label } <input name={ name } type="number" min="0" required value={ num(v) }/></label></p>
+	<p><label>{ label } <input class="field" name={ name } type="number" min="0" required value={ num(v) }/></label></p>
 }
 
 templ AdminSettings(v settings.Values) {
 	@adminNav()
 	<form method="post" action="/-/admin/settings">
-		<p><label>Name of this Cast <input name="name" required maxlength="80" value={ v.Name }/></label></p>
-		<p><label><input type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/> Every user can invite people</label></p>
+		<p><label>Name of this Cast <input class="field" name="name" required maxlength="80" value={ v.Name }/></label></p>
+		<p><label><input class="check" type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/> Every user can invite people</label></p>
 		@numField("Days an invite lasts", "invite_days", v.InviteDays)
 		<h2>Quotas</h2>
 		@numField("Repos per user", "max_repos_per_user", v.MaxReposPerUser)
@@ -126,7 +126,7 @@ templ AdminSettings(v settings.Values) {
 		@numField("Requests that may wait", "git_queue", v.GitQueue)
 		@numField("Longest wait in seconds", "git_queue_seconds", v.GitQueueSeconds)
 		@numField("Longest run in seconds", "git_run_seconds", v.GitRunSeconds)
-		<p><button>Save</button></p>
+		<p><button class="btn">Save</button></p>
 	</form>
 }
 

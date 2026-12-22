@@ -32,7 +32,7 @@ templ RepoList(list []dbq.ListReposForRow) {
 
 templ visibilityField(private bool) {
 	<p><label>Visibility
-		<select name="visibility">
+		<select class="field" name="visibility">
 			<option value="private" selected?={ private }>Private</option>
 			<option value="public" selected?={ !private }>Public</option>
 		</select></label></p>
@@ -40,41 +40,23 @@ templ visibilityField(private bool) {
 
 templ RepoNew() {
 	<form method="post" action="/-/repos">
-		<p><label>Name <input name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label>Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
 		@visibilityField(true)
-		<p><button>Create repo</button></p>
+		<p><button class="btn btn-active">Create repo</button></p>
 	</form>
 }
 
-templ RepoPage(r *repo.Repo, u CloneURLs) {
-	<p>
-		{ visibility(r.Repo) }
-		| <a href={ repoURL(r, "/pulls") }>Pull requests</a>
-		if r.Access >= repo.Own {
-			| <a href={ repoURL(r, "/settings") }>Settings</a>
-		}
-	</p>
-	<h2>Clone</h2>
-	<pre>git clone { u.SSH }</pre>
-	<pre>git clone { u.HTTP }</pre>
-	<p>Over HTTPS, use an <a href="/-/settings">access token</a> as the password.</p>
-	if r.PushedAt == nil && r.Access >= repo.Write {
-		<h2>Push your first branch</h2>
-		<pre>git remote add origin { u.SSH }{ "\n" }git push -u origin main</pre>
-	}
-}
-
 templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
-	<p><a href={ repoURL(r, "") }>Back to { r.Path() }</a></p>
+	<div class="page-head"><h2 class="h3">Settings</h2></div>
 	<h2>Name</h2>
 	<form method="post" action={ repoURL(r, "/settings/rename") }>
-		<p><label>Name <input name="name" required maxlength="100" value={ r.Name }/></label> <button>Rename</button></p>
+		<p><label>Name <input class="field" name="name" required maxlength="100" value={ r.Name }/></label> <button class="btn">Rename</button></p>
 	</form>
 	<p>The old address stops working.</p>
 	<h2>Visibility</h2>
 	<form method="post" action={ repoURL(r, "/settings/visibility") }>
 		@visibilityField(r.Private == 1)
-		<p><button>Save</button></p>
+		<p><button class="btn">Save</button></p>
 	</form>
 	<h2>Collaborators</h2>
 	<ul>
@@ -87,19 +69,19 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator) {
 					(read)
 				}
 				<form method="post" action={ repoURL(r, "/settings/remove-collaborator") }>
-					<input type="hidden" name="user_id" value={ c.ID }/><button>Remove</button>
+					<input type="hidden" name="user_id" value={ c.ID }/><button class="btn">Remove</button>
 				</form>
 			</li>
 		}
 	</ul>
 	<form method="post" action={ repoURL(r, "/settings/collaborators") }>
-		<p><label>Username <input name="username" required/></label>
-			<label>Access <select name="access"><option value="read">Read</option><option value="write">Write</option></select></label>
-			<button>Add</button></p>
+		<p><label>Username <input class="field" name="username" required/></label>
+			<label>Access <select class="field" name="access"><option value="read">Read</option><option value="write">Write</option></select></label>
+			<button class="btn">Add</button></p>
 	</form>
 	<h2>Delete</h2>
 	<form method="post" action={ repoURL(r, "/settings/delete") }>
-		<p><label>Type { r.Name } to delete this repo permanently <input name="confirm" required autocomplete="off"/></label> <button>Delete repo</button></p>
+		<p><label>Type { r.Name } to delete this repo permanently <input class="field" name="confirm" required autocomplete="off"/></label> <button class="btn btn-evil">Delete repo</button></p>
 	</form>
 }
 
@@ -116,13 +98,13 @@ templ AdminRepos(list []dbq.ListAllReposRow, next string) {
 					<td>{ dateOr(r.Repo.PushedAt, "never") }</td>
 					<td>
 						if r.Repo.State == "disabled" {
-							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/enable") }><button>Enable</button></form>
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/enable") }><button class="btn">Enable</button></form>
 						} else {
-							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/disable") }><button>Disable</button></form>
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/disable") }><button class="btn">Disable</button></form>
 						}
 						<details>
 							<summary>Delete</summary>
-							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/delete") }><button>Delete { r.Owner }/{ r.Repo.Name } permanently</button></form>
+							<form method="post" action={ templ.URL("/-/admin/repos/" + r.Repo.ID + "/delete") }><button class="btn">Delete { r.Owner }/{ r.Repo.Name } permanently</button></form>
 						</details>
 					</td>
 				</tr>

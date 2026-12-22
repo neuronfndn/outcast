@@ -64,3 +64,10 @@ SELECT message FROM pull_problems WHERE repo_id = ? AND object_id = ?;
 
 -- name: UserNames :many
 SELECT id, username FROM users WHERE id IN (sqlc.slice(ids)) AND state <> 'deleted';
+
+-- name: OpenStacks :many
+SELECT * FROM stacks WHERE repo_id = ? AND open = 1 ORDER BY rowid DESC LIMIT 100;
+
+-- name: PullsInOpenStacks :many
+SELECT p.id, p.number, p.title, p.state, p.author_id, p.updated_at FROM pulls p JOIN stacks s ON s.repo_id = p.repo_id AND s.id = p.stack_id
+WHERE p.repo_id = ? AND s.open = 1;

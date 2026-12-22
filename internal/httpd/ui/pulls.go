@@ -132,3 +132,14 @@ func filesQuery(rev, from int) string {
 	}
 	return fmt.Sprintf("/files?rev=%d", rev)
 }
+
+func pullLine(p pull.Listed) string {
+	s := orDeleted(p.AuthorName) + ", " + p.Source + " into " + p.Target
+	if p.State != pull.Open {
+		s = p.State + ", " + s
+	}
+	if p.StackID != "" {
+		s += ", in a stack"
+	}
+	return s + ", updated " + date(p.UpdatedAt)
+}

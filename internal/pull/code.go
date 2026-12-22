@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neuronfndn/outcast/internal/cache"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitobj"
@@ -40,7 +41,7 @@ func (s *Service) commits(ctx context.Context, repoID, base, head string, max in
 		list []gitobj.Commit
 		more bool
 	}
-	r, err := through(s.cache, fmt.Sprint(repoID, " log ", base, head, max), func() (r result, size int, err error) {
+	r, err := cache.Through(s.cache, fmt.Sprint(repoID, " log ", base, head, max), func() (r result, size int, err error) {
 		oids, err := s.store.RevList(ctx, repoID, repo.RevQuery{From: base, To: head, Max: max + 1})
 		if err != nil {
 			return r, 0, err
@@ -80,7 +81,7 @@ func (s *Service) mergeBase(ctx context.Context, repoID, a, b string) (string, e
 	if a == b {
 		return a, nil
 	}
-	return through(s.cache, fmt.Sprint(repoID, " base ", a, b), func() (string, int, error) {
+	return cache.Through(s.cache, fmt.Sprint(repoID, " base ", a, b), func() (string, int, error) {
 		oid, err := s.store.MergeBase(ctx, repoID, a, b)
 		return oid, len(oid), err
 	})
@@ -90,7 +91,7 @@ func (s *Service) diff(ctx context.Context, repoID, from, to string, lines int) 
 	if from == to {
 		return nil, nil
 	}
-	return through(s.cache, fmt.Sprint(repoID, " diff ", from, to, lines), func() ([]diff.File, int, error) {
+	return cache.Through(s.cache, fmt.Sprint(repoID, " diff ", from, to, lines), func() ([]diff.File, int, error) {
 		p, err := s.store.Diff(ctx, repoID, from, to, repo.DiffOptions{Context: lines, Max: maxPatch})
 		if errors.Is(err, repo.ErrTooLarge) {
 			return nil, 0, errTooLarge
@@ -107,7 +108,7 @@ type merged struct {
 }
 
 func (s *Service) mergeTree(ctx context.Context, repoID, base, ours, theirs string) (merged, error) {
-	return through(s.cache, fmt.Sprint(repoID, " merge ", base, ours, theirs), func() (merged, int, error) {
+	return cache.Through(s.cache, fmt.Sprint(repoID, " merge ", base, ours, theirs), func() (merged, int, error) {
 		tree, conflicts, err := s.store.MergeTree(ctx, repoID, base, ours, theirs)
 		return merged{tree, conflicts}, len(strings.Join(conflicts, "")) + 100, err
 	})
@@ -126,7 +127,7 @@ func (s *Service) interdiff(ctx context.Context, repoID string, a, b Revision) (
 		files     []diff.File
 		conflicts []string
 	}
-	r, err := through(s.cache, fmt.Sprint(repoID, " interdiff ", a.Base, a.Head, b.Base, b.Head), func() (result, int, error) {
+	r, err := cache.Through(s.cache, fmt.Sprint(repoID, " interdiff ", a.Base, a.Head, b.Base, b.Head), func() (result, int, error) {
 		m, err := s.mergeTree(ctx, repoID, a.Base, b.Base, a.Head)
 		if err != nil {
 			return result{}, 0, err

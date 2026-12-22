@@ -104,7 +104,7 @@ func TestStackedReview(t *testing.T) {
 	ids := []string{amy.changeID("kelp", "HEAD~2"), amy.changeID("kelp", "HEAD~1"), amy.changeID("kelp", "HEAD")}
 	amy.git("kelp", "push", "-q", "origin", "topic")
 
-	amy.get(pulls+"/new?source=topic&target=main").want(t, 200, "3 commits", "Open a stack of 3 pull requests")
+	amy.get(pulls+"/new?source=topic&target=main").want(t, 200, "3 commits", "Open a stack of 3 push requests")
 	amy.post(pulls, "source", "topic", "target", "main", "stack", "1").want(t, 200, "#1 Add one", "<em>one</em>", "#2 Add two", "#3 Add three", "No conflicts with main")
 	amy.post(pulls, "source", "topic", "target", "main", "stack", "1").want(t, 422, "already open")
 
@@ -148,7 +148,7 @@ func TestStackedReview(t *testing.T) {
 	amy.git("kelp", "switch", "-q", "main")
 	amy.commit("kelp", "other.txt", "other\n", "Unrelated")
 	amy.git("kelp", "push", "-q", "origin", "main")
-	amy.merge(r, 1, "rebase").want(t, 200, "<strong>Merged</strong>")
+	amy.merge(r, 1, "rebase").want(t, 200, "Merged</strong>")
 	amy.git("kelp", "fetch", "-q")
 	if got := amy.git("kelp", "log", "--format=%s", "origin/main"); got != "Add one\nUnrelated\nStart" {
 		t.Errorf("main is\n%s", got)
@@ -161,7 +161,7 @@ func TestStackedReview(t *testing.T) {
 	}
 	amy.get(pulls+"/2").want(t, 200, "moved by a merge below it", "No longer in the stack (1)")
 	bob.get(pulls+"/2/files?rev=3&from=2").want(t, 200, "No changes.")
-	amy.merge(r, 3, "squash").want(t, 200, "<strong>Merged</strong>")
+	amy.merge(r, 3, "squash").want(t, 200, "Merged</strong>")
 	amy.git("kelp", "pull", "-q", "origin", "main")
 	if got := amy.git("kelp", "ls-files"); got != "base.txt\none.txt\nother.txt\nthree.txt\ntwo.txt" {
 		t.Errorf("files are\n%s", got)
@@ -253,11 +253,11 @@ func TestStackMatching(t *testing.T) {
 	d := amy.git("kelp", "rev-parse", "HEAD~2")
 	push(cc, d, b)
 	wantOrder(3, "2 4 3")
-	amy.get(pulls+"/1").want(t, 200, "<strong>Closed</strong>", "no longer in the stack", "about a")
+	amy.get(pulls+"/1").want(t, 200, "Closed</strong>", "no longer in the stack", "about a")
 	amy.post(pulls+"/1/reopen").want(t, 422, "dropped from its stack")
 	push(a, b, cc)
 	wantOrder(1, "3 2 1")
-	amy.get(pulls+"/1").want(t, 200, "<strong>Open</strong>", "back in the stack")
+	amy.get(pulls+"/1").want(t, 200, "Open</strong>", "back in the stack")
 
 	// Two commits with one ID: refused, naming both, and nothing changes.
 	id := amy.changeID("kelp", b)
@@ -292,9 +292,9 @@ func TestStackMatching(t *testing.T) {
 	amy.git("kelp", "push", "-q", "origin", "topic:copy")
 	amy.post(pulls, "source", "copy", "target", "main", "stack", "1").want(t, 422, "already belongs to #1")
 	// Closing one closes all; reopening brings all back.
-	amy.post(pulls+"/2/close").want(t, 200, "<strong>Closed</strong>")
+	amy.post(pulls+"/2/close").want(t, 200, "Closed</strong>")
 	amy.get(pulls).want(t, 200, "None.")
-	amy.post(pulls+"/3/reopen").want(t, 200, "<strong>Open</strong>")
+	amy.post(pulls+"/3/reopen").want(t, 200, "Open</strong>")
 	wantOrder(2, "3 2 1")
 	// A merged ID cannot be submitted again.
 	amy.merge(r, 1, "squash").want(t, 200)
@@ -363,7 +363,7 @@ func TestOrdinaryPull(t *testing.T) {
 	}
 	branch("m", "m1", "m2")
 	amy.git("kelp", "push", "-q", "origin", "m")
-	amy.get(pulls+"/new?source=m&target=main").want(t, 200, "has no change ID", "Open pull request")
+	amy.get(pulls+"/new?source=m&target=main").want(t, 200, "has no change ID", "Open push request")
 	open("m", "By merge") // #1
 	branch("s", "s1", "s2")
 	open("s", "By squash") // #2
@@ -374,7 +374,7 @@ func TestOrdinaryPull(t *testing.T) {
 	amy.merge(r, 3, "rebase").want(t, 200, "Merged")
 	amy.git("kelp", "switch", "-q", "main")
 	amy.git("kelp", "pull", "-q", "origin", "main")
-	want := "Add r2\nAdd r1\nBy squash (#2)\nMerge pull request #1 from m\nStart"
+	want := "Add r2\nAdd r1\nBy squash (#2)\nMerge push request #1 from m\nStart"
 	if got := amy.git("kelp", "log", "--first-parent", "--format=%s"); got != want {
 		t.Errorf("main is\n%s", got)
 	}
@@ -413,7 +413,7 @@ func TestOrdinaryPull(t *testing.T) {
 	amy.post(pulls+"/5/reopen").want(t, 200, "Open", head[:10])
 	// Edit, including the target branch.
 	amy.git("kelp", "push", "-q", "origin", "p:refs/heads/next")
-	amy.post(pulls+"/5/edit", "title", "New\ntitle", "body", "", "target", "next").want(t, 200, "New title", "into next")
+	amy.post(pulls+"/5/edit", "title", "New\ntitle", "body", "", "target", "next").want(t, 200, "New title", "into <code>next</code>")
 	amy.post(pulls+"/5/edit", "title", " ", "body", "").want(t, 422)
 	amy.post(pulls+"/5/edit", "title", "x", "target", "nope").want(t, 422)
 
@@ -448,7 +448,7 @@ func TestRestackConflict(t *testing.T) {
 	// Up to #2 is all or nothing.
 	amy.merge(r, 2, "rebase").want(t, 422, "#2 “b” conflicts with main in base.txt")
 	amy.merge(r, 1, "rebase").want(t, 200, "Merged")
-	amy.get(pulls+"/2").want(t, 200, "could not be moved onto main: #2 “b” conflicts in base.txt", "<strong>Open</strong>")
+	amy.get(pulls+"/2").want(t, 200, "could not be moved onto main: #2 “b” conflicts in base.txt", "Open</strong>")
 	amy.git("kelp", "fetch", "-q")
 	if got := amy.git("kelp", "rev-parse", "origin/topic"); got != old {
 		t.Error("the branch moved in spite of the conflict")
@@ -692,6 +692,6 @@ func TestConcurrentPulls(t *testing.T) {
 		t.Errorf("main has %v", files)
 	}
 	if got := c.row("SELECT count(*) FROM pulls WHERE state = 'merged' AND data LIKE '%\"Body\":\"hi\"%'"); got != fmt.Sprint(n) {
-		t.Errorf("%s pull requests are merged with their comment", got)
+		t.Errorf("%s push requests are merged with their comment", got)
 	}
 }

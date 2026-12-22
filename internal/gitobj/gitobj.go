@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,7 +27,9 @@ func New(typ string, data []byte) Object {
 	return Object{hex.EncodeToString(h.Sum(nil)), typ, data}
 }
 
-type Entry struct{ Name, OID string }
+// Entry is a line of a tree. Mode is set when reading: "40000" for a folder,
+// "120000" for a symbolic link, "160000" for a submodule, or a file.
+type Entry struct{ Name, OID, Mode string }
 
 // Tree makes a tree of plain files. Entries must be sorted by name.
 func Tree(entries []Entry) (Object, error) {
@@ -45,11 +48,11 @@ func ParseTree(data []byte) ([]Entry, error) {
 	var out []Entry
 	for len(data) > 0 {
 		head, rest, ok := bytes.Cut(data, []byte{0})
-		_, name, ok2 := strings.Cut(string(head), " ")
+		mode, name, ok2 := strings.Cut(string(head), " ")
 		if !ok || !ok2 || len(rest) < sha1.Size {
 			return nil, errors.New("malformed tree")
 		}
-		out = append(out, Entry{name, hex.EncodeToString(rest[:sha1.Size])})
+		out = append(out, Entry{name, hex.EncodeToString(rest[:sha1.Size]), mode})
 		data = rest[sha1.Size:]
 	}
 	return out, nil
@@ -156,6 +159,20 @@ func (c Commit) Body() string {
 func (c Commit) AuthorName() string {
 	n, _, _ := strings.Cut(c.Get("author"), " <")
 	return strings.ToValidUTF8(n, "\uFFFD")
+}
+
+// When is the commit date, or zero if it makes no sense.
+func (c Commit) When() time.Time {
+	v := c.Get("committer")
+	f := strings.Fields(v[strings.LastIndex(v, ">")+1:])
+	if len(f) == 0 {
+		return time.Time{}
+	}
+	n, err := strconv.ParseInt(f[0], 10, 64)
+	if err != nil || n <= 0 || n >= 1<<37 {
+		return time.Time{}
+	}
+	return time.Unix(n, 0)
 }
 
 // Ident formats an author or committer line.

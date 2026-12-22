@@ -2,34 +2,38 @@ package ui
 
 import "github.com/neuronfndn/outcast/internal/db/dbq"
 
+templ head(p Page) {
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>{ p.Title } · { p.Cast }</title>
+	<link rel="stylesheet" href={ asset("ubi.css") }/>
+	<link rel="stylesheet" href={ asset("style.css") }/>
+	<script src={ asset("page.js") } defer></script>
+	<script src={ asset("passkey.js") } defer></script>
+}
+
+templ star() {
+	<svg viewBox="0 0 127 78" aria-hidden="true"><path d="M61.800.91c.24-1.210 3.150-1.210 3.390 0l2 10.210c2.580 13.180 19.720 23.570 41.460 25.140l16.840 1.210c2.010.140 2.010 1.910 0 2.050l-16.840 1.210C86.910 42.300 69.770 52.690 67.190 65.870l-2 10.210c-.240 1.220-3.150 1.220-3.390 0l-2-10.210C57.220 52.690 40.080 42.300 18.340 40.730L1.500 39.520c-2-.140-2-1.910 0-2.050l16.840-1.210C40.080 34.690 57.220 24.300 59.800 11.120z"></path></svg>
+}
+
 templ Layout(p Page, body templ.Component) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
-			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<title>{ p.Title } · { p.Cast }</title>
-			<link rel="stylesheet" href={ asset("style.css") }/>
-			<script src={ asset("passkey.js") } defer></script>
+			@head(p)
 		</head>
-		<body>
-			<nav>
-				<a href="/">{ p.Cast }</a>
-				if p.User != "" {
-					| <a href="/-/settings">{ p.User }</a>
-					if p.Invite {
-						| <a href="/-/invites">Invites</a>
-					}
-					if p.Admin {
-						| <a href="/-/admin">Admin</a>
-					}
-					<form method="post" action="/-/logout"><button>Sign out</button></form>
-				} else {
-					| <a href="/-/login">Sign in</a>
-				}
-			</nav>
-			<main>
-				<h1>{ p.Title }</h1>
+		<body class="ubi shell">
+			<header class="bar">
+				<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
+					@star()
+				</a>
+				<span class="repo-name"><a href="/">{ p.Cast }</a></span>
+				<div class="bar-end">
+					@accountMenu(p)
+				</div>
+			</header>
+			<main class="page">
+				<h1 class="h2">{ p.Title }</h1>
 				@body
 			</main>
 		</body>
@@ -47,7 +51,7 @@ templ Welcome() {
 templ Home(notices []dbq.Notice, onePasskey bool, repos []dbq.ListReposForRow) {
 	for _, n := range notices {
 		<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }>
-			<p>{ n.Body } ({ date(n.CreatedAt) }) <button>Dismiss</button></p>
+			<p>{ n.Body } ({ date(n.CreatedAt) }) <button class="btn">Dismiss</button></p>
 		</form>
 	}
 	if onePasskey {
@@ -59,7 +63,7 @@ templ Home(notices []dbq.Notice, onePasskey bool, repos []dbq.ListReposForRow) {
 templ passkeyForm(base, mode, button string) {
 	<form data-passkey={ base } data-mode={ mode }>
 		{ children... }
-		<p><button>{ button }</button></p>
+		<p><button class="btn">{ button }</button></p>
 		<p role="status"></p>
 	</form>
 	<noscript>Passkeys need JavaScript.</noscript>
@@ -72,7 +76,7 @@ templ Signup(kind, code string) {
 	@passkeyForm("/-/signup", "create", "Create account with a passkey") {
 		<input type="hidden" name="kind" value={ kind }/>
 		<input type="hidden" name="code" value={ code }/>
-		<p><label>Username <input name="username" required maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label></p>
+		<p><label>Username <input class="field" name="username" required maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label></p>
 	}
 	<section data-codes hidden>
 		<h2>Save your recovery codes</h2>
@@ -109,22 +113,22 @@ templ NewPasskey(recovery bool) {
 		<p>Add a new passkey to finish recovering your account.</p>
 	}
 	@passkeyForm("/-/passkeys", "create", "Add passkey") {
-		<p><label>Name <input name="name" maxlength="100" placeholder="Laptop"/></label></p>
+		<p><label>Name <input class="field" name="name" maxlength="100" placeholder="Laptop"/></label></p>
 	}
 }
 
 templ Recover(mail bool) {
 	<h2>Use a recovery code</h2>
 	<form method="post" action="/-/recover/code">
-		<p><label>Username <input name="username" required autocapitalize="none"/></label></p>
-		<p><label>Recovery code <input name="code" required autocomplete="off" autocapitalize="none"/></label></p>
-		<p><button>Continue</button></p>
+		<p><label>Username <input class="field" name="username" required autocapitalize="none"/></label></p>
+		<p><label>Recovery code <input class="field" name="code" required autocomplete="off" autocapitalize="none"/></label></p>
+		<p><button class="btn">Continue</button></p>
 	</form>
 	if mail {
 		<h2>Use a confirmed email address</h2>
 		<form method="post" action="/-/recover/email">
-			<p><label>Email <input type="email" name="email" required/></label></p>
-			<p><button>Send link</button></p>
+			<p><label>Email <input class="field" type="email" name="email" required/></label></p>
+			<p><button class="btn">Send link</button></p>
 		</form>
 	}
 	<h2>Neither works?</h2>
@@ -133,11 +137,11 @@ templ Recover(mail bool) {
 
 templ RecoverLink(code string) {
 	<p>This signs you out everywhere and lets you add a new passkey.</p>
-	<form method="post" action={ templ.URL("/-/recover/" + code) }><button>Continue</button></form>
+	<form method="post" action={ templ.URL("/-/recover/" + code) }><button class="btn">Continue</button></form>
 }
 
 templ VerifyEmail(code string) {
-	<form method="post" action={ templ.URL("/-/verify-email/" + code) }><button>Confirm this address</button></form>
+	<form method="post" action={ templ.URL("/-/verify-email/" + code) }><button class="btn">Confirm this address</button></form>
 }
 
 templ Secret(msg, secret, back string) {
@@ -152,27 +156,27 @@ templ SettingsPage(s Settings) {
 		for _, p := range s.Passkeys {
 			<li>
 				{ p.Name }, added { date(p.Created.Unix()) }, last used { timeOr(p.LastUsed, "never") }
-				<form method="post" action={ templ.URL("/-/settings/passkeys/" + p.ID + "/remove") }><button>Remove</button></form>
+				<form method="post" action={ templ.URL("/-/settings/passkeys/" + p.ID + "/remove") }><button class="btn">Remove</button></form>
 			</li>
 		}
 	</ul>
 	<p><a href="/-/passkeys/new">Add a passkey</a></p>
 	<h2>Recovery codes</h2>
 	<p>{ num(s.CodesLeft) } unused.</p>
-	<form method="post" action="/-/settings/codes"><button>Replace all codes</button></form>
+	<form method="post" action="/-/settings/codes"><button class="btn">Replace all codes</button></form>
 	<h2>SSH keys</h2>
 	<ul>
 		for _, k := range s.Keys {
 			<li>
 				{ k.Name } <code>{ k.Fingerprint }</code>, last used { dateOr(k.LastUsedAt, "never") }
-				<form method="post" action={ templ.URL("/-/settings/keys/" + k.ID + "/remove") }><button>Remove</button></form>
+				<form method="post" action={ templ.URL("/-/settings/keys/" + k.ID + "/remove") }><button class="btn">Remove</button></form>
 			</li>
 		}
 	</ul>
 	<form method="post" action="/-/settings/keys">
-		<p><label>Name <input name="name" maxlength="100"/></label></p>
-		<p><label>Public key <textarea name="key" required rows="3" cols="60" spellcheck="false"></textarea></label></p>
-		<p><button>Add SSH key</button></p>
+		<p><label>Name <input class="field" name="name" maxlength="100"/></label></p>
+		<p><label>Public key <textarea class="field" name="key" required rows="3" cols="60" spellcheck="false"></textarea></label></p>
+		<p><button class="btn">Add SSH key</button></p>
 	</form>
 	<h2>Access tokens</h2>
 	<p>For Git over HTTPS.</p>
@@ -180,15 +184,15 @@ templ SettingsPage(s Settings) {
 		for _, t := range s.Tokens {
 			<li>
 				{ t.Name } ({ t.Scope }), expires { dateOr(t.ExpiresAt, "never") }, last used { dateOr(t.LastUsedAt, "never") }
-				<form method="post" action={ templ.URL("/-/settings/tokens/" + t.ID + "/remove") }><button>Revoke</button></form>
+				<form method="post" action={ templ.URL("/-/settings/tokens/" + t.ID + "/remove") }><button class="btn">Revoke</button></form>
 			</li>
 		}
 	</ul>
 	<form method="post" action="/-/settings/tokens">
-		<p><label>Name <input name="name" required maxlength="100"/></label></p>
-		<p><label>Access <select name="scope"><option value="repo:read">Read repos</option><option value="repo:write">Read and write repos</option></select></label></p>
-		<p><label>Days until it expires, 0 for never <input name="days" type="number" min="0" max="3650" value="90"/></label></p>
-		<p><button>Create token</button></p>
+		<p><label>Name <input class="field" name="name" required maxlength="100"/></label></p>
+		<p><label>Access <select class="field" name="scope"><option value="repo:read">Read repos</option><option value="repo:write">Read and write repos</option></select></label></p>
+		<p><label>Days until it expires, 0 for never <input class="field" name="days" type="number" min="0" max="3650" value="90"/></label></p>
+		<p><button class="btn">Create token</button></p>
 	</form>
 	if s.Mail {
 		<h2>Email</h2>
@@ -200,25 +204,25 @@ templ SettingsPage(s Settings) {
 					if e.VerifiedAt == nil {
 						(not confirmed)
 					}
-					<form method="post" action={ templ.URL("/-/settings/emails/" + e.ID + "/remove") }><button>Remove</button></form>
+					<form method="post" action={ templ.URL("/-/settings/emails/" + e.ID + "/remove") }><button class="btn">Remove</button></form>
 				</li>
 			}
 		</ul>
 		<form method="post" action="/-/settings/emails">
-			<p><label>Email <input type="email" name="email" required/></label> <button>Add</button></p>
+			<p><label>Email <input class="field" type="email" name="email" required/></label> <button class="btn">Add</button></p>
 		</form>
 	}
 	<h2>Sessions</h2>
-	<form method="post" action="/-/settings/logout-others"><button>Sign out everywhere else</button></form>
+	<form method="post" action="/-/settings/logout-others"><button class="btn">Sign out everywhere else</button></form>
 }
 
 templ inviteForm(mail bool) {
 	<form method="post" action="/-/invites">
-		<p><label>Who is it for? <input name="note" maxlength="100"/></label></p>
+		<p><label>Who is it for? <input class="field" name="note" maxlength="100"/></label></p>
 		if mail {
-			<p><label>Email it to (optional) <input type="email" name="email"/></label></p>
+			<p><label>Email it to (optional) <input class="field" type="email" name="email"/></label></p>
 		}
-		<p><button>Create invite link</button></p>
+		<p><button class="btn">Create invite link</button></p>
 	</form>
 }
 
@@ -229,7 +233,7 @@ templ Invites(list []dbq.Invite, mail bool, now int64) {
 			<li>
 				{ i.Note }: { inviteState(i, now) }
 				if inviteOpen(i, now) {
-					<form method="post" action={ templ.URL("/-/invites/" + i.ID + "/revoke") }><button>Revoke</button></form>
+					<form method="post" action={ templ.URL("/-/invites/" + i.ID + "/revoke") }><button class="btn">Revoke</button></form>
 				}
 			</li>
 		}

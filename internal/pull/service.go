@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/cache"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
@@ -56,12 +57,12 @@ type Service struct {
 	log      *slog.Logger
 	wake     func()
 	locks    locks
-	cache    *cache
+	cache    *cache.Cache
 }
 
 func New(d *db.DB, repos *repo.Manager, store repo.Store, st *settings.Store, cfg *config.Config, log *slog.Logger, wake func()) *Service {
 	return &Service{db: d, repos: repos, store: store, settings: st, host: cfg.Host(), log: log, wake: wake,
-		locks: locks{m: map[string]*lock{}}, cache: newCache(32 << 20)}
+		locks: locks{m: map[string]*lock{}}, cache: cache.New(32 << 20)}
 }
 
 // locks lets one writer at a time change the pull requests of a repo.
@@ -197,7 +198,7 @@ func (b *batch) pull(p *Pull, actions ...Action) error {
 		return errNewer
 	}
 	if p.Changes >= maxChanges || p.Bytes >= maxBytes {
-		return fail.Invalid("This pull request has reached its size limit.")
+		return fail.Invalid("This push request has reached its size limit.")
 	}
 	old := p.Tip
 	c, err := b.change(kindPull, old, actions)
@@ -227,7 +228,7 @@ func (b *batch) stack(st *Stack, a Action) error {
 
 const errMoved = fail.Invalid("Someone changed this at the same moment. Reload the page and try again.")
 
-const errNewer = fail.Invalid("This pull request was changed by a newer version of Outcast, so this Cast can only show it.")
+const errNewer = fail.Invalid("This push request was changed by a newer version of Outcast, so this Cast can only show it.")
 
 // commit writes to Git, then to the index. If the server stops in between, the
 // repo stays marked and Reconcile indexes it again.

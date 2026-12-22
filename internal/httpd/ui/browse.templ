@@ -1,0 +1,328 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+templ tab(n RepoNav, t Tab, rest, iconName, label string) {
+	<a
+		href={ repoURL(n.Repo, rest) }
+		if n.Tab == t {
+			aria-current="page"
+		}
+	>
+		@icon(iconName)
+		{ label }
+	</a>
+}
+
+templ copyField(label, value string) {
+	<label>{ label }</label>
+	<div class="copy">
+		<input class="field" readonly value={ value } aria-label={ label }/>
+		<button type="button" class="btn btn-small" data-copy hidden aria-label={ "Copy the address for " + label }>
+			@icon("copy")
+		</button>
+	</div>
+}
+
+templ RepoShell(p Page, n RepoNav, body templ.Component) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			@head(p)
+		</head>
+		<body class={ "ubi", "shell", templ.KV("shell-fill", n.Fill) }>
+			<header class="bar">
+				<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
+					@star()
+				</a>
+				<h1 class="repo-name">
+					<span>{ n.Repo.Owner }</span><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
+					if n.Repo.Private == 1 {
+						<span class="private" title="Private">
+							@icon("lock")
+							<span class="sr">Private</span>
+						</span>
+					}
+				</h1>
+				<nav class="tabs" aria-label="Repo">
+					@tab(n, TabCode, "", "code", "Code")
+					@tab(n, TabBranches, "/branches", "branch", "Branches")
+					@tab(n, TabPulls, "/pulls", "push", "Push Requests")
+					@tab(n, TabStacks, "/stacks", "stack", "Stacks")
+					if n.Repo.Access >= repo.Own {
+						@tab(n, TabSettings, "/settings", "settings", "Settings")
+					}
+				</nav>
+				<div class="bar-end">
+					<details class="menu">
+						<summary class="btn btn-small btn-active">
+							Clone
+							@icon("down")
+						</summary>
+						<div class="menu-body clone">
+							@copyField("SSH", n.Clone.SSH)
+							@copyField("HTTPS", n.Clone.HTTP)
+							<p class="caption">Over HTTPS, use an <a href="/-/settings">access token</a> as the password.</p>
+						</div>
+					</details>
+					@accountMenu(p)
+				</div>
+			</header>
+			<main class={ templ.KV("page", !n.Fill), templ.KV("fill", n.Fill) }>
+				@body
+			</main>
+		</body>
+	</html>
+}
+
+templ accountMenu(p Page) {
+	if p.User == "" {
+		<a class="btn btn-small" href="/-/login">Sign in</a>
+	} else {
+		<details class="menu">
+			<summary class="btn btn-small" aria-label={ "Account of " + p.User } title={ p.User }>
+				@icon("person")
+			</summary>
+			<div class="menu-body">
+				<span class="caption">{ p.User }</span>
+				<a href="/">Your repos</a>
+				<a href="/-/settings">Account settings</a>
+				if p.Invite {
+					<a href="/-/invites">Invites</a>
+				}
+				if p.Admin {
+					<a href="/-/admin">Admin</a>
+				}
+				<form method="post" action="/-/logout"><button>Sign out</button></form>
+			</div>
+		</details>
+	}
+}
+
+templ branchPicker(r *repo.Repo, list []browse.Branch, current string, url func(branch string) templ.SafeURL) {
+	<details class="menu menu-left">
+		<summary>
+			@icon("branch")
+			<span class="clip">{ text(current) }</span>
+			@icon("updown")
+		</summary>
+		<div class="menu-body">
+			for _, b := range firstBranches(list) {
+				<a
+					href={ url(b.Name) }
+					if b.Name == current {
+						aria-current="true"
+					}
+				>{ text(b.Name) }</a>
+			}
+			<a class="caption" href={ repoURL(r, "/branches") }>All branches</a>
+		</div>
+	</details>
+}
+
+templ RepoEmpty(r *repo.Repo, u CloneURLs) {
+	<h2 class="h3">Nothing here yet</h2>
+	if r.Access >= repo.Write {
+		<p>Push your first branch:</p>
+		<pre class="block">git remote add origin { u.SSH }{ "\n" }git push -u origin main</pre>
+		<p>Or clone the empty repo:</p>
+		<pre class="block">git clone { u.SSH }</pre>
+	} else {
+		<p>Nobody has pushed to this repo so far.</p>
+	}
+}
+
+templ RepoCode(r *repo.Repo, v *browse.View, source bool) {
+	<div class="subbar">
+		@branchPicker(r, v.Branches, v.Branch.Name, func(b string) templ.SafeURL { return fileURL(r, b, "") })
+		<a href={ commitsURL(r, v.Branch.Name, 1) }>
+			@icon("commits")
+			Commits
+		</a>
+	</div>
+	<div class={ "code", templ.KV("has-path", v.Path != "") }>
+		<nav class="files" aria-label="Files" data-files={ r.ID }>
+			<h2>Files</h2>
+			<ul>
+				for _, w := range v.Rows {
+					@fileRow(r, v, w)
+				}
+			</ul>
+		</nav>
+		<div class="content">
+			if v.Folder && v.Path != "" {
+				<div class="content-head"><h2>
+					@crumbs(r, v)
+				</h2></div>
+				<ul class="listing">
+					for _, w := range v.Entries {
+						@fileRow(r, v, w)
+					}
+				</ul>
+			}
+			if v.File != nil {
+				@fileContent(r, v, v.File, source)
+			} else if v.Path == "" {
+				<div class="empty"><p>This repo has no README. Choose a file to look at it.</p></div>
+			}
+		</div>
+	</div>
+}
+
+templ fileRow(r *repo.Repo, v *browse.View, w browse.Row) {
+	<li class={ rowClass(w) }>
+		if w.Hidden > 0 {
+			<span class="caption">and { num(int64(w.Hidden)) } more</span>
+		} else {
+			<a
+				href={ rowURL(r, v, w) }
+				if w.Current {
+					aria-current="page"
+				}
+				if w.Kind == browse.Folder {
+					class="is-folder"
+				}
+			>
+				if w.Kind == browse.Folder {
+					@icon("chevron")
+				}
+				@icon(rowIcon(w))
+				<span>{ text(w.Name) }</span>
+			</a>
+		}
+	</li>
+}
+
+templ crumbs(r *repo.Repo, v *browse.View) {
+	for _, w := range v.Rows {
+		if w.Open && !w.Current {
+			<a href={ fileURL(r, v.Branch.Name, w.Path) }>{ text(w.Name) }</a><i>/</i>
+		} else if w.Current {
+			<span>{ text(w.Name) }</span>
+		}
+	}
+}
+
+templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, source bool) {
+	<div class="content-head">
+		<h2>
+			if v.Folder {
+				<span>{ text(f.Name()) }</span>
+			} else {
+				@crumbs(r, v)
+			}
+		</h2>
+		if f.HTML != "" {
+			<nav class="segments" aria-label="View">
+				<a
+					href={ fileURL(r, v.Branch.Name, f.Path) }
+					if !source {
+						aria-current="true"
+					}
+				>Preview</a>
+				<a
+					href={ fileURL(r, v.Branch.Name, f.Path) + "?view=code" }
+					if source {
+						aria-current="true"
+					}
+				>Code</a>
+			</nav>
+		} else if f.Kind == browse.File && !f.TooLarge {
+			<span class="caption">
+				if !f.Binary && f.Size > 0 {
+					{ plural(f.Lines, "line") },
+				}
+				{ size(int64(f.Size)) }
+			</span>
+		}
+	</div>
+	if f.Kind == browse.Submodule {
+		<div class="empty"><p>This is another repo, at commit <code>{ f.Text }</code>.</p></div>
+	} else if f.Kind == browse.Link {
+		<div class="empty"><p>This is a link to <code>{ f.Text }</code>.</p></div>
+	} else if f.TooLarge {
+		<div class="empty"><p>This file is too large to show here. Clone the repo to look at it.</p></div>
+	} else if f.Binary {
+		<div class="empty"><p>This file is not text, so it cannot be shown here.</p></div>
+	} else if f.Size == 0 {
+		<div class="empty"><p>This file is empty.</p></div>
+	} else if f.HTML != "" && !source {
+		<article class="prose">
+			@templ.Raw(f.HTML)
+		</article>
+	} else {
+		<div class="source" data-source={ text(f.Name()) }>
+			<pre class="numbers" aria-hidden="true">{ lineNumbers(f.Lines) }</pre>
+			<pre class="text" tabindex="0">{ "\n" + f.Text }</pre>
+		</div>
+		<script src={ asset("diff/file.js") } type="module"></script>
+	}
+}
+
+templ commitRow(c gitobj.Commit) {
+	<li>
+		<div>
+			<strong>{ c.Subject() }</strong>
+			<span class="caption">{ commitLine(c) }</span>
+		</div>
+		<code>{ c.OID[:10] }</code>
+	</li>
+}
+
+templ RepoCommits(r *repo.Repo, l *browse.Log) {
+	<div class="page-head">
+		<h2 class="h3">Commits</h2>
+		@branchPicker(r, l.Branches, l.Branch.Name, func(b string) templ.SafeURL { return commitsURL(r, b, 1) })
+	</div>
+	if len(l.Commits) == 0 {
+		<p>There are no more commits.</p>
+	}
+	<ul class="list">
+		for _, c := range l.Commits {
+			@commitRow(c)
+		}
+	</ul>
+	<p class="pager">
+		if l.Page > 1 {
+			<a class="btn btn-small" href={ commitsURL(r, l.Branch.Name, l.Page-1) }>Newer</a>
+		}
+		if l.More {
+			<a class="btn btn-small" href={ commitsURL(r, l.Branch.Name, l.Page+1) }>Older</a>
+		}
+	</p>
+}
+
+templ RepoBranches(r *repo.Repo, tips []browse.Tip, total int) {
+	<div class="page-head"><h2 class="h3">Branches</h2></div>
+	if len(tips) == 0 {
+		<p>No branches yet. They show up here when someone pushes.</p>
+	}
+	<ul class="list">
+		for _, t := range tips {
+			<li>
+				<div>
+					<strong><a href={ fileURL(r, t.Name, "") }>{ text(t.Name) }</a></strong>
+					if t.Default {
+						<span class="tag">default</span>
+					}
+					<span class="caption">
+						if t.Commit.OID != "" {
+							{ t.Commit.Subject() } · { commitLine(t.Commit) }
+						}
+					</span>
+				</div>
+				<a class="quiet" href={ commitsURL(r, t.Name, 1) }>Commits</a>
+				if !t.Default && r.Access >= repo.Write {
+					<a class="btn btn-small" href={ templ.URL("/" + r.Path() + "/pulls/new?" + query("source", t.Name, "target", tips[0].Name)) }>Open push request</a>
+				}
+			</li>
+		}
+	</ul>
+	if total > len(tips) {
+		<p class="caption">Showing { num(int64(len(tips))) } of { num(int64(total)) } branches.</p>
+	}
+}

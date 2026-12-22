@@ -2,6 +2,7 @@
 // text and each comment thread as HTML, so it also works without this script.
 import { FileDiff, getFiletypeFromFileName, processFile } from "@pierre/diffs";
 import { bundledLanguages } from "./langs.js";
+import { pageBackground } from "./look.js";
 
 const sideOf = { old: "deletions", new: "additions" };
 
@@ -43,6 +44,7 @@ function draw(file) {
 
   const canComment = file.querySelector("details[data-comment]") !== null;
   const view = new FileDiff({
+    unsafeCSS: pageBackground,
     diffStyle: "unified",
     disableFileHeader: true,
     overflow: "wrap",

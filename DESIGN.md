@@ -2,13 +2,14 @@
 
 Outcast's look comes from **Universal Basic Interface 1.0 (UBI)**, a UI kit in Figma by Neuron. This file and `docs/design/` hold everything from it, so **don't call Figma for anything on that page**. Call it again only if the page itself changes.
 
-Status: the kit is recorded and translated to CSS. No Outcast screen uses it yet. The screens wait for reference designs from other Git forges.
+Status: the repo pages use it, see [The repo pages](#the-repo-pages). Home, profile, organization and settings pages only have the basic look and still need a design.
 
 ## Where things are
 
 | File | What it is |
 |---|---|
-| [docs/design/ubi.css](docs/design/ubi.css) | The kit as CSS, light and dark. The source of truth for values. |
+| [internal/httpd/static/ubi.css](internal/httpd/static/ubi.css) | The kit as CSS, light and dark. The source of truth for values. |
+| [internal/httpd/static/style.css](internal/httpd/static/style.css) | The pages of Outcast on top of the kit. |
 | [docs/design/ui-kit.html](docs/design/ui-kit.html) | Every component in both themes. Open it in a browser. |
 | `docs/design/reference/ubi-page.png` | The whole Figma page at full size. Page point (x, y) is at pixel (x, y + 607). |
 | `docs/design/reference/*.png` | Close-ups: type and colours, buttons and inputs, controls, dialogs, search, experiments. |
@@ -126,9 +127,10 @@ These are not in Figma. The ones marked "ours" are already in `ubi.css` and can 
 | Light normal button | Based on the light grey experiment `1738:132` |
 | Light inputs and chips (the light panel is empty) | Ours |
 | Input error, multi-line input, dropdown | To design |
-| Tabs, navigation, tables, lists, badges, avatars, tooltips, menus, alerts, empty states | To design, using the screens you choose as reference |
-| Code, diffs, file tree | To design |
-| Small button for dense places | To design. 42 high is large for a toolbar or a diff |
+| Tabs, menus, lists, state tags, two-way switch (Preview / Code) | Ours, in `style.css`: `.tabs`, `.menu`, `.list`, `.tag`, `.segments` |
+| Code, file list | Ours, flat: `.source`, `.files` |
+| Small button for dense places | Ours: `.btn-small`, 34 high, corner 12 |
+| Avatars, tooltips, alerts | To design |
 
 ## Readability problems to decide on
 
@@ -143,10 +145,22 @@ Normal text should have a contrast of at least 4.5:1.
 | Secondary text, dark | 4.35 | Almost enough |
 | Light orange, yellow, green, blue, red as text | 2.9 to 3.8 | Use for icons and dots, not small text |
 
+## The repo pages
+
+The layout follows GitCafe's repo page, in the kit's colours and controls.
+
+- **Top bar:** star (home), `owner / repo`, tabs, then Clone (the black or silver main button) and the account menu.
+- **Tabs, in this order:** Code, Branches, Push Requests, Stacks, Settings. Settings only shows for people who can change them. There are no tabs for things Outcast does not have.
+- **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
+- **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Markdown has a Preview / Code switch.
+- **Other tabs** are one centred column, 1040 wide.
+- **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
+- **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
+
 ## Using it in Outcast
 
-- **Fonts:** serve them from the Cast, never from Google or another site. The page security policy in `internal/httpd/httpd.go` blocks all fonts today, so it needs `font-src 'self'`. Check each font's licence when adding it. Ship Inter as one variable WOFF2 file; add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.
-- **No inline styles** outside the diff page; the same policy blocks them. A slider's `--value` must be set from a script.
+- **Fonts:** serve them from the Cast, never from Google or another site. Inter is in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the 48 kB Latin file, and the second one only for letters outside it. Check each font's licence when adding it. Add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.
+- **No inline styles** outside the diff and file pages; the page security policy in `internal/httpd/httpd.go` blocks them. A slider's `--value` must be set from a script.
 - **Light and dark** both come from `light-dark()`, so one stylesheet covers both and follows the system setting. It needs browsers from 2024 or later.
 - **Weak servers:** this is plain CSS with no images, so the server only sends one small file that browsers then keep.
 - **File tree** (`@pierre/trees`): theme it with its `--trees-*-override` variables: background `--bg`, text `--text`, accent `--blue`, and the git colours from green, yellow and red.

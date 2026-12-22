@@ -102,7 +102,7 @@ func (m *merger) join(ctx context.Context, base, head string, p *Pull) error {
 	}
 	m.push(gitobj.Commit{
 		Headers: []gitobj.Header{{Key: "tree", Value: tree}, {Key: "parent", Value: m.tip}, {Key: "parent", Value: head}, {Key: "author", Value: m.who}, {Key: "committer", Value: m.who}},
-		Message: fmt.Sprintf("Merge pull request #%d from %s\n\n%s\n", p.Number, p.Source, p.Title),
+		Message: fmt.Sprintf("Merge push request #%d from %s\n\n%s\n", p.Number, p.Source, p.Title),
 	})
 	return nil
 }
@@ -148,7 +148,7 @@ func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 			return err
 		}
 		if p.State != Open {
-			return fail.Invalidf("This pull request is %s.", p.State)
+			return fail.Invalidf("This push request is %s.", p.State)
 		}
 		if p.Last().Head != head {
 			return fail.Invalid("There is a newer revision. Look at it before you merge.")
@@ -228,7 +228,7 @@ func (s *Service) mergeOne(ctx context.Context, m *merger, p *Pull, method, targ
 	return m.b.commit(ctx, repo.RefUpdate{Ref: heads + p.Target, Old: target, New: m.tip})
 }
 
-const errNothing = fail.Invalid("The target branch already contains these changes. Close this pull request instead.")
+const errNothing = fail.Invalid("The target branch already contains these changes. Close this push request instead.")
 
 // mergeStack merges from the bottom up to p, all or nothing, and then moves
 // the changes above onto the result.

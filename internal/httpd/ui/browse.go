@@ -1,0 +1,122 @@
+package ui
+
+import (
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+// Tab is a section of a repo.
+type Tab string
+
+const (
+	TabCode     Tab = "code"
+	TabBranches Tab = "branches"
+	TabPulls    Tab = "pulls"
+	TabStacks   Tab = "stacks"
+	TabSettings Tab = "settings"
+)
+
+// RepoNav is what the frame around every page of a repo needs.
+type RepoNav struct {
+	Repo  *repo.Repo
+	Tab   Tab
+	Clone CloneURLs
+	// Fill makes the page as tall as the window, with parts that scroll.
+	Fill bool
+}
+
+func fileURL(r *repo.Repo, branch, file string) templ.SafeURL {
+	return templ.SafeURL(browse.TreeURL(r, branch, file))
+}
+
+func commitsURL(r *repo.Repo, branch string, page int) templ.SafeURL {
+	u := "/" + r.Path() + "/commits/" + browse.Escape(branch)
+	if page > 1 {
+		u += "?page=" + strconv.Itoa(page)
+	}
+	return templ.SafeURL(u)
+}
+
+// rowURL closes the folder that is being shown when it is chosen again.
+func rowURL(r *repo.Repo, v *browse.View, w browse.Row) templ.SafeURL {
+	if w.Open && w.Current {
+		if up := path.Dir(w.Path); up != "." {
+			return fileURL(r, v.Branch.Name, up)
+		}
+		return fileURL(r, v.Branch.Name, "")
+	}
+	return fileURL(r, v.Branch.Name, w.Path)
+}
+
+func rowClass(w browse.Row) string {
+	s := "row depth-" + strconv.Itoa(min(w.Depth, 12))
+	if w.Open {
+		s += " is-open"
+	}
+	return s
+}
+
+func rowIcon(w browse.Row) string {
+	switch w.Kind {
+	case browse.Folder, browse.Submodule:
+		return "folder"
+	case browse.Link:
+		return "link"
+	}
+	switch strings.ToLower(path.Ext(w.Name)) {
+	case ".md", ".markdown", ".txt":
+		return "book"
+	}
+	if strings.HasPrefix(strings.ToUpper(w.Name), "LICEN") {
+		return "book"
+	}
+	return "file"
+}
+
+func text(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
+
+func lineNumbers(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		b.WriteString(strconv.Itoa(i))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func day(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2 Jan 2006")
+}
+
+func commitLine(c gitobj.Commit) string {
+	if c.OID == "" {
+		return ""
+	}
+	s := c.AuthorName()
+	if d := day(c.When()); d != "" {
+		s += ", " + d
+	}
+	return s
+}
+
+func firstBranches(list []browse.Branch) []browse.Branch { return list[:min(len(list), 100)] }
+
+func query(kv ...string) string {
+	v := url.Values{}
+	for i := 0; i < len(kv); i += 2 {
+		v.Set(kv[i], kv[i+1])
+	}
+	return v.Encode()
+}

@@ -67,7 +67,10 @@ func (s *Store) ReadObjects(ctx context.Context, rid string, oids []string, max 
 
 func (s *Store) RevList(ctx context.Context, rid string, q repo.RevQuery) ([]string, error) {
 	oids := []string{q.To}
-	args := []string{"rev-list", "--topo-order", "--max-count=" + strconv.Itoa(q.Max)}
+	args := []string{"rev-list", "--max-count=" + strconv.Itoa(q.Max), "--skip=" + strconv.Itoa(q.Skip)}
+	if !q.ByDate {
+		args = append(args, "--topo-order")
+	}
 	if q.FirstParent {
 		args = append(args, "--first-parent")
 	}

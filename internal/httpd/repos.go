@@ -3,6 +3,9 @@ package httpd
 import (
 	"net"
 	"net/http"
+	"strings"
+
+	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
@@ -15,7 +18,10 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 		m.HandleFunc("POST /{owner}/{repo}/"+string(svc), s.git(func(*http.Request) string { return string(svc) }, s.gitService))
 	}
 	m.HandleFunc("GET /{$}", s.page(s.home))
-	m.HandleFunc("GET /{owner}/{repo}", s.page(s.repo(repo.Read, s.repoPage)))
+	m.HandleFunc("GET /{owner}/{repo}", s.gitPage(repo.Read, s.repoPage))
+	m.HandleFunc("GET /{owner}/{repo}/tree/{rest...}", s.gitPage(repo.Read, s.repoPage))
+	m.HandleFunc("GET /{owner}/{repo}/commits/{branch...}", s.gitPage(repo.Read, s.repoCommits))
+	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
 	s.pullRoutes(m)
@@ -62,7 +68,59 @@ func (s *Server) repoCreate(c *reqCtx) error {
 }
 
 func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
-	return s.render(c, r.Path(), ui.RepoPage(r, s.clone(r)))
+	v, err := s.Browse.Open(c.ctx(), r, strings.TrimSuffix(c.r.PathValue("rest"), "/"))
+	if err != nil {
+		return err
+	}
+	if len(v.Branches) == 0 {
+		return s.renderRepo(c, r, ui.TabCode, r.Path(), ui.RepoEmpty(r, s.clone(r)))
+	}
+	title := r.Path()
+	if v.Path != "" {
+		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
+	}
+	source := c.r.URL.Query().Get("view") == "code"
+	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || source) {
+		s.allowInlineStyles(c)
+	}
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, source))
+}
+
+func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {
+	page, err := count(c.r.URL.Query().Get("page"))
+	if err != nil {
+		return err
+	}
+	l, err := s.Browse.Log(c.ctx(), r, c.r.PathValue("branch"), page)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabCode, r.Path()+" commits", ui.RepoCommits(r, l))
+}
+
+func (s *Server) repoBranches(c *reqCtx, r *repo.Repo) error {
+	tips, total, err := s.Browse.Branches(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabBranches, r.Path()+" branches", ui.RepoBranches(r, tips, total))
+}
+
+// gitPage wraps repo pages that can start Git processes.
+func (s *Server) gitPage(need repo.Access, h func(*reqCtx, *repo.Repo) error) http.HandlerFunc {
+	return s.page(s.repo(need, func(c *reqCtx, r *repo.Repo) error {
+		// After the access check, so that being limited reveals nothing.
+		return s.limit(s.limits.compare, func(c *reqCtx) error { return h(c, r) })(c)
+	}))
+}
+
+// renderRepo puts a page into the frame of its repo.
+func (s *Server) renderRepo(c *reqCtx, r *repo.Repo, tab ui.Tab, title string, body templ.Component) error {
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: tab, Clone: s.clone(r)}, title, body)
+}
+
+func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Component) error {
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
 }
 
 func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
@@ -70,7 +128,7 @@ func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, r.Path()+" settings", ui.RepoSettings(r, list))
+	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list))
 }
 
 func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {

@@ -21,6 +21,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
@@ -40,6 +41,7 @@ type Deps struct {
 	GitLimit *ratelimit.Limiter // shared with SSH
 	Repos    *repo.Manager
 	Pulls    *pull.Service
+	Browse   *browse.Service
 	Health   func(ctx context.Context) ui.Health
 }
 
@@ -359,12 +361,16 @@ func (s *Server) render(c *reqCtx, title string, body templ.Component) error {
 }
 
 func (s *Server) renderStatus(c *reqCtx, status int, title string, body templ.Component) error {
+	return s.write(c, status, title, func(p ui.Page) templ.Component { return ui.Layout(p, body) })
+}
+
+func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) templ.Component) error {
 	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
 	if c.sess != nil && !c.sess.Recovery {
 		p.User, p.Admin, p.Invite = c.sess.User.Username, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page
-	if err := ui.Layout(p, body).Render(c.ctx(), &b); err != nil {
+	if err := frame(p).Render(c.ctx(), &b); err != nil {
 		s.Log.Error("render", "title", title, "err", err)
 		http.Error(c.w, "Something went wrong.", http.StatusInternalServerError)
 		return nil
@@ -382,7 +388,14 @@ func (c *reqCtx) redirect(to string) error {
 }
 
 func csp(style string) string {
-	return "default-src 'none'; script-src 'self'; style-src " + style + "; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	return "default-src 'none'; script-src 'self'; style-src " + style + "; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+}
+
+// allowInlineStyles is for pages with the code viewer, which sets its colors
+// that way. Scripts, images and connections stay limited to this Cast, so
+// styles have nowhere to send data.
+func (s *Server) allowInlineStyles(c *reqCtx) {
+	c.w.Header().Set("Content-Security-Policy", csp("'self' 'unsafe-inline'"))
 }
 
 func secure(https bool, next http.Handler) http.Handler {

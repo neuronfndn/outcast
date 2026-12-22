@@ -45,6 +45,52 @@ func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int6
 	return out, err
 }
 
+// StackListed is an open stack in a list.
+type StackListed struct {
+	Target, Source string
+	AuthorName     string
+	Rows           []StackRow // bottom first
+	UpdatedAt      int64
+}
+
+// Stacks lists the newest open stacks.
+func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, error) {
+	stacks, err := s.db.Read().OpenStacks(ctx, r.ID)
+	if err != nil || len(stacks) == 0 {
+		return nil, err
+	}
+	rows, err := s.db.Read().PullsInOpenStacks(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	pulls, ids := map[string]dbq.PullsInOpenStacksRow{}, map[string]bool{}
+	for _, p := range rows {
+		pulls[p.ID], ids[p.AuthorID] = p, true
+	}
+	names, err := s.Names(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []StackListed
+	for _, row := range stacks {
+		st, err := loadStack(row)
+		if err != nil {
+			return nil, err
+		}
+		l := StackListed{Target: st.Target, Source: st.Source}
+		for _, e := range st.Entries {
+			if p, ok := pulls[e.Pull]; ok {
+				l.Rows = append(l.Rows, StackRow{Number: p.Number, Title: p.Title, State: p.State})
+				l.AuthorName, l.UpdatedAt = names[p.AuthorID], max(l.UpdatedAt, p.UpdatedAt)
+			}
+		}
+		if len(l.Rows) > 0 {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
 // Proposal is what a new pull request would contain.
 type Proposal struct {
 	Branches       []string

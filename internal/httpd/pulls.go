@@ -12,12 +12,7 @@ import (
 )
 
 func (s *Server) pullRoutes(m *http.ServeMux) {
-	page := func(need repo.Access, h func(*reqCtx, *repo.Repo) error) http.HandlerFunc {
-		return s.page(s.repo(need, func(c *reqCtx, r *repo.Repo) error {
-			// After the access check, so that being limited reveals nothing.
-			return s.limit(s.limits.compare, func(c *reqCtx) error { return h(c, r) })(c)
-		}))
-	}
+	page := s.gitPage
 	post := func(need repo.Access, h func(*reqCtx, *repo.Repo) error) http.HandlerFunc {
 		return s.page(s.repo(need, func(c *reqCtx, r *repo.Repo) error {
 			if c.actor().Anonymous() {
@@ -30,6 +25,7 @@ func (s *Server) pullRoutes(m *http.ServeMux) {
 		}))
 	}
 	m.HandleFunc("GET /{owner}/{repo}/pulls", s.page(s.repo(repo.Read, s.pullList)))
+	m.HandleFunc("GET /{owner}/{repo}/stacks", s.page(s.repo(repo.Read, s.stackList)))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/new", page(repo.Write, s.pullNew))
 	m.HandleFunc("POST /{owner}/{repo}/pulls", post(repo.Write, s.pullOpen))
 	m.HandleFunc("GET /{owner}/{repo}/pulls/{number}", page(repo.Read, s.pullShow))
@@ -72,7 +68,15 @@ func (s *Server) pullList(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, r.Path()+" pull requests", ui.PullList(r, list, open))
+	return s.renderRepo(c, r, ui.TabPulls, r.Path()+" push requests", ui.PullList(r, list, open))
+}
+
+func (s *Server) stackList(c *reqCtx, r *repo.Repo) error {
+	list, err := s.Pulls.Stacks(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabStacks, r.Path()+" stacks", ui.StackList(r, list))
 }
 
 func (s *Server) pullNew(c *reqCtx, r *repo.Repo) error {
@@ -81,7 +85,7 @@ func (s *Server) pullNew(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "New pull request", ui.PullNew(s.pullPage(c, r), p))
+	return s.renderRepo(c, r, ui.TabPulls, "New push request", ui.PullNew(s.pullPage(c, r), p))
 }
 
 func pullURL(r *repo.Repo, n int64) string {
@@ -109,7 +113,7 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(s.pullPage(c, r), v))
+	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(s.pullPage(c, r), v))
 }
 
 func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {
@@ -133,10 +137,8 @@ func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	// The diff viewer sets its colors with inline styles. Scripts, images and
-	// connections stay limited to this Cast, so styles have nowhere to send data.
-	c.w.Header().Set("Content-Security-Policy", csp("'self' 'unsafe-inline'"))
-	return s.render(c, "#"+strconv.FormatInt(n, 10)+" "+ch.Title, ui.PullFiles(s.pullPage(c, r), ch))
+	s.allowInlineStyles(c)
+	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+ch.Title, ui.PullFiles(s.pullPage(c, r), ch))
 }
 
 func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {

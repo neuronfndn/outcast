@@ -51,7 +51,7 @@ func TestLoad(t *testing.T) {
 	// Pull requests with two revisions on different bases, so that each has a
 	// diff, an interdiff and a merge check to compute.
 	const pulls = 20
-	step("open pull requests", func() {
+	step("open push requests", func() {
 		amy.git("", "clone", "-q", c.sshURL(r), "work")
 		for i := range pulls {
 			b := fmt.Sprint("p", i)

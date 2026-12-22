@@ -60,7 +60,10 @@ var (
 type RevQuery struct {
 	From, To    string // From may be empty
 	FirstParent bool
-	Max         int
+	// ByDate skips sorting by topology, which would read the whole history
+	// first when From is empty.
+	ByDate    bool
+	Skip, Max int
 }
 
 type DiffOptions struct {

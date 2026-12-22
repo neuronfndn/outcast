@@ -1,4 +1,4 @@
-// Bundles the diff view into internal/httpd/static/diff. The result is
+// Bundles the diff and file views into internal/httpd/static/diff. The result is
 // committed, so building the server needs no Node.
 import { build } from "esbuild";
 import { readdir, rm, writeFile, readFile } from "node:fs/promises";
@@ -21,7 +21,7 @@ const trim = {
 };
 
 const result = await build({
-  entryPoints: [path.join(here, "diff.js")],
+  entryPoints: [path.join(here, "diff.js"), path.join(here, "file.js")],
   outdir: out,
   bundle: true,
   splitting: true,

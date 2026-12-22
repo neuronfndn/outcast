@@ -47,3 +47,25 @@ func TestMarkdown(t *testing.T) {
 		}
 	}
 }
+
+func TestFileLinks(t *testing.T) {
+	at := Base{Root: "/a/b/tree/main", Dir: "/docs"}
+	for link, want := range map[string]string{
+		"x.md":                  "/a/b/tree/main/docs/x.md",
+		"../x.md#top":           "/a/b/tree/main/x.md#top",
+		"/x.md":                 "/a/b/tree/main/x.md",
+		"../../../../-/logout":  "/a/b/tree/main/-/logout",
+		"%2e%2e/%2e%2e/%2e%2e/": "/a/b/tree/main",
+		"a%20b%3F.md":           "/a/b/tree/main/docs/a%20b%3F.md",
+		"#here":                 "#here",
+		"https://a.example/x":   "https://a.example/x",
+		"mailto:x@a.example":    "mailto:x@a.example",
+	} {
+		if out := File("[l]("+link+")", at); !strings.Contains(out, `href="`+want+`"`) {
+			t.Errorf("%s: want %s in %s", link, want, out)
+		}
+	}
+	if out := File("[l](javascript:alert(1))", at); strings.Contains(out, "href") {
+		t.Error(out)
+	}
+}

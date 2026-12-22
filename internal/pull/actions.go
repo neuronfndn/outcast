@@ -16,7 +16,7 @@ import (
 func cleanTitle(s string) (string, error) {
 	s = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(s, "\uFFFD"), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if s == "" {
-		return "", fail.Invalid("Give the pull request a title.")
+		return "", fail.Invalid("Give the push request a title.")
 	}
 	if utf8.RuneCountInString(s) > maxTitle {
 		return "", fail.Invalidf("Titles can have up to %d characters.", maxTitle)
@@ -187,7 +187,7 @@ func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, number i
 				return fail.Invalid("The target branch of a stack cannot be changed.")
 			}
 			if p.State != Open {
-				return fail.Invalid("Only open pull requests can change their target branch.")
+				return fail.Invalid("Only open push requests can change their target branch.")
 			}
 			branches, err := s.branches(ctx, r.ID)
 			if err != nil {
@@ -322,10 +322,10 @@ func (s *Service) Review(ctx context.Context, a repo.Actor, r *repo.Repo, number
 	}
 	return s.on(ctx, a, r, number, func(ctx context.Context, b *batch, p *Pull, _ string) error {
 		if p.State != Open {
-			return fail.Invalidf("This pull request is %s.", p.State)
+			return fail.Invalidf("This push request is %s.", p.State)
 		}
 		if p.Author == a.UserID {
-			return fail.Invalid("You cannot review your own pull request.")
+			return fail.Invalid("You cannot review your own push request.")
 		}
 		if p.Last().Head != head {
 			return fail.Invalid("There is a newer revision. Look at it before you review.")
@@ -342,7 +342,7 @@ func (s *Service) Close(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 			return fail.ErrForbidden
 		}
 		if p.State != Open {
-			return fail.Invalidf("This pull request is %s.", p.State)
+			return fail.Invalidf("This push request is %s.", p.State)
 		}
 		closed := Action{Type: "state", State: Closed}
 		if stackID == "" {
@@ -380,7 +380,7 @@ func (s *Service) Reopen(ctx context.Context, a repo.Actor, r *repo.Repo, number
 			return fail.ErrForbidden
 		}
 		if p.State != Closed {
-			return fail.Invalidf("This pull request is %s.", p.State)
+			return fail.Invalidf("This push request is %s.", p.State)
 		}
 		st, err := s.stackByID(ctx, r.ID, stackID)
 		if err != nil {

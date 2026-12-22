@@ -6,35 +6,38 @@ import (
 )
 
 templ PullList(r *repo.Repo, list []pull.Listed, open bool) {
-	<p>
-		<a href={ repoURL(r, "") }>{ r.Path() }</a>
-		if open {
-			| <strong>Open</strong> | <a href={ repoURL(r, "/pulls?state=closed") }>Merged and closed</a>
-		} else {
-			| <a href={ repoURL(r, "/pulls") }>Open</a> | <strong>Merged and closed</strong>
-		}
+	<div class="page-head">
+		<h2 class="h3">Push requests</h2>
+		<nav class="segments" aria-label="Show">
+			<a
+				href={ repoURL(r, "/pulls") }
+				if open {
+					aria-current="true"
+				}
+			>Open</a>
+			<a
+				href={ repoURL(r, "/pulls?state=closed") }
+				if !open {
+					aria-current="true"
+				}
+			>Merged and closed</a>
+		</nav>
 		if r.Access >= repo.Write {
-			| <a href={ repoURL(r, "/pulls/new") }>New pull request</a>
+			<a class="btn btn-small btn-active" href={ repoURL(r, "/pulls/new") }>New push request</a>
 		}
-	</p>
+	</div>
 	if len(list) == 0 {
 		<p>None.</p>
 	}
-	<ul>
+	<ul class="list">
 		for _, p := range list {
 			<li>
-				<a href={ repoURL(r, "/pulls/"+num(p.Number)) }>#{ num(p.Number) } { p.Title }</a>
-				<br/>
-				<small>
-					if p.State != pull.Open {
-						{ p.State },
-					}
-					{ orDeleted(p.AuthorName) }, { p.Source } into { p.Target }
-					if p.StackID != "" {
-						, in a stack
-					}
-					, updated { date(p.UpdatedAt) }
-				</small>
+				<div>
+					<strong><a href={ repoURL(r, "/pulls/"+num(p.Number)) }>#{ num(p.Number) } { p.Title }</a></strong>
+					<span class="caption">
+						{ pullLine(p) }
+					</span>
+				</div>
 			</li>
 		}
 	</ul>
@@ -59,7 +62,7 @@ func orDeleted(name string) string {
 templ branchSelect(name, label string, branches []string, selected string) {
 	<label>
 		{ label }
-		<select name={ name } required>
+		<select class="field" name={ name } required>
 			<option value="">Choose a branch</option>
 			for _, b := range branches {
 				<option value={ b } selected?={ b == selected }>{ b }</option>
@@ -69,12 +72,12 @@ templ branchSelect(name, label string, branches []string, selected string) {
 }
 
 templ PullNew(pg PullPage, pr *pull.Proposal) {
-	<p><a href={ repoURL(pg.Repo, "/pulls") }>Pull requests</a></p>
+	<div class="page-head"><h2 class="h3">New push request</h2></div>
 	<form method="get" action={ repoURL(pg.Repo, "/pulls/new") }>
 		<p>
 			@branchSelect("source", "Merge", pr.Branches, pr.Source)
 			@branchSelect("target", "into", pr.Branches, pr.Target)
-			<button>Compare</button>
+			<button class="btn">Compare</button>
 		</p>
 	</form>
 	if pr.Problem != "" {
@@ -92,24 +95,24 @@ templ PullNew(pg PullPage, pr *pull.Proposal) {
 		if len(pr.Commits) > 1 {
 			<h2>As a stack</h2>
 			if pr.StackProblem == "" {
-				<p>One pull request per commit, reviewed and merged from the bottom up. When you push the branch again, each one follows its commit by change ID.</p>
+				<p>One push request per commit, reviewed and merged from the bottom up. When you push the branch again, each one follows its commit by change ID.</p>
 				<form method="post" action={ repoURL(pg.Repo, "/pulls") }>
 					<input type="hidden" name="source" value={ pr.Source }/>
 					<input type="hidden" name="target" value={ pr.Target }/>
 					<input type="hidden" name="stack" value="1"/>
-					<button>Open a stack of { plural(len(pr.Commits), "pull request") }</button>
+					<button class="btn btn-active">Open a stack of { plural(len(pr.Commits), "push request") }</button>
 				</form>
 			} else {
 				<p>{ pr.StackProblem }</p>
 				@hookHelp(pg)
 			}
-			<h2>As one pull request</h2>
+			<h2>As one push request</h2>
 		}
 		<form method="post" action={ repoURL(pg.Repo, "/pulls") }>
 			<input type="hidden" name="source" value={ pr.Source }/>
 			<input type="hidden" name="target" value={ pr.Target }/>
 			@titleAndBody(pr.Title, pr.Body)
-			<p><button>Open pull request</button></p>
+			<p><button class="btn btn-active">Open push request</button></p>
 		</form>
 	}
 }
@@ -125,32 +128,44 @@ templ hookHelp(pg PullPage) {
 }
 
 templ titleAndBody(title, body string) {
-	<p><label>Title <input name="title" required maxlength="256" size="60" value={ title }/></label></p>
-	<p><label>Description (Markdown)<br/><textarea name="body">{ "\n" + body }</textarea></label></p>
+	<p><label>Title <input class="field" name="title" required maxlength="256" size="60" value={ title }/></label></p>
+	<p><label>Description (Markdown)<br/><textarea class="field" name="body">{ "\n" + body }</textarea></label></p>
 }
 
 templ pullState(v *pull.View) {
 	if v.State == pull.Merged {
-		<strong>Merged</strong>
+		<strong class="tag is-merged">Merged</strong>
 	} else if v.State == pull.Closed {
-		<strong>Closed</strong>
+		<strong class="tag is-closed">Closed</strong>
 	} else {
-		<strong>Open</strong>
+		<strong class="tag is-open">Open</strong>
 	}
 }
 
-templ pullHeader(pg PullPage, v *pull.View) {
-	<p>
-		<a href={ repoURL(pg.Repo, "/pulls") }>Pull requests</a> |
-		<a href={ pg.url(v.Number, "") }>Conversation</a> |
-		<a href={ pg.url(v.Number, "/files") }>Changes</a>
-	</p>
+templ pullHeader(pg PullPage, v *pull.View, files bool) {
+	<div class="page-head">
+		<h2 class="h3">{ v.Title } <span class="secondary">#{ num(v.Number) }</span></h2>
+		<nav class="segments" aria-label="Push request">
+			<a
+				href={ pg.url(v.Number, "") }
+				if !files {
+					aria-current="true"
+				}
+			>Conversation</a>
+			<a
+				href={ pg.url(v.Number, "/files") }
+				if files {
+					aria-current="true"
+				}
+			>Changes</a>
+		</nav>
+	</div>
 	<p>
 		@pullState(v)
-		| { v.Name(v.Author) } wants to merge { v.Source } into { v.Target } | revision { num(int64(len(v.Revisions))) }
+		{ v.Name(v.Author) } wants to merge <code>{ v.Source }</code> into <code>{ v.Target }</code> · revision { num(int64(len(v.Revisions))) }
 	</p>
 	if v.Unreadable {
-		<p class="warn">This pull request was changed by a newer version of Outcast. This Cast can only show the parts it understands.</p>
+		<p class="warn">This push request was changed by a newer version of Outcast. This Cast can only show the parts it understands.</p>
 	}
 	if v.Problem != "" {
 		<p class="warn">{ v.Problem }</p>
@@ -199,7 +214,7 @@ templ stackOverview(pg PullPage, v *pull.View) {
 }
 
 templ PullShow(pg PullPage, v *pull.View) {
-	@pullHeader(pg, v)
+	@pullHeader(pg, v, false)
 	if v.Body != "" {
 		<div class="entry">
 			@md(v.Body)
@@ -215,7 +230,7 @@ templ PullShow(pg PullPage, v *pull.View) {
 						@branchSelect("target", "Target branch", v.Branches, v.Target)
 					</p>
 				}
-				<p><button>Save</button></p>
+				<p><button class="btn">Save</button></p>
 			</form>
 		</details>
 	}
@@ -256,17 +271,17 @@ templ PullShow(pg PullPage, v *pull.View) {
 		<p><a href="/-/login">Sign in</a> to comment.</p>
 	} else {
 		<form method="post" action={ pg.url(v.Number, "/comment") }>
-			<p><label>Comment (Markdown)<br/><textarea name="body" required></textarea></label></p>
-			<p><button>Comment</button></p>
+			<p><label>Comment (Markdown)<br/><textarea class="field" name="body" required></textarea></label></p>
+			<p><button class="btn btn-active">Comment</button></p>
 		</form>
 		if v.State == pull.Open && v.Author != pg.Actor.UserID {
 			<h2>Review</h2>
 			<form method="post" action={ pg.url(v.Number, "/review") }>
 				<input type="hidden" name="head" value={ v.Last().Head }/>
-				<p><label>Note (optional, Markdown)<br/><textarea name="body"></textarea></label></p>
+				<p><label>Note (optional, Markdown)<br/><textarea class="field" name="body"></textarea></label></p>
 				<p>
-					<button name="verdict" value={ pull.Approve }>Approve</button>
-					<button name="verdict" value={ pull.RequestChanges }>Request changes</button>
+					<button class="btn" name="verdict" value={ pull.Approve }>Approve</button>
+					<button class="btn" name="verdict" value={ pull.RequestChanges }>Request changes</button>
 				</p>
 			</form>
 		}
@@ -298,9 +313,9 @@ templ pullActions(pg PullPage, v *pull.View) {
 				}
 				<form method="post" action={ pg.url(v.Number, "/merge") }>
 					<input type="hidden" name="head" value={ v.Last().Head }/>
-					<button name="method" value={ pull.MergeCommit }>Merge commit</button>
-					<button name="method" value={ pull.Squash }>Squash</button>
-					<button name="method" value={ pull.Rebase }>Rebase</button>
+					<button class="btn btn-green" name="method" value={ pull.MergeCommit }>Merge commit</button>
+					<button class="btn" name="method" value={ pull.Squash }>Squash</button>
+					<button class="btn" name="method" value={ pull.Rebase }>Rebase</button>
 				</form>
 			}
 		}
@@ -309,13 +324,13 @@ templ pullActions(pg PullPage, v *pull.View) {
 		if v.State == pull.Open {
 			<form method="post" action={ pg.url(v.Number, "/close") }>
 				if v.InStack {
-					<button>Close the whole stack</button>
+					<button class="btn">Close the whole stack</button>
 				} else {
-					<button>Close without merging</button>
+					<button class="btn">Close without merging</button>
 				}
 			</form>
 		} else if v.State == pull.Closed {
-			<form method="post" action={ pg.url(v.Number, "/reopen") }><button>Reopen</button></form>
+			<form method="post" action={ pg.url(v.Number, "/reopen") }><button class="btn">Reopen</button></form>
 		}
 	}
 }
@@ -394,13 +409,13 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 				if it.Actor == pg.Actor.UserID {
 					<form method="post" action={ pg.url(v.Number, "/comment-edit") }>
 						<input type="hidden" name="comment" value={ it.ID }/>
-						<textarea name="body" required aria-label="Comment">{ "\n" + it.Body }</textarea>
-						<button>Save</button>
+						<textarea class="field" name="body" required aria-label="Comment">{ "\n" + it.Body }</textarea>
+						<button class="btn">Save</button>
 					</form>
 				}
 				<form method="post" action={ pg.url(v.Number, "/comment-delete") }>
 					<input type="hidden" name="comment" value={ it.ID }/>
-					<button>Delete</button>
+					<button class="btn">Delete</button>
 				</form>
 			</details>
 		}
@@ -414,8 +429,8 @@ templ replyForm(pg PullPage, v *pull.View, id, back string) {
 			<form method="post" action={ pg.url(v.Number, "/comment") }>
 				<input type="hidden" name="reply_to" value={ id }/>
 				<input type="hidden" name="back" value={ back }/>
-				<textarea name="body" required aria-label="Reply"></textarea>
-				<button>Reply</button>
+				<textarea class="field" name="body" required aria-label="Reply"></textarea>
+				<button class="btn">Reply</button>
 			</form>
 		</details>
 	}
@@ -453,12 +468,12 @@ templ thread(pg PullPage, c *pull.Changes, t pull.Thread) {
 
 templ PullFiles(pg PullPage, c *pull.Changes) {
 	<script src={ asset("diff/diff.js") } type="module"></script>
-	@pullHeader(pg, c.View)
+	@pullHeader(pg, c.View, true)
 	if len(c.Revisions) > 1 {
 		<form method="get" action={ pg.url(c.Number, "/files") }>
 			<label>
 				Show revision
-				<select name="rev">
+				<select class="field" name="rev">
 					for i := range c.Revisions {
 						<option selected?={ i+1 == c.Revision }>{ num(int64(i + 1)) }</option>
 					}
@@ -466,7 +481,7 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 			</label>
 			<label>
 				compared with
-				<select name="from">
+				<select class="field" name="from">
 					<option value="0">its base</option>
 					for i := range c.Revisions {
 						if i+1 < len(c.Revisions) {
@@ -475,7 +490,7 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 					}
 				</select>
 			</label>
-			<button>Show</button>
+			<button class="btn">Show</button>
 		</form>
 	}
 	if c.From > 0 {
@@ -528,11 +543,11 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 								<input type="hidden" name="rev" value={ num(int64(c.Revision)) }/>
 								<input type="hidden" name="old_path" value={ f.Old }/>
 								<input type="hidden" name="new_path" value={ f.New }/>
-								<label>Side <select name="side"><option value="new">new</option><option value="old">old</option></select></label>
-								<label>From line <input name="start" type="number" min="1" required/></label>
-								<label>to <input name="end" type="number" min="1"/></label>
-								<textarea name="body" required aria-label="Comment"></textarea>
-								<button>Comment</button>
+								<label>Side <select class="field" name="side"><option value="new">new</option><option value="old">old</option></select></label>
+								<label>From line <input class="field" name="start" type="number" min="1" required/></label>
+								<label>to <input class="field" name="end" type="number" min="1"/></label>
+								<textarea class="field" name="body" required aria-label="Comment"></textarea>
+								<button class="btn btn-active">Comment</button>
 							</form>
 						</details>
 					}
@@ -540,4 +555,26 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 			}
 		</div>
 	</div>
+}
+
+templ StackList(r *repo.Repo, list []pull.StackListed) {
+	<div class="page-head"><h2 class="h3">Stacks</h2></div>
+	if len(list) == 0 {
+		<p>No open stacks. A stack is a series of push requests that build on each other, one per commit.</p>
+	} else {
+		<p>In each stack the top is first, and the bottom merges first.</p>
+	}
+	for _, st := range list {
+		<section class="stack">
+			<header>
+				<strong>{ st.Source }</strong>
+				<span class="caption">into { st.Target }, { orDeleted(st.AuthorName) }, updated { date(st.UpdatedAt) }</span>
+			</header>
+			<ol>
+				for i := range st.Rows {
+					<li><a href={ repoURL(r, "/pulls/"+num(st.Rows[len(st.Rows)-1-i].Number)) }>#{ num(st.Rows[len(st.Rows)-1-i].Number) } { st.Rows[len(st.Rows)-1-i].Title }</a></li>
+				}
+			</ol>
+		</section>
+	}
 }

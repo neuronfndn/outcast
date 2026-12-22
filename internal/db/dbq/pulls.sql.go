@@ -160,6 +160,40 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 	return items, nil
 }
 
+const openStacks = `-- name: OpenStacks :many
+SELECT repo_id, id, tip, source, open, data FROM stacks WHERE repo_id = ? AND open = 1 ORDER BY rowid DESC LIMIT 100
+`
+
+func (q *Queries) OpenStacks(ctx context.Context, repoID string) ([]Stack, error) {
+	rows, err := q.db.QueryContext(ctx, openStacks, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Stack
+	for rows.Next() {
+		var i Stack
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.ID,
+			&i.Tip,
+			&i.Source,
+			&i.Open,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openStacksFrom = `-- name: OpenStacksFrom :many
 SELECT repo_id, id, tip, source, open, data FROM stacks WHERE repo_id = ? AND source = ? AND open = 1
 `
@@ -294,6 +328,50 @@ func (q *Queries) PullTips(ctx context.Context, repoID string) ([]PullTipsRow, e
 	for rows.Next() {
 		var i PullTipsRow
 		if err := rows.Scan(&i.ID, &i.Tip); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pullsInOpenStacks = `-- name: PullsInOpenStacks :many
+SELECT p.id, p.number, p.title, p.state, p.author_id, p.updated_at FROM pulls p JOIN stacks s ON s.repo_id = p.repo_id AND s.id = p.stack_id
+WHERE p.repo_id = ? AND s.open = 1
+`
+
+type PullsInOpenStacksRow struct {
+	ID        string
+	Number    int64
+	Title     string
+	State     string
+	AuthorID  string
+	UpdatedAt int64
+}
+
+func (q *Queries) PullsInOpenStacks(ctx context.Context, repoID string) ([]PullsInOpenStacksRow, error) {
+	rows, err := q.db.QueryContext(ctx, pullsInOpenStacks, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PullsInOpenStacksRow
+	for rows.Next() {
+		var i PullsInOpenStacksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Title,
+			&i.State,
+			&i.AuthorID,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -194,7 +194,7 @@ func TestPrivateRepoIsInvisible(t *testing.T) {
 	amy.git("w", "push", "-q", c.sshURL(r), "main")
 
 	anon := c.browser()
-	paths := []string{"", "/settings", "/pulls", "/info/refs?service=git-upload-pack", "/info/refs?service=git-receive-pack", "/nothing", ".git"}
+	paths := []string{"", "/settings", "/pulls", "/stacks", "/branches", "/tree/main", "/tree/main/a", "/commits/main", "/info/refs?service=git-upload-pack", "/info/refs?service=git-receive-pack", "/nothing", ".git"}
 	for _, who := range []*browser{bob.browser, root, anon} { // not even the admin
 		for _, p := range paths {
 			real, fake := who.get("/amy/secret"+p), who.get("/amy/missing"+p)

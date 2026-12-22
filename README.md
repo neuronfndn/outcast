@@ -1,7 +1,7 @@
 # Outcast
 
 A Git forge made of independent servers. One server is a **Cast**. This is an
-early alpha: accounts, repositories, pull requests and stacks.
+early alpha: accounts, repositories, a code browser, push requests and stacks.
 
 ## Run a Cast
 
@@ -20,11 +20,11 @@ Settings come from a TOML file (`-config`), and `OUTCAST_*` variables override
 it. [`internal/config`](internal/config/config.go) lists all of them. Git over
 SSH listens on port 2222 unless you change it.
 
-## Pull requests and stacks
+## Push requests and stacks
 
-Push a branch, then choose "Pull requests" on the repo page. A branch is one
-ordinary pull request, or, if each commit is a change of its own, a stack with
-one pull request per commit.
+Push a branch, then choose "Push requests" on the repo page. A branch is one
+ordinary push request, or, if each commit is a change of its own, a stack with
+one push request per commit. (Other forges say "pull request".)
 
 A stack recognises a change after you amend, reorder or rebase it by its change
 ID. Jujutsu adds one by itself. For plain Git, install the hook that every Cast
@@ -35,10 +35,10 @@ serves:
 
 Push the branch again to submit a new revision. Stacks merge from the bottom up.
 
-[How pull requests are stored](docs/pull-request-storage.md)
+[How push requests are stored](docs/pull-request-storage.md)
 
 ## Develop
 
     make check      # everything CI runs
-    make web        # rebuild the diff view and file tree; needs Node 22 or later
+    make web        # rebuild the diff view, code view and file tree; needs Node 22 or later
     test/load/run.sh  # load test with 1 CPU and 1 GB of RAM; needs Docker

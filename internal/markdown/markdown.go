@@ -3,7 +3,10 @@ package markdown
 
 import (
 	"bytes"
+	"net/url"
+	"path"
 	"regexp"
+	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -20,7 +23,7 @@ import (
 var (
 	md = goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(imageLinks{}, 100))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(imageLinks{}, 100), util.Prioritized(fileLinks{}, 200))),
 	)
 	policy = newPolicy()
 )
@@ -43,9 +46,26 @@ func newPolicy() *bluemonday.Policy {
 }
 
 // HTML renders src. The result is safe to put into a page.
-func HTML(src string) string {
+func HTML(src string) string { return render(src, parser.NewContext()) }
+
+// Base is where a Markdown file lives, so its links to other files work.
+type Base struct {
+	Root string // address of the top folder, already escaped
+	Dir  string // folder of the file, not escaped
+}
+
+var baseKey = parser.NewContextKey()
+
+// File renders a Markdown file from a repo.
+func File(src string, at Base) string {
+	pc := parser.NewContext()
+	pc.Set(baseKey, at)
+	return render(src, pc)
+}
+
+func render(src string, pc parser.Context) string {
 	var b bytes.Buffer
-	if err := md.Convert([]byte(src), &b); err != nil {
+	if err := md.Convert([]byte(src), &b, parser.WithContext(pc)); err != nil {
 		return "<p>This text could not be shown.</p>"
 	}
 	return policy.Sanitize(b.String())
@@ -83,6 +103,40 @@ func (imageLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) 
 		}
 		parent.ReplaceChild(parent, img, with)
 	}
+}
+
+// fileLinks points relative links in a file at the page of the file they mean.
+type fileLinks struct{}
+
+func (fileLinks) Transform(doc *ast.Document, _ text.Reader, pc parser.Context) {
+	at, ok := pc.Get(baseKey).(Base)
+	if !ok {
+		return
+	}
+	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if l, ok := n.(*ast.Link); ok && entering {
+			l.Destination = at.resolve(l.Destination)
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+func (at Base) resolve(dest []byte) []byte {
+	u, err := url.Parse(string(dest))
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Path == "" {
+		return dest
+	}
+	p := u.Path
+	if !strings.HasPrefix(p, "/") {
+		p = at.Dir + "/" + p
+	}
+	// Cleaning a rooted path cannot leave the root.
+	to := url.URL{Path: path.Clean("/" + p)}
+	out := at.Root + to.EscapedPath()
+	if u.Fragment != "" {
+		out += "#" + u.EscapedFragment()
+	}
+	return []byte(strings.TrimSuffix(out, "/"))
 }
 
 func inLink(n ast.Node) bool {
