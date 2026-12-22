@@ -1,6 +1,7 @@
 package advisory
 
 import (
+	"strings"
 	"time"
 )
 
@@ -18,10 +19,16 @@ type osv struct {
 	Aliases       []string       `json:"aliases,omitempty"`
 	Summary       string         `json:"summary"`
 	Details       string         `json:"details"`
+	Severity      []osvSeverity  `json:"severity,omitempty"`
 	Affected      []osvAffected  `json:"affected,omitempty"`
 	References    []osvReference `json:"references"`
 	Credits       []osvCredit    `json:"credits,omitempty"`
 	Specific      osvSpecific    `json:"database_specific"`
+}
+
+type osvSeverity struct {
+	Type  string `json:"type"`
+	Score string `json:"score"` // a vector, despite the name
 }
 
 type osvAffected struct {
@@ -44,8 +51,8 @@ type osvCredit struct {
 	Type string `json:"type"`
 }
 
-// osvSpecific holds what the format has no field for: it wants severity as a
-// CVSS score, and versions one by one.
+// osvSpecific holds what the format has no field for: a severity in
+// words, and versions that are not listed one by one.
 type osvSpecific struct {
 	Severity string `json:"severity"`
 	Affected string `json:"affected_versions,omitempty"`
@@ -70,6 +77,11 @@ func (v *View) OSV(page, clone string) any {
 		Specific:   osvSpecific{v.Severity, v.Affected, v.Fixed}}
 	if v.Cve != "" {
 		o.Aliases = []string{v.Cve}
+	}
+	if strings.HasPrefix(v.Cvss, cvss4) {
+		o.Severity = []osvSeverity{{"CVSS_V4", v.Cvss}}
+	} else if v.Cvss != "" {
+		o.Severity = []osvSeverity{{"CVSS_V3", v.Cvss}}
 	}
 	// Without a commit, nobody said which ones are affected.
 	if v.IntroducedCommit != "" || v.FixedCommit != "" {

@@ -2,6 +2,8 @@ package httpd
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -31,9 +33,43 @@ func (s *Server) advisoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /{owner}/{repo}/security/{id}/{action}", post(s.advisoryAction))
 }
 
-func advisoryText(c *reqCtx) advisory.Text {
+// rating reads the severity fields of a form: answers, a vector, or a choice.
+func rating(v func(string) string) (severity, cvss string, err error) {
+	switch v("rate") {
+	case "cvss":
+		cvss, err = advisory.VectorOf(func(key string) string { return v("cvss_" + key) })
+	case "vector":
+		cvss = strings.TrimSpace(v("vector"))
+	default:
+		severity = v("severity")
+	}
+	return severity, cvss, err
+}
+
+// cvss scores what is chosen so far, for the script on the report forms.
+func (s *Server) cvss(c *reqCtx) error {
+	_, vector, err := rating(c.r.URL.Query().Get)
+	text := ""
+	if err == nil && vector != "" {
+		var x advisory.Rating
+		if x, err = advisory.Rate(vector); err == nil {
+			text = ui.RatingText(x)
+		}
+	}
+	if inv := fail.Invalid(""); errors.As(err, &inv) {
+		text = inv.Error()
+	} else if err != nil {
+		return err
+	}
+	c.w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, err = io.WriteString(c.w, text)
+	return err
+}
+
+func advisoryText(c *reqCtx) (advisory.Text, error) {
 	v := c.r.PostFormValue
-	return advisory.Text{Title: v("title"), Details: v("details"), Severity: v("severity"), CVE: v("cve"), Affected: v("affected"), Fixed: v("fixed"), IntroducedCommit: v("introduced_commit"), FixedCommit: v("fixed_commit")}
+	severity, cvss, err := rating(v)
+	return advisory.Text{Title: v("title"), Details: v("details"), Severity: severity, CVSS: cvss, CVE: v("cve"), Affected: v("affected"), Fixed: v("fixed"), IntroducedCommit: v("introduced_commit"), FixedCommit: v("fixed_commit")}, err
 }
 
 func (s *Server) advisoryList(c *reqCtx, r *repo.Repo) error {
@@ -52,7 +88,11 @@ func (s *Server) advisoryNew(c *reqCtx, r *repo.Repo) error {
 }
 
 func (s *Server) advisoryReport(c *reqCtx, r *repo.Repo) error {
-	aid, err := s.Advisories.Report(c.ctx(), c.actor(), r, advisoryText(c), c.r.PostFormValue("credit") == "1")
+	t, err := advisoryText(c)
+	if err != nil {
+		return err
+	}
+	aid, err := s.Advisories.Report(c.ctx(), c.actor(), r, t, c.r.PostFormValue("credit") == "1")
 	return c.then(err, "/"+r.Path()+"/security/"+aid)
 }
 
@@ -87,7 +127,10 @@ func (s *Server) advisoryAction(c *reqCtx, r *repo.Repo) error {
 	case "comment-delete":
 		err = s.Advisories.DeleteComment(c.ctx(), a, r, aid, v("comment"))
 	case "edit":
-		err = s.Advisories.Edit(c.ctx(), a, r, aid, advisoryText(c))
+		var t advisory.Text
+		if t, err = advisoryText(c); err == nil {
+			err = s.Advisories.Edit(c.ctx(), a, r, aid, t)
+		}
 	case "publish":
 		err = s.Advisories.SetState(c.ctx(), a, r, aid, advisory.Published)
 	case "withdraw":

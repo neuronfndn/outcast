@@ -165,6 +165,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/orgs/{org}/showcase/{id}", s.user(s.self(s.showcaseChange)))
 	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.limit(s.limits.write, s.orgAction)))
 
+	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
 	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))

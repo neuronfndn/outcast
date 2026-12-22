@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strconv"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -36,8 +37,73 @@ func noteText(kind string) string {
 	return "reopened this"
 }
 
-templ severity(s string) {
-	<span class={ "tag", templ.KV("is-closed", s == "high" || s == "critical") }>{ severityText(s) }</span>
+func RatingText(x advisory.Rating) string {
+	return severityText(x.Severity) + ", " + strconv.FormatFloat(x.Score, 'f', 1, 64) + " of 10"
+}
+
+// score is the number behind a severity, or empty if a person chose it.
+func score(vector string) string {
+	if vector == "" {
+		return ""
+	}
+	x, err := advisory.Rate(vector)
+	if err != nil {
+		return ""
+	}
+	return " " + strconv.FormatFloat(x.Score, 'f', 1, 64)
+}
+
+templ severity(x dbq.Advisory) {
+	<span class={ "tag", templ.KV("is-closed", x.Severity == "high" || x.Severity == "critical"), templ.KV("is-moderate", x.Severity == "moderate") }>{ severityText(x.Severity) }{ score(x.Cvss) }</span>
+}
+
+// scoring tells how the severity came about.
+templ scoring(vector string) {
+	if vector != "" {
+		<details class="scoring">
+			<summary>How it was scored</summary>
+			if a := advisory.Answers(vector); a != nil {
+				<dl>
+					for _, q := range advisory.Questions {
+						<dt>{ q.Name }</dt>
+						<dd>{ answerName(q, a[q.Key]) }</dd>
+					}
+				</dl>
+			}
+			<code>{ vector }</code>
+		</details>
+	}
+}
+
+func answerName(q advisory.Question, key string) string {
+	for _, a := range q.Answers {
+		if a.Key == key {
+			return a.Name
+		}
+	}
+	return key
+}
+
+func answerText(a advisory.Answer) string {
+	if a.About == "" {
+		return a.Name
+	}
+	return a.Name + ": " + a.About
+}
+
+// rateBy is how the severity of a report was set. New ones start with CVSS.
+func rateBy(x dbq.Advisory) string {
+	switch {
+	case x.Cvss != "" && advisory.Answers(x.Cvss) == nil:
+		return "vector"
+	case x.Cvss != "" || x.Severity == "":
+		return "cvss"
+	}
+	return "hand"
+}
+
+templ rateOption(value, label, chosen string) {
+	<label><input type="radio" name="rate" value={ value } checked?={ value == chosen }/>{ label }</label>
 }
 
 templ advisoryState(s string) {
@@ -81,7 +147,7 @@ templ advisoryRows(r *repo.Repo, list []dbq.Advisory) {
 				if x.State == advisory.Closed || x.State == advisory.Withdrawn {
 					@advisoryState(x.State)
 				}
-				@severity(x.Severity)
+				@severity(x)
 			</li>
 		}
 	</ul>
@@ -111,28 +177,61 @@ templ AdvisoryList(r *repo.Repo, l *advisory.List) {
 	}
 }
 
-templ severityField(chosen string) {
-	<label class="stacked">
-		Severity
-		<select class="field" name="severity">
-			<option value="">Not rated</option>
-			for _, s := range advisory.Severities {
-				<option value={ s } selected?={ s == chosen }>{ severityText(s) }</option>
-			}
-		</select>
-	</label>
+// severityField works without a script: the style sheet shows the chosen part.
+templ severityField(x dbq.Advisory) {
+	<fieldset class="rate" data-rate>
+		<legend>Severity</legend>
+		<div class="segments">
+			@rateOption("cvss", "Calculate", rateBy(x))
+			@rateOption("vector", "Paste a vector", rateBy(x))
+			@rateOption("hand", "Choose", rateBy(x))
+		</div>
+		<div data-by="cvss">
+			<small>CVSS 3.1 scores it from eight answers. Leave them all open if you are not sure.</small>
+			<div class="pair">
+				for _, q := range advisory.Questions {
+					<label class="stacked">
+						<span>{ q.Name } <small>{ q.Ask }</small></span>
+						<select class="field" name={ "cvss_" + q.Key }>
+							<option value="">Not answered</option>
+							for _, a := range q.Answers {
+								<option value={ a.Key } selected?={ advisory.Answers(x.Cvss)[q.Key] == a.Key }>{ answerText(a) }</option>
+							}
+						</select>
+					</label>
+				}
+			</div>
+		</div>
+		<div data-by="vector">
+			<label class="stacked">
+				CVSS 3.1 or 4.0 vector
+				<input class="field" name="vector" maxlength="400" value={ x.Cvss } placeholder="CVSS:4.0/AV:N/AC:L/…" spellcheck="false" autocapitalize="none"/>
+			</label>
+		</div>
+		<div data-by="hand">
+			<select class="field" name="severity" aria-label="Severity">
+				<option value="">Not rated</option>
+				for _, s := range advisory.Severities {
+					<option value={ s } selected?={ s == x.Severity }>{ severityText(s) }</option>
+				}
+			</select>
+		</div>
+		<output aria-live="polite"></output>
+	</fieldset>
 }
 
 templ advisoryFields(x dbq.Advisory, full bool) {
 	<label class="stacked">Title <input class="field" name="title" required maxlength="256" value={ x.Title }/></label>
 	<label class="stacked">What is wrong, and how can someone see it? (Markdown) <textarea class="field" name="details" required>{ "\n" + x.Details }</textarea></label>
+	@severityField(x)
 	<div class="pair">
-		@severityField(x.Severity)
 		<label class="stacked">Affected versions <input class="field" name="affected" maxlength="200" value={ x.Affected } placeholder="1.2 up to 1.4"/></label>
+		if full {
+			<label class="stacked">Fixed versions <input class="field" name="fixed" maxlength="200" value={ x.Fixed } placeholder="1.5"/></label>
+		}
 	</div>
 	if full {
 		<div class="pair">
-			<label class="stacked">Fixed versions <input class="field" name="fixed" maxlength="200" value={ x.Fixed } placeholder="1.5"/></label>
 			<label class="stacked">CVE number, if any <input class="field" name="cve" maxlength="30" value={ x.Cve } placeholder="CVE-2026-12345"/></label>
 		</div>
 		<label class="stacked">First affected commit <input class="field" name="introduced_commit" maxlength="40" value={ x.IntroducedCommit } spellcheck="false" autocapitalize="none"/></label>
@@ -211,7 +310,8 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 		<aside class="rail">
 			<section>
 				<h3>Severity</h3>
-				@severity(v.Severity)
+				@severity(v.Advisory)
+				@scoring(v.Cvss)
 			</section>
 			@advisoryFact("Affected versions", v.Affected)
 			@advisoryFact("Fixed in", v.Fixed)

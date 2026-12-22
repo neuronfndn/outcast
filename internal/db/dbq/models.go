@@ -34,6 +34,7 @@ type Advisory struct {
 	UpdatedAt        int64
 	PublishedAt      *int64
 	WithdrawnAt      *int64
+	Cvss             string
 }
 
 type AdvisoryNote struct {

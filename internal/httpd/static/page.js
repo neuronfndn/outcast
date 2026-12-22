@@ -97,3 +97,26 @@ for (const input of document.querySelectorAll("[data-shrink]")) {
     }
   });
 }
+
+// Shows the CVSS score while someone answers. The server does the math.
+for (const box of document.querySelectorAll("[data-rate]")) {
+  const out = box.querySelector("output");
+  let last = 0;
+  const update = async () => {
+    const q = new URLSearchParams();
+    for (const f of box.querySelectorAll("input, select")) if (f.type !== "radio" || f.checked) q.set(f.name, f.value);
+    const mine = ++last;
+    const picks = [...box.querySelectorAll('[data-by="cvss"] select')];
+    const open = picks.filter((f) => !f.value).length;
+    let text = "";
+    if (q.get("rate") === "cvss" && open > 0) {
+      if (open < picks.length) text = open === 1 ? "1 question left" : open + " questions left";
+    } else if (q.get("rate") !== "hand") {
+      const res = await fetch("/-/cvss?" + q).catch(() => null);
+      if (res?.ok) text = await res.text();
+    }
+    if (mine === last) out.textContent = text;
+  };
+  box.addEventListener("change", update);
+  addEventListener("pageshow", update);
+}

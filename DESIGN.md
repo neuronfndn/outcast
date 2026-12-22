@@ -220,7 +220,7 @@ An organization has the same page as a person, with these differences (`internal
 
 - **Security** is a tab of every repo, before Settings. People who can write see the number of open reports in it.
 - A report is private: only its reporter and people who can write to the repo see it. To everyone else it does not exist.
-- People choose the severity; Outcast never guesses one. High and critical are red.
+- **Severity** comes from CVSS. The form asks the eight questions of version 3.1, with the score beside them as people answer. They can also paste a 3.1 or 4.0 vector, or choose a severity without a score. The server does all the math. High and critical are red, moderate is orange, and the score stands behind the word: "High 7.5".
 - **Start a private fix** makes a private fork that belongs to whoever starts it, never to an organization, because everyone who can read an organization's repos would see it there.
 - Owners publish. The discussion stays private, and the reporter is named only if they wanted that. A published advisory can be withdrawn but not hidden.
 - Published ones have a file in the OSV format for scanners. Their IDs start with `x_outcast-`, which the format reserves for databases that osv.dev does not collect.
