@@ -34,7 +34,7 @@ SELECT i.repo_id, i.kind, i.item, i.why, i.what, i.at, i.read_at IS NULL AS unre
 FROM inbox i JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id LEFT JOIN users w ON w.id = i.actor_id AND w.state <> 'deleted'
 LEFT JOIN pulls p ON i.kind = 'pull' AND p.repo_id = i.repo_id AND p.number = CAST(i.item AS INTEGER)
 LEFT JOIN releases x ON i.kind = 'release' AND x.id = i.item AND x.published_at IS NOT NULL
-LEFT JOIN advisories v ON i.kind = 'alert' AND v.id = i.item AND v.state = 'published'
+LEFT JOIN advisories v ON i.kind = 'alert' AND v.id = i.item AND v.state = 'published' AND EXISTS (SELECT 1 FROM repos s WHERE s.id = v.repo_id AND s.private = 0 AND s.state = 'active')
 WHERE i.user_id = sqlc.arg(user_id) AND (i.read_at IS NULL OR CAST(sqlc.arg(everything) AS INTEGER) = 1)
 AND COALESCE(p.title, x.tag, v.title) IS NOT NULL AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))

@@ -380,6 +380,20 @@ func defaultBranch(refs []Ref) string {
 	return first
 }
 
+// Wake makes the workers look at new events now.
+func (m *Manager) Wake() { m.wake() }
+
+// DefaultBranch returns its name and newest commit, or nothing if the repo has
+// no branches.
+func (m *Manager) DefaultBranch(ctx context.Context, repoID string) (name, oid string, err error) {
+	refs, err := m.store.Refs(ctx, repoID, heads)
+	if err != nil || len(refs) == 0 {
+		return "", "", err
+	}
+	name = defaultBranch(refs)
+	return name, refs[slices.IndexFunc(refs, func(r Ref) bool { return r.Name == heads+name })].OID, nil
+}
+
 // Room is how many bytes a repo can still grow.
 func (m *Manager) Room(ctx context.Context, repoID string) (int64, error) {
 	q := m.db.Read()

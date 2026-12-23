@@ -6,6 +6,7 @@ admin panel of Casts that can update to it.
 ## 0.1.2
 
 - Search for repos and people from every page, and for files and code inside a repo.
+- Alerts when a repo uses a package that a published advisory names. Advisories count from the same owner, from verified accounts, from people an owner vouches for, and for Go packages from the repo that is the package.
 - Passwords and keys in a push: each repo can warn, block or do nothing. It starts with a warning.
 - Code owners: a `CODEOWNERS` file on the target branch says who is asked to review which files.
 - An inbox for reviews, replies, mentions and releases, with email for those who want it. Watch a repo to hear of everything in it, and mute what you are done with.

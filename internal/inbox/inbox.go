@@ -403,5 +403,5 @@ func URL(it Item) string {
 	case Release:
 		return base + "/release/" + it.Item
 	}
-	return base + "/security/alerts"
+	return base + "/security"
 }

@@ -179,12 +179,52 @@ templ advisoryRows(r *repo.Repo, list []dbq.Advisory) {
 	</ul>
 }
 
-templ AdvisoryList(r *repo.Repo, l *advisory.List) {
+templ alertRows(r *repo.Repo, list []dbq.ListAlertsRow) {
+	<ul class="group rows">
+		for _, x := range list {
+			<li>
+				<span class={ "state-icon", "is-severity-" + x.Severity }>
+					@icon("shield")
+				</span>
+				<div>
+					<strong><a href={ templ.URL("/" + x.SourceOwner + "/" + x.Source + "/security/" + x.Alert.AdvisoryID) }>{ x.Title }</a></strong>
+					<small>
+						<span>{ text(x.Alert.Package) } { text(x.Alert.Version) } in { text(x.Alert.File) }</span>
+						if x.Alert.Patched != "" {
+							<span>· update to { x.Alert.Patched }</span>
+						} else {
+							<span>· no patched version yet</span>
+						}
+					</small>
+				</div>
+				@severity(dbq.Advisory{Severity: x.Severity, Cvss: x.Cvss})
+				<form method="post" action={ advisoryURL(r, x.Alert.AdvisoryID, "/dismiss") }>
+					if x.Alert.DismissedAt == nil {
+						<button class="btn-flat" name="on" value="1">Dismiss</button>
+					} else {
+						<button class="btn-flat">Bring back</button>
+					}
+				</form>
+			</li>
+		}
+	</ul>
+}
+
+templ AdvisoryList(r *repo.Repo, l *advisory.List, alerts, dismissed []dbq.ListAlertsRow) {
 	<div class="page-head">
 		<h2 class="h3">Security</h2>
 		<a class="btn btn-small btn-active" href={ repoURL(r, "/security/new") }>Report a problem</a>
 	</div>
-	
+	if len(alerts) > 0 {
+		<h3 class="group-title">Problems in what this uses</h3>
+		@alertRows(r, alerts)
+	}
+	if len(dismissed) > 0 {
+		<details class="dismissed">
+			<summary>{ plural(len(dismissed), "dismissed problem") }</summary>
+			@alertRows(r, dismissed)
+		</details>
+	}
 	if len(l.Private) > 0 {
 		<h3 class="group-title">
 			@icon("lock")

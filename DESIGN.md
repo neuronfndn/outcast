@@ -201,6 +201,12 @@ Nothing to set up on a page: the file is the setting. The timeline says "bob own
 
 Three cards in the settings of a repo: Warn, Block, Off. The rest happens in the terminal of whoever pushes. A message names the kind, the file, the line and the commit, and never shows the key. Only what is certainly a key can block, a guess always just warns. `git push -o allow-secrets` lets a person through, but not a bot.
 
+### Alerts about packages
+
+The Security tab of a repo starts with "Problems in what this uses", for people who can write there. A row has the title, the package with its version and file, and what to update to. Dismissed ones fold away under a line that counts them. The badge on the tab counts alerts and open reports together. New ones land in the inbox.
+
+An advisory only counts if there is a reason to trust it, because anyone can publish one about any package: the same owner, a verified account, someone an owner vouches for, or a Go package that is that very repo.
+
 ### Releases and tags
 
 One page with two segments, reached from beside the branch picker and not from a tab. Making a release has two buttons: Publish, and one that saves a draft, because files go onto a release that exists. A draft opens its form instead of a page. Source code comes last in the downloads, after what people attached. Attached files only ever download, whatever they are.

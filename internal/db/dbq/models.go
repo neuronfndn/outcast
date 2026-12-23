@@ -45,6 +45,12 @@ type AdvisoryNote struct {
 	CreatedAt  int64
 }
 
+type AdvisoryProduct struct {
+	AdvisoryID string
+	Ecosystem  string
+	Name       string
+}
+
 type Affiliate struct {
 	OrgID      string
 	UserID     string
@@ -52,6 +58,17 @@ type Affiliate struct {
 	CreatedAt  int64
 	AcceptedAt *int64
 	ByName     int64
+}
+
+type Alert struct {
+	RepoID      string
+	AdvisoryID  string
+	Package     string
+	Version     string
+	File        string
+	Patched     string
+	CreatedAt   int64
+	DismissedAt *int64
 }
 
 type Announcement struct {
@@ -274,6 +291,20 @@ type OutsideByte struct {
 	RepoID string
 	UserID string
 	Bytes  int64
+}
+
+type Package struct {
+	RepoID    string
+	Ecosystem string
+	Name      string
+	Version   string
+	File      string
+}
+
+type PackageScan struct {
+	RepoID string
+	Tip    string
+	Sum    string
 }
 
 type Passkey struct {

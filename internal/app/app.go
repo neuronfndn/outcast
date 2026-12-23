@@ -163,7 +163,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.repos.OnOptions(a.pulls.FromPush)
 	profiles := profile.New(a.db, a.store)
 	a.inbox = inbox.New(a.db, a.pulls, a.mail, cfg.PublicURL)
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower())
+	advisories := advisory.New(a.db, a.repos)
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
 	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
@@ -174,7 +175,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 		return nil, err
 	}
 	a.pods = pods
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() }), GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() }), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}

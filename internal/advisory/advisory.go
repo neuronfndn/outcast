@@ -14,6 +14,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/events"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/id"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -155,12 +156,18 @@ func (s *Service) List(ctx context.Context, a repo.Actor, r *repo.Repo) (*List, 
 	return l, err
 }
 
-// Waiting counts open reports, for people who can deal with them.
+// Waiting counts open reports and alerts, for people who can deal with them.
 func (s *Service) Waiting(ctx context.Context, r *repo.Repo) (int64, error) {
 	if r.Access < repo.Write {
 		return 0, nil
 	}
-	return s.db.Read().CountOpenAdvisories(ctx, r.ID)
+	q := s.db.Read()
+	n, err := q.CountOpenAdvisories(ctx, r.ID)
+	if err != nil {
+		return 0, err
+	}
+	alerts, err := q.CountAlerts(ctx, r.ID)
+	return n + alerts, err
 }
 
 type View struct {
@@ -270,6 +277,7 @@ func (s *Service) change(ctx context.Context, a repo.Actor, r *repo.Repo, aid st
 	if a.Anonymous() || a.ReadOnly {
 		return fail.ErrForbidden
 	}
+	defer s.repos.Wake()
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
 		x, err := find(ctx, q, a, r, aid)
 		if err != nil {
@@ -289,6 +297,11 @@ func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, aid stri
 		}
 		if public(x) && t.Severity == "" {
 			return fail.Invalid("A published advisory needs a severity.")
+		}
+		if x.State == Published {
+			if err := events.Emit(ctx, q, EventChanged, r.ID, a.UserID, changedEvent{aid}); err != nil {
+				return err
+			}
 		}
 		return q.EditAdvisory(ctx, dbq.EditAdvisoryParams{ID: aid, Title: t.Title, Details: t.Details, Severity: t.Severity, Cvss: t.CVSS, Cve: t.CVE, Products: encode(t.Products),
 			IntroducedCommit: t.IntroducedCommit, FixedCommit: t.FixedCommit, UpdatedAt: time.Now().Unix()})
@@ -365,6 +378,11 @@ func (s *Service) SetState(ctx context.Context, a repo.Actor, r *repo.Repo, aid,
 		}
 		if err := q.SetAdvisoryState(ctx, p); err != nil {
 			return err
+		}
+		if state == Published || state == Withdrawn {
+			if err := events.Emit(ctx, q, EventChanged, r.ID, a.UserID, changedEvent{aid}); err != nil {
+				return err
+			}
 		}
 		if err := note(ctx, q, x, a, state, ""); err != nil {
 			return err

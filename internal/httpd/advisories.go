@@ -10,6 +10,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/inbox"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -30,6 +31,9 @@ func (s *Server) advisoryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/security/new", page(s.advisoryNew))
 	m.HandleFunc("POST /{owner}/{repo}/security", post(s.advisoryReport))
 	m.HandleFunc("GET /{owner}/{repo}/security/{id}", page(s.advisoryShow))
+	m.HandleFunc("POST /{owner}/{repo}/security/{id}/dismiss", post(func(c *reqCtx, r *repo.Repo) error {
+		return c.then(s.Advisories.Dismiss(c.ctx(), c.actor(), r, c.r.PathValue("id"), c.r.PostFormValue("on") != ""), "/"+r.Path()+"/security")
+	}))
 	m.HandleFunc("POST /{owner}/{repo}/security/{id}/{action}", post(s.advisoryAction))
 }
 
@@ -93,7 +97,16 @@ func (s *Server) advisoryList(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabSecurity, "Security · "+r.Path(), ui.AdvisoryList(r, l))
+	alerts, dismissed, err := s.Advisories.Alerts(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	for _, x := range alerts {
+		if err := s.Inbox.Seen(c.ctx(), c.actor().UserID, r.ID, inbox.Alert, x.Alert.AdvisoryID); err != nil {
+			return err
+		}
+	}
+	return s.renderRepo(c, r, ui.TabSecurity, "Security · "+r.Path(), ui.AdvisoryList(r, l, alerts, dismissed))
 }
 
 func (s *Server) advisoryNew(c *reqCtx, r *repo.Repo) error {
