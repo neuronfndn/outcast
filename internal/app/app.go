@@ -32,6 +32,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
+	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/repo/local"
 	"github.com/neuronfndn/outcast/internal/settings"
@@ -170,7 +171,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 		return nil, err
 	}
 	a.pods = pods
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Releases: release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() }), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}

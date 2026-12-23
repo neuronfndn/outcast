@@ -102,7 +102,23 @@ func (s *Store) backupRepo(ctx context.Context, rid, dir, dst, prev string) (int
 	if prev != "" {
 		old = filepath.Join(prev, "objects")
 	}
-	return linkTree(ctx, filepath.Join(dir, "objects"), filepath.Join(dst, "objects"), old)
+	n, err := linkTree(ctx, filepath.Join(dir, "objects"), filepath.Join(dst, "objects"), old)
+	if err != nil {
+		return n, err
+	}
+	if prev != "" {
+		old = filepath.Join(prev, filesDir)
+	}
+	m, err := linkFiles(ctx, dir, dst, old)
+	return n + m, err
+}
+
+// linkFiles copies the files of releases, which most repos do not have.
+func linkFiles(ctx context.Context, src, dst, prev string) (int64, error) {
+	if _, err := os.Stat(filepath.Join(src, filesDir)); errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	return linkTree(ctx, filepath.Join(src, filesDir), filepath.Join(dst, filesDir), prev)
 }
 
 // linkTree copies an object store without what is still being written.
@@ -205,6 +221,9 @@ func Restore(ctx context.Context, backup, dst string) (int, error) {
 			}
 		}
 		if _, err := linkTree(ctx, filepath.Join(dir, "objects"), filepath.Join(to, "objects"), ""); err != nil {
+			return 0, fmt.Errorf("repo %s: %w", rel, err)
+		}
+		if _, err := linkFiles(ctx, dir, to, ""); err != nil {
 			return 0, fmt.Errorf("repo %s: %w", rel, err)
 		}
 	}

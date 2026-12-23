@@ -41,6 +41,8 @@ type RepoNav struct {
 	Reports int64
 	// Fill makes the page as tall as the window, with parts that scroll.
 	Fill bool
+	// Branch is the one that is shown, if any.
+	Branch string
 }
 
 func fileURL(r *repo.Repo, branch, file string) templ.SafeURL {

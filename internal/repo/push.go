@@ -367,3 +367,27 @@ func defaultBranch(refs []Ref) string {
 	}
 	return first
 }
+
+// Room is how many bytes a repo can still grow.
+func (m *Manager) Room(ctx context.Context, repoID string) (int64, error) {
+	q := m.db.Read()
+	r, err := q.RepoByID(ctx, repoID)
+	if err != nil {
+		return 0, err
+	}
+	owner, err := q.UserByID(ctx, r.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	use, err := q.OwnerUsage(ctx, owner.ID)
+	if err != nil {
+		return 0, err
+	}
+	pending, err := q.OwnerIncoming(ctx, owner.ID)
+	if err != nil {
+		return 0, err
+	}
+	st := m.settings.Get()
+	_, limit := limits(owner, st)
+	return max(0, min(st.MaxBytesPerRepo-r.SizeBytes, limit-use.Bytes-pending)), nil
+}

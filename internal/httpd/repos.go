@@ -35,6 +35,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
 	s.pullRoutes(m)
+	s.releaseRoutes(m)
 	s.advisoryRoutes(m)
 	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 }
@@ -222,13 +223,13 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 		if err != nil {
 			return err
 		}
-		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, "Blame · "+title, ui.RepoCode(r, v, latest, view, lines))
+		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, "Blame · "+title, ui.RepoCode(r, v, latest, view, lines))
 	}
 	source := view == "code"
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || source) {
 		s.allowInlineStyles(c)
 	}
-	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, latest, view, nil))
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, title, ui.RepoCode(r, v, latest, view, nil))
 }
 
 func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {

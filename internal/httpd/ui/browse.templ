@@ -101,6 +101,12 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 							@copyField("SSH", n.Clone.SSH)
 							@copyField("HTTPS", n.Clone.HTTP)
 							<p class="caption">For HTTPS, run <code>outcast login</code> once or use an <a href="/-/settings#tokens">access token</a>.</p>
+							if n.Branch != "" {
+								<a class="btn btn-small" href={ archiveURL(n.Repo, "branches", n.Branch, "zip") }>
+									@icon("download")
+									Download { text(n.Branch) } as zip
+								</a>
+							}
 						</div>
 					</details>
 					@accountMenu(p)
@@ -196,6 +202,10 @@ templ RepoCode(r *repo.Repo, v *browse.View, latest Latest, view string, blame [
 		<a class="subbar-commits" href={ commitsURL(r, v.Branch.Name, 1) }>
 			@icon("commits")
 			Commits
+		</a>
+		<a href={ repoURL(r, "/releases") } title="Releases and tags">
+			@icon("tag")
+			<span class="wide">Releases</span>
 		</a>
 		<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
 			@icon("search")

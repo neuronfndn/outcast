@@ -848,3 +848,17 @@ small:empty, .setting > header p:empty { display: none; }
 .hits li span { flex: none; min-width: 32px; color: var(--quiet); text-align: right; }
 .hits code { overflow: hidden; padding: 0; background: none; font: inherit; text-overflow: ellipsis; white-space: pre; }
 .numbers mark { background: light-dark(#ffe58a, #5c4a00); color: inherit; }
+
+/* Releases */
+.release-by { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 20px; color: var(--quiet); font-size: 14px; }
+.release-by .avatar { width: 24px; height: 24px; font-size: 11px; }
+.shell .page .release-by a { color: var(--on-surface); text-decoration: none; }
+.shell .page .release-by a:hover { text-decoration: underline; }
+.rows .sum { overflow: hidden; font-family: var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.release-from { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.release-files { max-width: 720px; margin-top: 32px; }
+.release-files .rows { margin-bottom: 14px; }
+@media (max-width: 45rem) {
+	.release-from { grid-template-columns: 1fr; }
+	.rows .tar { display: none; }
+}

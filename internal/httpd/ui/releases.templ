@@ -1,0 +1,293 @@
+package ui
+
+import (
+	"net/url"
+
+	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/release"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+func releaseURL(r *repo.Repo, tag string) templ.SafeURL {
+	return repoURL(r, "/releases/"+browse.Escape(tag))
+}
+
+func releaseEditURL(r *repo.Repo, id, rest string) templ.SafeURL {
+	return repoURL(r, "/release/"+id+rest)
+}
+
+func releaseFileURL(r *repo.Repo, f dbq.ReleaseFile) templ.SafeURL {
+	return releaseEditURL(r, f.ReleaseID, "/files/"+f.ID+"/"+url.PathEscape(f.Name))
+}
+
+func archiveURL(r *repo.Repo, kind, name, format string) templ.SafeURL {
+	return repoURL(r, "/archive/"+kind+"/"+browse.Escape(name)+"."+format)
+}
+
+func releaseTitle(x release.Release) string {
+	if x.Title != "" {
+		return x.Title
+	}
+	return text(x.Tag)
+}
+
+func releaseLink(r *repo.Repo, x release.Release) templ.SafeURL {
+	if x.Draft() {
+		return releaseEditURL(r, x.ID, "/edit")
+	}
+	return releaseURL(r, x.Tag)
+}
+
+templ releaseHead(r *repo.Repo, tags bool, o *release.Overview) {
+	<div class="page-head">
+		<nav class="segments" aria-label="Show">
+			<a
+				href={ repoURL(r, "/releases") }
+				if !tags {
+					aria-current="true"
+				}
+			>Releases { num(int64(len(o.Releases))) }</a>
+			<a
+				href={ repoURL(r, "/tags") }
+				if tags {
+					aria-current="true"
+				}
+			>Tags { num(int64(len(o.Tags))) }</a>
+		</nav>
+		if r.Access >= repo.Write {
+			<a class="btn btn-small btn-active" href={ repoURL(r, "/release/new") }>New release</a>
+		}
+	</div>
+}
+
+templ releaseTags(x release.Release) {
+	if x.Draft() {
+		<span class="tag">Draft</span>
+	} else if x.Early == 1 {
+		<span class="tag is-moderate">Pre-release</span>
+	} else if x.Latest {
+		<span class="tag is-open">Latest</span>
+	}
+}
+
+templ ReleaseList(r *repo.Repo, o *release.Overview) {
+	@releaseHead(r, false, o)
+	if len(o.Releases) == 0 {
+		<div class="nothing"><p>No releases yet.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, x := range o.Releases {
+				<li>
+					@icon("tag")
+					<div>
+						<strong><a href={ releaseLink(r, x) }>{ releaseTitle(x) }</a></strong>
+						<small>
+							<code>{ text(x.Tag) }</code>
+							if x.PublishedAt != nil {
+								@when(*x.PublishedAt)
+							}
+							if n := len(x.Files); n == 1 {
+								· 1 file
+							} else if n > 1 {
+								· { num(int64(n)) } files
+							}
+						</small>
+					</div>
+					@releaseTags(x)
+				</li>
+			}
+		</ul>
+	}
+}
+
+const shownTags = 200
+
+func firstTags(list []repo.Tag) []repo.Tag { return list[:min(len(list), shownTags)] }
+
+templ TagList(r *repo.Repo, o *release.Overview) {
+	@releaseHead(r, true, o)
+	if len(o.Tags) == 0 {
+		<div class="nothing"><p>No tags yet.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, t := range firstTags(o.Tags) {
+				<li>
+					@icon("tag")
+					<div>
+						<strong>
+							if o.Released[t.Name] {
+								<a href={ releaseURL(r, t.Name) }>{ text(t.Name) }</a>
+							} else {
+								{ text(t.Name) }
+							}
+						</strong>
+						<small>
+							if t.Commit != "" {
+								<a href={ commitURL(r, t.Commit) }><code>{ t.Commit[:10] }</code></a>
+							}
+							if t.At > 0 {
+								@when(t.At)
+							}
+						</small>
+					</div>
+					if t.Commit != "" {
+						<a class="btn btn-small" href={ archiveURL(r, "tags", t.Name, "zip") } aria-label={ "Download " + text(t.Name) + " as zip" }>zip</a>
+						<a class="btn btn-small tar" href={ archiveURL(r, "tags", t.Name, "tar.gz") } aria-label={ "Download " + text(t.Name) + " as tar.gz" }>tar.gz</a>
+					}
+				</li>
+			}
+		</ul>
+		if len(o.Tags) > shownTags {
+			<p class="caption">These are the newest { num(shownTags) } of { num(int64(len(o.Tags))) }.</p>
+		}
+	}
+}
+
+templ ReleaseShow(r *repo.Repo, x *release.Release) {
+	@goBack(repoURL(r, "/releases"), "Releases")
+	<div class="page-head">
+		<h2 class="h3">{ releaseTitle(*x) }</h2>
+		@releaseTags(*x)
+		if r.Access >= repo.Write {
+			<a class="btn btn-small" href={ releaseEditURL(r, x.ID, "/edit") }>Edit</a>
+		}
+	</div>
+	<p class="release-by">
+		@face(pull.Person{Name: x.Author, Avatar: x.Avatar})
+		<a href={ templ.URL(profileURL(x.Author)) }>{ x.Author }</a>
+		<code>{ text(x.Tag) }</code>
+		if x.Commit != "" {
+			<a href={ commitURL(r, x.Commit) }><code>{ x.Commit[:10] }</code></a>
+		}
+		if x.PublishedAt != nil {
+			@when(*x.PublishedAt)
+		}
+	</p>
+	if x.Notes != "" {
+		<div class="group setting-block markdown">
+			@md(x.Notes)
+		</div>
+	}
+	<h3 class="group-title">Downloads</h3>
+	<ul class="group rows">
+		for _, f := range x.Files {
+			<li>
+				@icon("file")
+				<div>
+					<strong><a href={ releaseFileURL(r, f) }>{ f.Name }</a></strong>
+					<small class="sum" title="SHA-256">{ f.Sha256 }</small>
+				</div>
+				<span class="quiet">{ size(f.Size) }</span>
+			</li>
+		}
+		if x.Commit == "" {
+			<li>
+				@icon("tag")
+				<div>The tag { text(x.Tag) } is gone, so there is no source code to download.</div>
+			</li>
+		} else {
+			<li>
+				@icon("code")
+				<div><strong><a href={ archiveURL(r, "tags", x.Tag, "zip") }>Source code (zip)</a></strong></div>
+			</li>
+			<li>
+				@icon("code")
+				<div><strong><a href={ archiveURL(r, "tags", x.Tag, "tar.gz") }>Source code (tar.gz)</a></strong></div>
+			</li>
+		}
+	</ul>
+}
+
+templ ReleaseForm(r *repo.Repo, x *release.Release, o *release.Overview, branches []browse.Tip) {
+	@goBack(repoURL(r, "/releases"), "Releases")
+	<div class="page-head">
+		if x.ID == "" {
+			<h2 class="h3">New release</h2>
+		} else {
+			<h2 class="h3">{ releaseTitle(*x) }</h2>
+			@releaseTags(*x)
+			@remove("delete-release", releaseEditURL(r, x.ID, "/delete"), "Delete", "Delete this release?", "Its notes and files go away for good. The tag stays.")
+		}
+	</div>
+	<form class="form" method="post">
+		if x.Draft() {
+			<div class="release-from">
+				<label class="stacked">
+					Tag
+					<input class="field" name="tag" value={ text(x.Tag) } list="tags" required maxlength="250" placeholder="v1.0.0" autocapitalize="none" spellcheck="false" autocomplete="off"/>
+				</label>
+				<datalist id="tags">
+					for _, t := range firstTags(o.Tags) {
+						if !o.Released[t.Name] {
+							<option value={ text(t.Name) }></option>
+						}
+					}
+				</datalist>
+				<label class="stacked">
+					Made from, if it is new
+					<select class="field" name="target">
+						for _, b := range branches {
+							<option value={ b.Name } selected?={ b.Name == x.Target }>{ text(b.Name) }</option>
+						}
+					</select>
+				</label>
+			</div>
+		}
+		<label class="stacked">
+			Title
+			<input class="field" name="title" value={ x.Title } maxlength="200" placeholder="The tag, if empty"/>
+		</label>
+		<label class="stacked">
+			Notes
+			<textarea class="field" name="notes" rows="10" placeholder="What is new? Markdown works.">{ x.Notes }</textarea>
+		</label>
+		<label class="line"><input class="check" type="checkbox" name="early" value="1" checked?={ x.Early == 1 }/> Pre-release, for testing</label>
+		<div class="actions">
+			if x.Draft() {
+				<button class="btn btn-active" name="publish" value="1">Publish</button>
+				<button class="btn">
+					if x.ID == "" {
+						Save as draft and add files
+					} else {
+						Save draft
+					}
+				</button>
+			} else {
+				<button class="btn btn-active">Save</button>
+			}
+		</div>
+	</form>
+	if x.ID != "" {
+		<section id="files" class="release-files">
+			<h3 class="group-title">Files</h3>
+			if len(x.Files) > 0 {
+				<ul class="group rows">
+					for _, f := range x.Files {
+						<li>
+							@icon("file")
+							<div>
+								<strong><a href={ releaseFileURL(r, f) }>{ f.Name }</a></strong>
+								<small>{ size(f.Size) }</small>
+							</div>
+							@remove("delete-"+f.ID, releaseEditURL(r, x.ID, "/files/"+f.ID+"/delete"), "Delete", "Delete "+f.Name+"?", "Nobody can download it after this.")
+						</li>
+					}
+				</ul>
+			}
+			<div class="group">
+				<form class="setting-block" method="post" action={ releaseEditURL(r, x.ID, "/files") } enctype="multipart/form-data">
+					<label class="drop">
+						<span class="drop-preview">
+							@icon("file")
+						</span>
+						<strong data-drop-name>Click to choose files, or drop them here</strong>
+						<input type="file" name="file" multiple aria-label="Files" required/>
+					</label>
+					<button class="btn">Upload</button>
+				</form>
+			</div>
+		</section>
+	}
+}

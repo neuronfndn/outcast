@@ -101,7 +101,7 @@ for (const input of document.querySelectorAll(".drop input")) {
   }
   input.addEventListener("change", async () => {
     const file = input.files[0];
-    name.textContent = file ? file.name : ask;
+    name.textContent = file ? [...input.files].map((f) => f.name).join(", ") : ask;
     if (!canvas) return;
     canvas.hidden = true;
     if (!file) return;

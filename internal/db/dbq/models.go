@@ -325,6 +325,28 @@ type RecoveryCode struct {
 	UsedAt *int64
 }
 
+type Release struct {
+	ID          string
+	RepoID      string
+	AuthorID    string
+	Tag         string
+	Target      string
+	Title       string
+	Notes       string
+	Early       int64
+	CreatedAt   int64
+	PublishedAt *int64
+}
+
+type ReleaseFile struct {
+	ID        string
+	ReleaseID string
+	Name      string
+	Size      int64
+	Sha256    string
+	CreatedAt int64
+}
+
 type Repo struct {
 	ID               string
 	OwnerID          string

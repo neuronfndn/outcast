@@ -189,6 +189,10 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 
 A sunken field 55 high with the button beside it, then the results in cards. The magnifier in the bar of every page finds repos and people; the one beside the branch picker finds files and code of one branch. A line in the results leads to that line of the file, with its number marked.
 
+### Releases and tags
+
+One page with two segments, reached from beside the branch picker and not from a tab. Making a release has two buttons: Publish, and one that saves a draft, because files go onto a release that exists. A draft opens its form instead of a page. Source code comes last in the downloads, after what people attached. Attached files only ever download, whatever they are.
+
 ## Settings
 
 Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).

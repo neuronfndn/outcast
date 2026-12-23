@@ -44,6 +44,15 @@ type Store interface {
 	// Blame tells which commit last changed each line of a file, in order. path
 	// must be one that Git listed for the commit.
 	Blame(ctx context.Context, id, commit, path string, max int) ([]BlameHunk, error)
+	// Tags lists all tags, newest first.
+	Tags(ctx context.Context, id string) ([]Tag, error)
+	// Archive writes all files of a commit as "zip" or "tar.gz", in a folder.
+	Archive(ctx context.Context, id, commit, format, folder string, w io.Writer) error
+	// SaveFile keeps a file with a repo, outside of Git. It fails with
+	// ErrTooLarge if there is more than max.
+	SaveFile(ctx context.Context, id, file string, r io.Reader, max int64) (size int64, sha256 string, err error)
+	OpenFile(ctx context.Context, id, file string) (io.ReadSeekCloser, error)
+	DeleteFile(ctx context.Context, id, file string) error
 	// Files lists the paths of all files in a commit, or fails with ErrTooLarge.
 	Files(ctx context.Context, id, commit string, max int) ([]string, error)
 	// Grep finds text in the files of a commit, whatever its case. more means
@@ -170,6 +179,13 @@ func AlsoObjectsOf(ctx context.Context) string {
 }
 
 type Ref struct{ Name, OID string }
+
+type Tag struct {
+	Name   string
+	OID    string // of the tag itself, if it has a message
+	Commit string // empty for the rare tag of something else
+	At     int64
+}
 
 // ZeroOID stands for "does not exist" in a RefUpdate.
 const ZeroOID = "0000000000000000000000000000000000000000"

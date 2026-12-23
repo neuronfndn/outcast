@@ -33,6 +33,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
+	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
@@ -59,6 +60,7 @@ type Deps struct {
 	Orgs       *org.Service
 	Home       *home.Service
 	Outport    *outport.Service
+	Releases   *release.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -76,6 +78,7 @@ type limits struct {
 	device, token                             *ratelimit.Limiter // programs that sign in
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
 	packs, uploads                            *ratelimit.Limiter // per user: pods, which are large
+	files                                     *ratelimit.Limiter // per user: files of releases
 }
 
 func newLimits() limits {
@@ -92,6 +95,7 @@ func newLimits() limits {
 		compare:  ratelimit.New(120, 500*time.Millisecond),
 		packs:    ratelimit.New(6, 10*time.Minute),
 		uploads:  ratelimit.New(10, 5*time.Minute),
+		files:    ratelimit.New(60, time.Minute),
 	}
 }
 

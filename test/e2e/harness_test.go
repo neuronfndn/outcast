@@ -156,6 +156,7 @@ type page struct {
 	status int
 	path   string
 	body   string
+	header http.Header
 }
 
 func (b *browser) do(method, path, contentType string, body io.Reader) page {
@@ -178,7 +179,7 @@ func (b *browser) do(method, path, contentType string, body io.Reader) page {
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	return page{res.StatusCode, res.Request.URL.Path, string(out)}
+	return page{res.StatusCode, res.Request.URL.Path, string(out), res.Header}
 }
 
 func (b *browser) get(path string) page { b.t.Helper(); return b.do("GET", path, "", nil) }
