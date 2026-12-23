@@ -32,7 +32,7 @@ type Backup struct {
 
 // Names inside a backup. They are the same in the data directory.
 const (
-	DBFile   = "outcast.db"
+	DBFile   = "cast.db"
 	KeyFile  = sshd.KeyFile
 	ReposDir = "repos"
 	infoFile = "backup.json" // written last
@@ -40,7 +40,7 @@ const (
 
 const stamp = "20060102-150405"
 
-var backupRE = regexp.MustCompile(`^outcast-\d{8}-\d{6}$`)
+var backupRE = regexp.MustCompile(`^cast-\d{8}-\d{6}$`)
 
 var errSaving = fail.Invalid("A backup is being made right now.")
 
@@ -165,7 +165,7 @@ func (s *Service) backup(ctx context.Context) error {
 		prev = filepath.Join(s.dir, old[0].Name, ReposDir)
 	}
 	at := time.Now().UTC().Truncate(time.Second)
-	name := "outcast-" + at.Format(stamp)
+	name := "cast-" + at.Format(stamp)
 	path := filepath.Join(s.dir, name)
 	if _, err := os.Stat(path); err == nil {
 		return nil // made in this very second

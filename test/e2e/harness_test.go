@@ -68,8 +68,8 @@ func startCast(t *testing.T, extra map[string]string) *cast {
 	t.Helper()
 	port, sshPort := freePort(t), freePort(t)
 	env := map[string]string{
-		"OUTCAST_DATA_DIR": t.TempDir(), "OUTCAST_PUBLIC_URL": "http://localhost:" + port,
-		"OUTCAST_HTTP_ADDR": "127.0.0.1:" + port, "OUTCAST_SSH_ADDR": "127.0.0.1:" + sshPort,
+		"CAST_DATA_DIR": t.TempDir(), "CAST_PUBLIC_URL": "http://localhost:" + port,
+		"CAST_HTTP_ADDR": "127.0.0.1:" + port, "CAST_SSH_ADDR": "127.0.0.1:" + sshPort,
 	}
 	for k, v := range extra {
 		env[k] = v

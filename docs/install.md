@@ -15,22 +15,22 @@ On any machine with Go 1.27, in this repo:
 
     GOOS=linux GOARCH=amd64 make build      # arm64 for ARM servers
 
-Copy `bin/outcast` and `deploy/outcast.service` to the server, then on it:
+Copy `bin/cast` and `deploy/cast.service` to the server, then on it:
 
     apt install git
-    install -m 755 outcast /usr/local/bin/outcast
-    install -m 644 outcast.service /etc/systemd/system/outcast.service
-    useradd --system --home-dir /var/lib/outcast --shell /usr/sbin/nologin outcast
+    install -m 755 cast /usr/local/bin/cast
+    install -m 644 cast.service /etc/systemd/system/cast.service
+    useradd --system --home-dir /var/lib/cast --shell /usr/sbin/nologin cast
 
 ## 2. Configure it
 
-Write `/etc/outcast.toml`. Browsers need HTTPS for passkeys, and there are two
+Write `/etc/cast.toml`. Browsers need HTTPS for passkeys, and there are two
 ways to get it.
 
 **Outcast does it.** Best if nothing else uses port 443. It gets a certificate
 from Let's Encrypt by itself, and you accept their terms by turning this on.
 
-    data_dir = "/var/lib/outcast"
+    data_dir = "/var/lib/cast"
     public_url = "https://cast.example.com"
     http_addr = ":443"
     ssh_addr = ":2222"
@@ -41,7 +41,7 @@ from Let's Encrypt by itself, and you accept their terms by turning this on.
 
 **A proxy does it.** Best if the server has other sites.
 
-    data_dir = "/var/lib/outcast"
+    data_dir = "/var/lib/cast"
     public_url = "https://cast.example.com"
     http_addr = "127.0.0.1:8080"
     ssh_addr = ":2222"
@@ -59,8 +59,8 @@ rate limit.
 
 The file can hold a mail password, so keep it from others:
 
-    chown root:outcast /etc/outcast.toml
-    chmod 640 /etc/outcast.toml
+    chown root:cast /etc/cast.toml
+    chmod 640 /etc/cast.toml
 
 **Mail** is optional. It is for recovery links and for confirming addresses:
 
@@ -80,13 +80,13 @@ Open the ports that you chose in the firewall: 443, and 2222 or 22.
 ## 3. Start it
 
     systemctl daemon-reload
-    systemctl enable --now outcast
-    journalctl -u outcast -n 20
+    systemctl enable --now cast
+    journalctl -u cast -n 20
 
 The log has a link that works once. Open it to create the admin account, and
 keep the recovery codes. If the link is gone, this prints a new one:
 
-    runuser -u outcast -- outcast admin-link -config /etc/outcast.toml
+    runuser -u cast -- cast admin-link -config /etc/cast.toml
 
 Invite others from the admin panel. Outcast now starts with the server, and
 again if it ever crashes.
@@ -94,27 +94,27 @@ again if it ever crashes.
 ## 4. Keep a copy elsewhere
 
 Every day Outcast writes a backup with everything in it to
-`/var/lib/outcast/backups` and keeps the last three. That does not help when the
+`/var/lib/cast/backups` and keeps the last three. That does not help when the
 disk breaks, so have **another machine** fetch them, for example every night:
 
-    rsync -aH --delete root@cast.example.com:/var/lib/outcast/backups/ /srv/cast-backups/
+    rsync -aH --delete root@cast.example.com:/var/lib/cast/backups/ /srv/cast-backups/
 
 `-H` matters: backups share files that did not change, and without it each one
 takes its full size. They hold email addresses and private repos, so keep them
 safe. `backup_dir` in the config file puts them on another disk; systemd must
 then allow it:
 
-    systemctl edit outcast      # add: [Service] and ReadWritePaths=/mnt/backups
+    systemctl edit cast      # add: [Service] and ReadWritePaths=/mnt/backups
 
 **To go back to a backup:**
 
-    systemctl stop outcast
-    runuser -u outcast -- outcast restore -config /etc/outcast.toml /var/lib/outcast/backups/outcast-20261223-030000
-    systemctl start outcast
+    systemctl stop cast
+    runuser -u cast -- cast restore -config /etc/cast.toml /var/lib/cast/backups/cast-20261223-030000
+    systemctl start cast
 
-What the Cast had before is kept in `/var/lib/outcast/before-restore-…` until
+What the Cast had before is kept in `/var/lib/cast/before-restore-…` until
 you delete it. On a new server, do steps 1 and 2, start and stop it once, copy
-the backup there, make it readable for `outcast`, and restore it. Try this once
+the backup there, make it readable for `cast`, and restore it. Try this once
 before you need it.
 
 # Update a Cast
@@ -124,10 +124,10 @@ before you need it.
 2. Build the new version as above and copy it to the server.
 3. Keep the old one, and switch:
 
-       cp /usr/local/bin/outcast /usr/local/bin/outcast.old
-       install -m 755 outcast /usr/local/bin/outcast
-       systemctl restart outcast
-       journalctl -u outcast -n 20
+       cp /usr/local/bin/cast /usr/local/bin/cast.old
+       install -m 755 cast /usr/local/bin/cast
+       systemctl restart cast
+       journalctl -u cast -n 20
 
 4. The log should say `Cast is running`. Open the site, and push something.
 
@@ -137,8 +137,8 @@ repeated.
 
 **If something is wrong,** put the old version back:
 
-    install -m 755 /usr/local/bin/outcast.old /usr/local/bin/outcast
-    systemctl restart outcast
+    install -m 755 /usr/local/bin/cast.old /usr/local/bin/cast
+    systemctl restart cast
 
 If the update changed the database, the old version refuses to start and says
 so. Then also restore the backup from step 1. What people did since then is not

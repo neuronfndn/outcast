@@ -4,16 +4,16 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=outcast
-Group=outcast
-ExecStart=/usr/local/bin/outcast -config /etc/outcast.toml
+User=cast
+Group=cast
+ExecStart=/usr/local/bin/cast -config /etc/cast.toml
 Restart=on-failure
 RestartSec=5
 # Pushes and clones that are under way get time to end.
 TimeoutStopSec=60
 KillMode=mixed
 
-StateDirectory=outcast
+StateDirectory=cast
 StateDirectoryMode=0700
 UMask=0077
 LimitNOFILE=65536

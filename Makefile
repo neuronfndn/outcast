@@ -22,7 +22,7 @@ test:
 	go test -timeout 5m ./...
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o bin/outcast ./cmd/outcast
+	CGO_ENABLED=0 go build -trimpath -o bin/cast ./cmd/cast
 
 # Bundles the diff view. Needs Node 22 or later; the result is committed.
 web:

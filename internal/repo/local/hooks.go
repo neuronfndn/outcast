@@ -30,7 +30,7 @@ const maxSocketPath = 103
 
 func (s *Store) listen(dir string) error {
 	if len(filepath.Join(dir, "hook.sock")) > maxSocketPath {
-		tmp, err := os.MkdirTemp("/tmp", "outcast-")
+		tmp, err := os.MkdirTemp("/tmp", "cast-")
 		if err != nil {
 			return err
 		}

@@ -1,4 +1,4 @@
-// Command outcast runs a Cast: a single Outcast server.
+// Command cast runs a Cast: a single Outcast server.
 package main
 
 import (
@@ -16,17 +16,17 @@ import (
 	"github.com/neuronfndn/outcast/internal/hook"
 )
 
-const usage = `Usage: outcast [command] [-config file]
+const usage = `Usage: cast [command] [-config file]
 
 Commands:
   serve        Run the Cast (default)
   admin-link   Print a new one-time link for creating an admin
-  restore      Go back to a backup: outcast restore [-config file] <folder>
+  restore      Go back to a backup: cast restore [-config file] <folder>
 `
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "outcast:", err)
+		fmt.Fprintln(os.Stderr, "cast:", err)
 		os.Exit(1)
 	}
 }
@@ -42,9 +42,9 @@ func run(args []string) error {
 		}
 		return hook.Run(args[0], os.Stdin, os.Getenv)
 	}
-	fs := flag.NewFlagSet("outcast "+cmd, flag.ExitOnError)
+	fs := flag.NewFlagSet("cast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }
-	path := fs.String("config", os.Getenv("OUTCAST_CONFIG"), "path to the TOML config file")
+	path := fs.String("config", os.Getenv("CAST_CONFIG"), "path to the TOML config file")
 	fs.Parse(args)
 	if cmd == "restore" && fs.NArg() != 1 {
 		return errors.New("restore needs the folder of one backup")

@@ -15,7 +15,7 @@ import (
 
 // backups lists the whole ones, oldest first.
 func (c *cast) backups() []string {
-	list, _ := filepath.Glob(filepath.Join(c.cfg.BackupDir, "outcast-*", "backup.json"))
+	list, _ := filepath.Glob(filepath.Join(c.cfg.BackupDir, "cast-*[0-9]", "backup.json"))
 	for i, f := range list {
 		list[i] = filepath.Dir(f)
 	}
@@ -69,7 +69,7 @@ func TestBackups(t *testing.T) {
 	if _, err := os.Stat(first); !os.IsNotExist(err) {
 		t.Errorf("the oldest is still there: %v", err)
 	}
-	lacks(t, "the page", root.get("/-/admin/backups").want(t, 200, filepath.Base(second), filepath.Base(third), "with 1 repo", "outcast restore"), filepath.Base(first))
+	lacks(t, "the page", root.get("/-/admin/backups").want(t, 200, filepath.Base(second), filepath.Base(third), "with 1 repo", "cast restore"), filepath.Base(first))
 	filepath.WalkDir(third, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
@@ -92,7 +92,7 @@ func TestBackups(t *testing.T) {
 
 func TestRestore(t *testing.T) {
 	// Another place than the data directory, as it would be on another disk.
-	c := startCast(t, map[string]string{"OUTCAST_BACKUP_DIR": filepath.Join(t.TempDir(), "elsewhere")})
+	c := startCast(t, map[string]string{"CAST_BACKUP_DIR": filepath.Join(t.TempDir(), "elsewhere")})
 	root := c.admin()
 	amy := root.invite("amy")
 	m := amy.machine("amy")
@@ -115,7 +115,7 @@ func TestRestore(t *testing.T) {
 	}
 
 	// A backup that lost a repo changes nothing.
-	broken := filepath.Join(t.TempDir(), "outcast-20200101-000000")
+	broken := filepath.Join(t.TempDir(), "cast-20200101-000000")
 	if err := os.CopyFS(broken, os.DirFS(from)); err != nil {
 		t.Fatal(err)
 	}

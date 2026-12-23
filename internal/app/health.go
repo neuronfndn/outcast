@@ -15,7 +15,7 @@ func (a *App) space() (free, need uint64) {
 	if err := syscall.Statfs(a.cfg.DataDir, &fs); err == nil {
 		free = uint64(fs.Bavail) * uint64(fs.Bsize)
 	}
-	if st, err := os.Stat(filepath.Join(a.cfg.DataDir, "outcast.db")); err == nil {
+	if st, err := os.Stat(filepath.Join(a.cfg.DataDir, "cast.db")); err == nil {
 		need = uint64(st.Size())
 	}
 	return free, need
@@ -32,7 +32,7 @@ func (a *App) health(ctx context.Context) ui.Health {
 	} else {
 		h.Problems = append(h.Problems, "Disk use could not be read.")
 	}
-	for _, f := range []string{"outcast.db", "outcast.db-wal"} {
+	for _, f := range []string{"cast.db", "cast.db-wal"} {
 		if st, err := os.Stat(filepath.Join(a.cfg.DataDir, f)); err == nil {
 			h.Database += st.Size()
 		}

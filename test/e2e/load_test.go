@@ -16,7 +16,7 @@ import (
 // TestLoad runs against a Cast started elsewhere, normally one with a CPU and
 // memory limit. See test/load/run.sh.
 func TestLoad(t *testing.T) {
-	code := os.Getenv("OUTCAST_LOAD_SETUP")
+	code := os.Getenv("CAST_LOAD_SETUP")
 	if code == "" {
 		t.Skip("run test/load/run.sh")
 	}
@@ -26,8 +26,8 @@ func TestLoad(t *testing.T) {
 		}
 		return def
 	}
-	clones, mb := num("OUTCAST_LOAD_CLONES", 50), num("OUTCAST_LOAD_MB", 100)
-	c := &cast{t: t, url: "http://localhost:8080", env: map[string]string{"OUTCAST_SSH_ADDR": "127.0.0.1:2222"}, log: &syncBuffer{}, console: &syncBuffer{}}
+	clones, mb := num("CAST_LOAD_CLONES", 50), num("CAST_LOAD_MB", 100)
+	c := &cast{t: t, url: "http://localhost:8080", env: map[string]string{"CAST_SSH_ADDR": "127.0.0.1:2222"}, log: &syncBuffer{}, console: &syncBuffer{}}
 	root := c.browser()
 	root.signup("setup", code, "root")
 	amy := root.machine("root")

@@ -201,7 +201,7 @@ func TestAdminLinkForLockouts(t *testing.T) {
 }
 
 func TestEmailInDevelopment(t *testing.T) {
-	c := startCast(t, map[string]string{"OUTCAST_DEV": "true"})
+	c := startCast(t, map[string]string{"CAST_DEV": "true"})
 	root := c.admin()
 	root.post("/-/settings/emails", "email", "root@example.com").want(t, 200, "not confirmed")
 	find := func(kind string) string {

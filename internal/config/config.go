@@ -49,9 +49,9 @@ type SMTP struct {
 }
 
 func defaults() Config {
-	dir := "outcast-data"
+	dir := "cast-data"
 	if home, err := os.UserHomeDir(); err == nil {
-		dir = filepath.Join(home, ".outcast")
+		dir = filepath.Join(home, ".cast")
 	}
 	return Config{
 		DataDir:        dir,
@@ -65,7 +65,7 @@ func defaults() Config {
 	}
 }
 
-// Load reads path if it is not empty, then applies OUTCAST_* overrides.
+// Load reads path if it is not empty, then applies CAST_* overrides.
 func Load(path string, getenv func(string) string) (*Config, error) {
 	c := defaults()
 	if path != "" {
@@ -91,25 +91,25 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 
 func (c *Config) applyEnv(getenv func(string) string) error {
 	str := map[string]*string{
-		"OUTCAST_DATA_DIR":      &c.DataDir,
-		"OUTCAST_BACKUP_DIR":    &c.BackupDir,
-		"OUTCAST_PUBLIC_URL":    &c.PublicURL,
-		"OUTCAST_HTTP_ADDR":     &c.HTTPAddr,
-		"OUTCAST_SSH_ADDR":      &c.SSHAddr,
-		"OUTCAST_LOG_FORMAT":    &c.LogFormat,
-		"OUTCAST_LOG_LEVEL":     &c.LogLevel,
-		"OUTCAST_TLS_EMAIL":     &c.TLS.Email,
-		"OUTCAST_SMTP_HOST":     &c.SMTP.Host,
-		"OUTCAST_SMTP_USERNAME": &c.SMTP.Username,
-		"OUTCAST_SMTP_PASSWORD": &c.SMTP.Password,
-		"OUTCAST_SMTP_FROM":     &c.SMTP.From,
+		"CAST_DATA_DIR":      &c.DataDir,
+		"CAST_BACKUP_DIR":    &c.BackupDir,
+		"CAST_PUBLIC_URL":    &c.PublicURL,
+		"CAST_HTTP_ADDR":     &c.HTTPAddr,
+		"CAST_SSH_ADDR":      &c.SSHAddr,
+		"CAST_LOG_FORMAT":    &c.LogFormat,
+		"CAST_LOG_LEVEL":     &c.LogLevel,
+		"CAST_TLS_EMAIL":     &c.TLS.Email,
+		"CAST_SMTP_HOST":     &c.SMTP.Host,
+		"CAST_SMTP_USERNAME": &c.SMTP.Username,
+		"CAST_SMTP_PASSWORD": &c.SMTP.Password,
+		"CAST_SMTP_FROM":     &c.SMTP.From,
 	}
 	for k, p := range str {
 		if v := getenv(k); v != "" {
 			*p = v
 		}
 	}
-	for k, p := range map[string]*bool{"OUTCAST_DEV": &c.Dev, "OUTCAST_TLS_AUTOCERT": &c.TLS.Autocert} {
+	for k, p := range map[string]*bool{"CAST_DEV": &c.Dev, "CAST_TLS_AUTOCERT": &c.TLS.Autocert} {
 		if v := getenv(k); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
@@ -118,7 +118,7 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = b
 		}
 	}
-	for k, p := range map[string]*int{"OUTCAST_SMTP_PORT": &c.SMTP.Port, "OUTCAST_SSH_PUBLIC_PORT": &c.SSHPublicPort} {
+	for k, p := range map[string]*int{"CAST_SMTP_PORT": &c.SMTP.Port, "CAST_SSH_PUBLIC_PORT": &c.SSHPublicPort} {
 		if v := getenv(k); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil {
@@ -127,7 +127,7 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = n
 		}
 	}
-	if v := getenv("OUTCAST_TRUSTED_PROXIES"); v != "" {
+	if v := getenv("CAST_TRUSTED_PROXIES"); v != "" {
 		c.TrustedProxies = strings.Split(v, ",")
 	}
 	return nil

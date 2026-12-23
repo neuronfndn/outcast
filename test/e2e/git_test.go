@@ -55,7 +55,7 @@ func (b *browser) newToken(scope string) string {
 }
 
 func (c *cast) sshURL(repo string) string {
-	return "ssh://git@" + c.env["OUTCAST_SSH_ADDR"] + "/" + repo + ".git"
+	return "ssh://git@" + c.env["CAST_SSH_ADDR"] + "/" + repo + ".git"
 }
 
 func (c *cast) httpURL(repo, token string) string {
@@ -456,14 +456,14 @@ func TestAbortedPushCleansUp(t *testing.T) {
 
 func (u *gitUser) ssh(ctx context.Context, command string) *exec.Cmd {
 	return exec.CommandContext(ctx, "ssh", "-F", "none", "-i", filepath.Join(u.home, "key"), "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
-		"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-p", strings.Split(u.env["OUTCAST_SSH_ADDR"], ":")[1], "git@127.0.0.1", command)
+		"-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-p", strings.Split(u.env["CAST_SSH_ADDR"], ":")[1], "git@127.0.0.1", command)
 }
 
 func TestHostilePaths(t *testing.T) {
 	c := startCast(t, nil)
 	amy := c.admin().invite("amy").machine("amy")
 	amy.newRepo("kelp", "private")
-	for _, p := range []string{"/..%2f..%2fetc/passwd", "/amy/..%2f..%2foutcast.db", "/amy/kelp%00", "/amy/--help/info/refs?service=git-upload-pack",
+	for _, p := range []string{"/..%2f..%2fetc/passwd", "/amy/..%2f..%2fcast.db", "/amy/kelp%00", "/amy/--help/info/refs?service=git-upload-pack",
 		"/%2e%2e/%2e%2e/info/refs?service=git-upload-pack", "/amy/kelp/objects/info/packs", "/amy/kelp/HEAD", "/-/static/..%2fhttpd.go", "/amy/kelp/config"} {
 		if g := amy.get(p); g.status < 400 {
 			t.Errorf("%s: %d", p, g.status)
@@ -471,7 +471,7 @@ func TestHostilePaths(t *testing.T) {
 	}
 	amy.get("/amy/kelp/info/refs?service=git-upload-archive").want(t, 403)
 	amy.get("/amy/kelp/info/refs?service=--help").want(t, 403)
-	for _, cmd := range []string{"id", "git-upload-pack --help", "git-upload-pack '../../outcast.db'", "git-upload-pack 'amy/kelp' --exec=id", "git-upload-archive 'amy/kelp'"} {
+	for _, cmd := range []string{"id", "git-upload-pack --help", "git-upload-pack '../../cast.db'", "git-upload-pack 'amy/kelp' --exec=id", "git-upload-archive 'amy/kelp'"} {
 		raw, err := amy.ssh(t.Context(), cmd).CombinedOutput()
 		if err == nil {
 			t.Errorf("%q succeeded", cmd)

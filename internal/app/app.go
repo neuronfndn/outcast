@@ -83,7 +83,7 @@ func openDB(ctx context.Context, cfg *config.Config) (*db.DB, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	return db.Open(ctx, filepath.Join(cfg.DataDir, "outcast.db"))
+	return db.Open(ctx, filepath.Join(cfg.DataDir, "cast.db"))
 }
 
 // New opens the database and binds listeners, so setup errors surface early.

@@ -1,5 +1,5 @@
 // Package hook connects Git hooks to the running server. Git starts a small
-// shell script, which starts "outcast hook <name>", which asks the server over
+// shell script, which starts "cast hook <name>", which asks the server over
 // a Unix socket.
 package hook
 
@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	EnvBinary = "OUTCAST_BIN"
-	EnvSocket = "OUTCAST_HOOK_SOCKET"
-	EnvToken  = "OUTCAST_HOOK_TOKEN"
+	EnvBinary = "CAST_BIN"
+	EnvSocket = "CAST_HOOK_SOCKET"
+	EnvToken  = "CAST_HOOK_TOKEN"
 
 	Pre  = "pre-receive"
 	Post = "post-receive"
@@ -43,7 +43,7 @@ type Response struct {
 	Error string
 }
 
-// Run is the client side: "outcast hook <name>".
+// Run is the client side: "cast hook <name>".
 func Run(name string, stdin io.Reader, getenv func(string) string) error {
 	if name != Pre && name != Post {
 		return fmt.Errorf("unknown hook %q", name)

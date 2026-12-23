@@ -194,7 +194,7 @@ func TestJobs(t *testing.T) {
 	root := c.admin()
 
 	// A job that was given up.
-	w, err := sql.Open("sqlite", "file:"+filepath.Join(c.cfg.DataDir, "outcast.db")+"?_pragma=busy_timeout(10000)&_txlock=immediate")
+	w, err := sql.Open("sqlite", "file:"+filepath.Join(c.cfg.DataDir, "cast.db")+"?_pragma=busy_timeout(10000)&_txlock=immediate")
 	if err != nil {
 		t.Fatal(err)
 	}

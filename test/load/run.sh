@@ -9,12 +9,12 @@ name=outcast-load-$$
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$out"' EXIT
 
 arch=$(docker version --format '{{.Server.Arch}}')
-CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o "$out/outcast" ./cmd/outcast
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -o "$out/cast" ./cmd/cast
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -o "$out/e2e.test" ./test/e2e
 cp test/load/Dockerfile "$out"
 docker build -q -t outcast-load "$out" >/dev/null
 
-docker run -d --name "$name" --cpus=1 --memory=1g --memory-swap=1g outcast-load outcast >/dev/null
+docker run -d --name "$name" --cpus=1 --memory=1g --memory-swap=1g outcast-load cast >/dev/null
 code=
 for _ in 1 2 3 4 5 6 7 8 9 10; do
 	code=$(docker logs "$name" 2>&1 | sed -n 's|.*/-/setup/\([a-z2-7]*\).*|\1|p' | tail -1)
@@ -24,7 +24,7 @@ done
 [ -n "$code" ] || { docker logs "$name"; exit 1; }
 
 status=0
-docker run --rm --network "container:$name" -e OUTCAST_LOAD_SETUP="$code" -e OUTCAST_LOAD_CLONES="${1:-50}" -e OUTCAST_LOAD_MB="${2:-100}" \
+docker run --rm --network "container:$name" -e CAST_LOAD_SETUP="$code" -e CAST_LOAD_CLONES="${1:-50}" -e CAST_LOAD_MB="${2:-100}" \
 	outcast-load e2e.test -test.run '^TestLoad$' -test.v -test.timeout 60m || status=$?
 
 echo "server memory:"

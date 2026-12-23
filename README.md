@@ -8,21 +8,21 @@ early alpha: accounts, repositories, a code browser, push requests and stacks.
 You need Go 1.27 to build it and Git 2.43 or later on the server.
 
     make build
-    OUTCAST_DATA_DIR=./data OUTCAST_PUBLIC_URL=https://cast.example.com bin/outcast
+    CAST_DATA_DIR=./data CAST_PUBLIC_URL=https://cast.example.com bin/cast
 
-Passkeys need HTTPS: put a proxy in front, or set `OUTCAST_TLS_AUTOCERT=true`.
+Passkeys need HTTPS: put a proxy in front, or set `CAST_TLS_AUTOCERT=true`.
 
 The first start prints a one-time link for creating the admin. Admins invite
 others from the admin panel; no mail server is needed. If you lose access,
-`outcast admin-link` prints a new link.
+`cast admin-link` prints a new link.
 
 Every day the server makes a backup of everything, repos included, in `backups`
 in the data directory, and keeps the last three. Copy that folder to another
-machine too. `outcast restore <folder>` goes back to one.
+machine too. `cast restore <folder>` goes back to one.
 
 [How to install a Cast on a server, keep it running and update it](docs/install.md)
 
-Settings come from a TOML file (`-config`), and `OUTCAST_*` variables override
+Settings come from a TOML file (`-config`), and `CAST_*` variables override
 it. [`internal/config`](internal/config/config.go) lists all of them. Git over
 SSH listens on port 2222 unless you change it.
 
