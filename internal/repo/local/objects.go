@@ -182,19 +182,36 @@ func parseBlame(out string) ([]repo.BlameHunk, error) {
 	return hunks, nil
 }
 
+const maxConflicts = 256 << 10 // of names; whoever made more has seen enough
+
+// start keeps the first bytes and drops the rest, so that Git can finish.
+type start struct {
+	b   []byte
+	max int
+}
+
+func (w *start) Write(p []byte) (int, error) {
+	w.b = append(w.b, p[:min(len(p), w.max-len(w.b))]...)
+	return len(p), nil
+}
+
 func (s *Store) MergeTree(ctx context.Context, rid, base, ours, theirs string) (string, []string, error) {
 	dir, err := s.in(rid, base, ours, theirs)
 	if err != nil {
 		return "", nil, err
 	}
-	out := &bytes.Buffer{}
+	out := &start{max: maxConflicts}
 	err = s.run.Run(ctx, gitproc.Cmd{Repo: rid, Class: gitproc.Page, Dir: dir, Stdout: out,
 		Args: []string{"merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", "--merge-base=" + base, ours, theirs}})
 	var ee *gitproc.ExitError
 	if err != nil && !(errors.As(err, &ee) && ee.Code == 1) {
 		return "", nil, err
 	}
-	parts := strings.Split(strings.TrimRight(out.String(), "\x00"), "\x00")
+	list := string(out.b)
+	if len(list) == out.max { // the last name may be cut
+		list = list[:strings.LastIndexByte(list, 0)+1]
+	}
+	parts := strings.Split(strings.TrimRight(list, "\x00"), "\x00")
 	if !oidRE.MatchString(parts[0]) {
 		return "", nil, fmt.Errorf("git merge-tree: got %q", parts[0])
 	}
