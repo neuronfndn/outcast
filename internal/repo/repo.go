@@ -45,16 +45,17 @@ type Manager struct {
 	wake     func()
 
 	onOptions func(ctx context.Context, a Actor, r *Repo, moved []RefUpdate, options []string) string
+	onLand    func(ctx context.Context, f dbq.Fill, max int64) (branch string, err error)
 
 	mu     sync.Mutex
 	active map[string]bool // IDs of pushes running in this process
 
-	forks, imports chan struct{} // wake the workers that fill repos
+	forks, imports, pods chan struct{} // wake the workers that fill repos
 }
 
 // New returns a Manager. wake tells event workers that there is something new.
 func New(d *db.DB, store Store, st *settings.Store, acc *account.Service, log *slog.Logger, wake func()) *Manager {
-	return &Manager{db: d, store: store, settings: st, accounts: acc, log: log, wake: wake, active: map[string]bool{}, forks: make(chan struct{}, 1), imports: make(chan struct{}, 1)}
+	return &Manager{db: d, store: store, settings: st, accounts: acc, log: log, wake: wake, active: map[string]bool{}, forks: make(chan struct{}, 1), imports: make(chan struct{}, 1), pods: make(chan struct{}, 1)}
 }
 
 func (m *Manager) Find(ctx context.Context, a Actor, owner, name string, need Access) (*Repo, error) {
@@ -85,6 +86,12 @@ func limits(u dbq.User, st settings.Values) (repos, bytes int64) {
 		repos, bytes = repos*verifiedOrg, bytes*verifiedOrg
 	}
 	return or(u.MaxRepos, repos), or(u.MaxBytes, bytes)
+}
+
+// Space is how many bytes an owner can have in all.
+func (m *Manager) Space(u dbq.User) int64 {
+	_, n := limits(u, m.settings.Get())
+	return n
 }
 
 // Create makes a repo for owner, which is the actor or an organization that the
@@ -214,6 +221,16 @@ func (m *Manager) SetDescription(ctx context.Context, r *Repo, text string) erro
 	}
 	return m.db.Tx(ctx, func(q *dbq.Queries) error {
 		return q.SetRepoDescription(ctx, dbq.SetRepoDescriptionParams{Description: text, ID: r.ID})
+	})
+}
+
+// SetBotsMerge lets bots change the default branch, or stops them.
+func (m *Manager) SetBotsMerge(ctx context.Context, r *Repo, on bool) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		return q.SetBotsMerge(ctx, dbq.SetBotsMergeParams{BotsMerge: flag(on), ID: r.ID})
 	})
 }
 

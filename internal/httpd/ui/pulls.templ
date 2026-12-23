@@ -266,7 +266,7 @@ templ stackRow(pg PullPage, v *pull.View, s pull.StackRow) {
 				{ s.State }
 				for _, u := range reviewers(s.Verdicts) {
 					<span>
-						· { v.Person(u).Name } { verdict(s.Verdicts[u]) }
+						· { v.Person(u).String() } { verdict(s.Verdicts[u]) }
 					</span>
 				}
 			</small>
@@ -411,7 +411,7 @@ templ PullShow(pg PullPage, v *pull.View) {
 					</header>
 					<div class="words">
 						if v.Body != "" {
-							@talk(v, v.Body)
+							@talk(v, v.Body, v.Landed)
 						} else {
 							<p class="quiet">No description.</p>
 						}
@@ -473,7 +473,7 @@ templ composer(pg PullPage, v *pull.View) {
 }
 
 func (pg PullPage) canReview(v *pull.View) bool {
-	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Author != pg.Actor.UserID
+	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Keeper != pg.Actor.UserID
 }
 
 templ verdictOption(value, title, about string) {
@@ -621,7 +621,7 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 							}
 						</header>
 						<div class="words">
-							@talk(v, it.Body)
+							@talk(v, it.Body, it.Landed)
 						</div>
 					</div>
 				</div>
@@ -730,7 +730,7 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 		</header>
 		{ children... }
 		<div class="words">
-			@talk(v, it.Body)
+			@talk(v, it.Body, it.Landed)
 		</div>
 	}
 }

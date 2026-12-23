@@ -1,6 +1,7 @@
 package pull
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -393,6 +394,11 @@ func (s *Service) byNumber(ctx context.Context, repoID string, n int64) (*Pull, 
 		return nil, "", err
 	}
 	p, err := loadPull(row)
+	if err != nil {
+		return nil, "", err
+	}
+	behind, err := s.behind(ctx, p.Author)
+	p.Keeper = behind(p.Author)
 	return p, row.StackID, err
 }
 
@@ -505,6 +511,11 @@ const historyPage = 500
 
 // history returns the changes that lead to tip, oldest first.
 func (s *Service) history(ctx context.Context, repoID, tip string) ([]change, error) {
+	return s.readHistory(ctx, repoID, tip, math.MaxInt32)
+}
+
+// readHistory reads up to max bytes of text at a time.
+func (s *Service) readHistory(ctx context.Context, repoID, tip string, max int) ([]change, error) {
 	var out []change
 	for next := tip; next != ""; {
 		oids, err := s.store.RevList(ctx, repoID, repo.RevQuery{To: next, FirstParent: true, Max: historyPage})
@@ -535,7 +546,7 @@ func (s *Service) history(ctx context.Context, repoID, tip string) ([]change, er
 		if len(page) == 0 || len(out)+len(page) > 2*maxChanges {
 			return nil, errors.New("broken history")
 		}
-		if err := s.bodies(ctx, repoID, page, trees); err != nil {
+		if err := s.bodies(ctx, repoID, page, trees, max); err != nil {
 			return nil, err
 		}
 		out = append(out, page...)
@@ -544,8 +555,8 @@ func (s *Service) history(ctx context.Context, repoID, tip string) ([]change, er
 	return out, nil
 }
 
-func (s *Service) bodies(ctx context.Context, repoID string, page []change, trees []string) error {
-	objs, err := s.store.ReadObjects(ctx, repoID, trees, math.MaxInt32)
+func (s *Service) bodies(ctx context.Context, repoID string, page []change, trees []string, max int) error {
+	objs, err := s.store.ReadObjects(ctx, repoID, trees, max)
 	if err != nil {
 		return err
 	}
@@ -561,7 +572,7 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 		}
 		counts = append(counts, len(entries))
 	}
-	blobs, err := s.store.ReadObjects(ctx, repoID, oids, math.MaxInt32)
+	blobs, err := s.store.ReadObjects(ctx, repoID, oids, max)
 	if err != nil {
 		return err
 	}
@@ -574,12 +585,37 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 	return nil
 }
 
+// behind tells who answers for the work of some users: the person who owns a
+// bot, and everyone else for themselves. That includes bots of organizations,
+// which reach only the repos of their organization: whoever runs one there
+// could change the rules of the repo too.
+func (s *Service) behind(ctx context.Context, ids ...string) (func(string) string, error) {
+	rows, err := s.db.Read().PeopleBehind(ctx, ids)
+	owners := map[string]string{}
+	for _, r := range rows {
+		owners[r.ID] = r.OwnerID
+	}
+	return func(id string) string { return cmp.Or(owners[id], id) }, err
+}
+
 // Person is someone who did something here.
 type Person struct {
 	Name   string
 	Avatar string
 	Badge  badge.Badge
 	At     badge.Affiliation // beside their name, or empty
+
+	// For someone on another Cast, from before the repo came here.
+	From string
+	Sure bool // that Cast confirmed it
+}
+
+// String tells people on other Casts apart from those here.
+func (p Person) String() string {
+	if p.From != "" {
+		return p.Name + " (" + p.From + ")"
+	}
+	return p.Name
 }
 
 // people looks up users by ID. Deleted users are missing.
@@ -599,7 +635,12 @@ func People(ctx context.Context, q *dbq.Queries, ids []string) (map[string]Perso
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.ID] = Person{Name: r.Username, Avatar: r.Avatar, Badge: badge.Of("person", r.VerifiedAt, r.Vouches)}
+		out[r.ID] = Person{Name: r.Username, Avatar: r.Avatar, Badge: badge.Of(r.Kind, r.VerifiedAt, r.Vouches)}
+	}
+	for _, id := range ids {
+		if p, ok := stranger(id); ok {
+			out[id] = p
+		}
 	}
 	for _, a := range at {
 		if p, ok := out[a.UserID]; ok {

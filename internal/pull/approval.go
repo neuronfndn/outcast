@@ -35,7 +35,8 @@ func (a Approval) Missing() string {
 }
 
 // approval counts approvals of the current code by active people who can write
-// to the repo. Neither the author nor whoever pushed that code can approve it.
+// to the repo. Neither the author nor whoever pushed that code can approve it,
+// and work of a bot counts as that of the person who owns it.
 // A rule never asks for more approvals than there are others who could give
 // them, or someone who works alone could not merge anything.
 func (s *Service) approval(ctx context.Context, repoID string, rules []dbq.ReviewRule, p *Pull) (Approval, error) {
@@ -47,10 +48,15 @@ func (s *Service) approval(ctx context.Context, repoID string, rules []dbq.Revie
 	if err != nil {
 		return a, err
 	}
+	behind, err := s.behind(ctx, p.Author, p.pusher())
+	if err != nil {
+		return a, err
+	}
+	author, pusher := behind(p.Author), behind(p.pusher())
 	others := 0
 	for _, u := range all {
 		// The only writer may merge what they pushed, whoever opened it.
-		if u.ID != p.Author && (len(all) > 1 || u.ID != p.pusher()) {
+		if u.ID != author && (len(all) > 1 || u.ID != pusher) {
 			others++
 		}
 	}
@@ -67,7 +73,7 @@ func (s *Service) approval(ctx context.Context, repoID string, rules []dbq.Revie
 		switch {
 		case verdicts[u] == RequestChanges:
 			a.Objected = true
-		case u != p.Author && u != p.pusher():
+		case u != author && u != pusher:
 			a.Have++
 		}
 	}

@@ -1,0 +1,103 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+)
+
+func BotURL(name string) string { return "/-/bots/" + name }
+
+// BotView is the settings page of a bot.
+type BotView struct {
+	account.Bot
+	Host     string
+	CloneURL string // an example
+}
+
+// botList is the part of the settings of a person or an organization about
+// its bots.
+templ botList(owner string, list []dbq.User) {
+	@settingsSection("bots", "Bots", "Names for programs that work for you, such as a coding agent. They use your sign-in, and everyone sees that it was the bot.", "New bot", "new-bot") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>No bots yet.</small></li>
+			}
+			for _, b := range list {
+				<li class="setting-row">
+					@avatar(b.Username, b.Avatar, false)
+					<div>
+						<strong><a href={ templ.URL(profileURL(b.Username)) }>{ b.Username }</a></strong>
+						if b.State == "suspended" {
+							<small class="is-warning">Suspended by an admin</small>
+						} else {
+							<small>Made on { unixDay(b.CreatedAt) }</small>
+						}
+					</div>
+					if b.State == "active" {
+						<a class="btn btn-small" href={ templ.URL(BotURL(b.Username) + "/settings") } aria-label={ "Settings of " + b.Username }>Settings</a>
+					}
+				</li>
+			}
+		</ul>
+		@dialog("new-bot", "New bot") {
+			<form method="post" action="/-/bots">
+				<input type="hidden" name="owner" value={ owner }/>
+				<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={ owner + "-bot" }/></label>
+				<small>Everyone sees that it is a bot and that { owner } runs it. The name can't be changed later.</small>
+				@dialogActions("new-bot", "Create", "btn-active")
+			</form>
+		}
+	}
+}
+
+templ BotSettings(b BotView) {
+	<div class="settings">
+		@settingsNav([]section{{"profile", "bot", "Profile"}, {"use", "terminal", "Use it with Git"}, {"danger", "trash", "Delete"}})
+		<div>
+			@profileSettings(b.User)
+			@settingsSection("use", "Use it with Git", "A bot has no password or token. It uses your sign-in, under its own name.", "", "") {
+				<ul class="group">
+					<li class="setting-row">
+						@icon("terminal")
+						<div>
+							<strong>Put its name in the address</strong>
+							<code>git clone { b.CloneURL }</code>
+							<small>This works wherever you are signed in with the outcast program. Elsewhere, use one of your access tokens as the password.</small>
+						</div>
+					</li>
+					<li class="setting-row">
+						@icon("commit")
+						<div>
+							<strong>Put its name on its commits</strong>
+							<code>git config user.name { b.Username }</code>
+							<code>git config user.email { b.Username }&#64;users.noreply.{ b.Host }</code>
+						</div>
+					</li>
+					<li class="setting-row">
+						@icon("repo")
+						<div>
+							<strong>What it can do</strong>
+							<small>Clone and push wherever { b.Owner.Username } can, and open push requests. It cannot approve anything, or change the default branch unless the settings of a repo allow it.</small>
+						</div>
+					</li>
+					<li class="setting-row">
+						@icon("shield")
+						<div>
+							<strong>Whoever has your sign-in can also act as you</strong>
+							<small>The limits here hold for what is done under the name of the bot. For a program you do not trust, use another account.</small>
+						</div>
+					</li>
+				</ul>
+			}
+			@settingsSection("danger", "Delete bot", "There is no way back from this.", "", "") {
+				<div class="group is-danger">
+					<div class="setting-row">
+						<div><strong>Delete { b.Username }</strong><small>What it did stays. Nobody can use the name again.</small></div>
+						@remove("delete-bot", templ.URL(BotURL(b.Username)+"/delete"), "Delete", "Delete "+b.Username+"?", "Programs can no longer use its name.")
+					</div>
+				</div>
+			}
+		</div>
+	</div>
+}
+

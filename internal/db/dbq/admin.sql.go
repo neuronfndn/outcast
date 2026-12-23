@@ -48,6 +48,7 @@ func (q *Queries) AddReport(ctx context.Context, arg AddReportParams) error {
 const castTotals = `-- name: CastTotals :one
 SELECT (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'person') AS people,
        (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'org') AS orgs,
+       (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'bot') AS bots,
        (SELECT COUNT(*) FROM repos WHERE state <> 'deleting') AS repos,
        (SELECT CAST(COALESCE(SUM(size_bytes), 0) AS INTEGER) FROM repos WHERE state <> 'deleting') AS bytes
 `
@@ -55,6 +56,7 @@ SELECT (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'person')
 type CastTotalsRow struct {
 	People int64
 	Orgs   int64
+	Bots   int64
 	Repos  int64
 	Bytes  int64
 }
@@ -65,6 +67,7 @@ func (q *Queries) CastTotals(ctx context.Context) (CastTotalsRow, error) {
 	err := row.Scan(
 		&i.People,
 		&i.Orgs,
+		&i.Bots,
 		&i.Repos,
 		&i.Bytes,
 	)
@@ -261,7 +264,7 @@ func (q *Queries) HideComment(ctx context.Context, arg HideCommentParams) error 
 }
 
 const largestRepos = `-- name: LargestRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND instr(lower(o.username || '/' || r.name), lower(CAST(?1 AS TEXT))) > 0
 ORDER BY r.size_bytes DESC, r.id LIMIT ?2
 `
@@ -302,6 +305,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 			&i.Repo.Language,
 			&i.Repo.ParentID,
 			&i.Repo.RootID,
+			&i.Repo.BotsMerge,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -318,7 +322,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 }
 
 const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND r.id > ?1
 AND instr(lower(o.username || '/' || r.name), lower(CAST(?2 AS TEXT))) > 0
 AND CASE CAST(?3 AS TEXT)
@@ -372,6 +376,7 @@ func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]L
 			&i.Repo.Language,
 			&i.Repo.ParentID,
 			&i.Repo.RootID,
+			&i.Repo.BotsMerge,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -487,7 +492,7 @@ func (q *Queries) ListJobs(ctx context.Context) ([]ListJobsRow, error) {
 }
 
 const listStaff = `-- name: ListStaff :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, kind, is_moderator FROM users WHERE (is_admin = 1 OR is_moderator = 1) AND state <> 'deleted' ORDER BY is_admin DESC, username
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id FROM users WHERE (is_admin = 1 OR is_moderator = 1) AND state <> 'deleted' ORDER BY is_admin DESC, username
 `
 
 func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
@@ -516,8 +521,9 @@ func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
 			&i.Avatar,
 			&i.ShowPrivate,
 			&i.VerifiedAt,
-			&i.Kind,
 			&i.IsModerator,
+			&i.Kind,
+			&i.OwnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -533,7 +539,7 @@ func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, kind, is_moderator FROM users
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id FROM users
 WHERE username > ?1 AND state <> 'deleted' AND kind = ?2
 AND instr(lower(username), lower(CAST(?3 AS TEXT))) > 0
 AND CASE CAST(?4 AS TEXT)
@@ -584,8 +590,9 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.Avatar,
 			&i.ShowPrivate,
 			&i.VerifiedAt,
-			&i.Kind,
 			&i.IsModerator,
+			&i.Kind,
+			&i.OwnerID,
 		); err != nil {
 			return nil, err
 		}

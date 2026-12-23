@@ -14,14 +14,18 @@ import (
 	"github.com/neuronfndn/outcast/internal/app"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/hook"
+	"github.com/neuronfndn/outcast/internal/setup"
+	"github.com/neuronfndn/outcast/internal/version"
 )
 
 const usage = `Usage: cast [command] [-config file]
 
 Commands:
+  setup        Set up a Cast on this server with a few questions
   serve        Run the Cast (default)
   admin-link   Print a new one-time link for creating an admin
   restore      Go back to a backup: cast restore [-config file] <folder>
+  version      Show which version this is
 `
 
 func main() {
@@ -42,9 +46,20 @@ func run(args []string) error {
 		}
 		return hook.Run(args[0], os.Stdin, os.Stdout, os.Getenv)
 	}
+	if cmd == "version" {
+		fmt.Println("cast", version.String())
+		return nil
+	}
+	if cmd == "setup" {
+		return runSetup(args)
+	}
 	fs := flag.NewFlagSet("cast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }
 	path := fs.String("config", os.Getenv("CAST_CONFIG"), "path to the TOML config file")
+	first := false
+	if cmd == "admin-link" {
+		fs.BoolVar(&first, "first", false, "print only the link, and nothing if there is an admin already")
+	}
 	fs.Parse(args)
 	if cmd == "restore" && fs.NArg() != 1 {
 		return errors.New("restore needs the folder of one backup")
@@ -67,6 +82,13 @@ func run(args []string) error {
 	}
 	switch cmd {
 	case "admin-link":
+		if first {
+			link, err := app.FirstAdminLink(ctx, cfg, log)
+			if link != "" {
+				fmt.Println(link)
+			}
+			return err
+		}
 		link, err := app.AdminLink(ctx, cfg, log)
 		if err != nil {
 			return err
@@ -84,12 +106,31 @@ func run(args []string) error {
 		}
 		return nil
 	default:
-		a, err := app.New(ctx, cfg, log, os.Stdout)
-		if err != nil {
-			return err
-		}
-		return a.Run(ctx)
+		return serve(ctx, cfg, log)
 	}
+}
+
+func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
+	a, err := app.New(ctx, cfg, log, os.Stdout)
+	if err != nil {
+		return err
+	}
+	return a.Run(ctx)
+}
+
+// runSetup leaves Ctrl-C alone while it asks, so that it always works.
+func runSetup(args []string) error {
+	cfg, err := setup.Run(context.Background(), args, os.Stdin, os.Stdout)
+	if err != nil || cfg == nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log, err := newLogger(cfg)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, cfg, log)
 }
 
 func newLogger(cfg *config.Config) (*slog.Logger, error) {

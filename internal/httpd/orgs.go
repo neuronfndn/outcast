@@ -28,7 +28,11 @@ func (s *Server) orgSettings(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, o.Username, ui.OrgSettings(o, list, affiliates, public, c.sess.User.ID))
+	bots, err := s.Accounts.Bots(c.ctx(), o.ID)
+	if err != nil {
+		return err
+	}
+	return s.render(c, o.Username, ui.OrgSettings(o, list, affiliates, public, bots, c.sess.User.ID))
 }
 
 func (s *Server) orgAction(c *reqCtx) error {

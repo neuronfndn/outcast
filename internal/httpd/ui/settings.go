@@ -10,11 +10,11 @@ import (
 )
 
 func accountSections(mail bool) []section {
-	list := []section{{"profile", "person", "Profile"}, {"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"machines", "laptop", "Machines"}, {"tokens", "ticket", "Access tokens"}, {"organizations", "org", "Organizations"}}
+	list := []section{{"profile", "person", "Profile"}, {"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"machines", "laptop", "Machines"}, {"tokens", "ticket", "Access tokens"}, {"bots", "bot", "Bots"}, {"organizations", "org", "Organizations"}}
 	if mail {
 		list = append(list, section{"email", "mail", "Email"})
 	}
-	return append(list, section{"sessions", "door", "Sessions"})
+	return append(list, section{"sessions", "door", "Sessions"}, section{"outport", "pod", "Outport"})
 }
 
 func initial(name string) string {

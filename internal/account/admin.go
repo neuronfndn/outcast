@@ -151,8 +151,8 @@ func (s *Service) SetVerified(ctx context.Context, sess *Session, userID string,
 		action, at = "user.verify", &now
 	}
 	return s.adminUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, u dbq.User) error {
-		if verified && u.State != "active" {
-			return fail.Invalid("Only active users can be verified.")
+		if verified && (u.State != "active" || u.Kind == "bot") {
+			return fail.Invalid("Only active people and organizations can be verified.")
 		}
 		return q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{VerifiedAt: at, ID: u.ID})
 	})
@@ -191,9 +191,18 @@ func (s *Service) DeleteUser(ctx context.Context, sess *Session, userID string) 
 	})
 }
 
-// Retire removes every way to sign in and everything shown on a profile. The
-// row stays so that the name cannot be taken over.
+// Retire removes every way to sign in and everything shown on a profile, and
+// the same for their bots. The row stays so that the name cannot be taken over.
 func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
+	bots, err := q.BotsOf(ctx, &userID)
+	if err != nil {
+		return err
+	}
+	for _, b := range bots { // which have none of their own
+		if err := Retire(ctx, q, b.ID, actorID); err != nil {
+			return err
+		}
+	}
 	now := time.Now().Unix()
 	for _, err := range []error{
 		q.DeleteUserSessions(ctx, dbq.DeleteUserSessionsParams{UserID: userID}),

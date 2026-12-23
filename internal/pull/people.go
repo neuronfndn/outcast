@@ -117,7 +117,7 @@ func (s *Service) Candidates(ctx context.Context, r *repo.Repo, p *Pull) (assign
 	if review, err = q.PeopleWithAccess(ctx, dbq.PeopleWithAccessParams{RepoID: r.ID, Level: int64(repo.Read)}); err != nil {
 		return nil, nil, err
 	}
-	review = slices.DeleteFunc(review, func(u dbq.PeopleWithAccessRow) bool { return u.ID == p.Author })
+	review = slices.DeleteFunc(review, func(u dbq.PeopleWithAccessRow) bool { return u.ID == p.Keeper })
 	return assign, review, nil
 }
 

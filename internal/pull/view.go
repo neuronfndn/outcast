@@ -41,7 +41,7 @@ func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int6
 	names, err := s.people(ctx, ids)
 	var out []Listed
 	for _, row := range rows {
-		out = append(out, Listed{row, names[row.AuthorID].Name})
+		out = append(out, Listed{row, names[row.AuthorID].String()})
 	}
 	return out, err
 }
@@ -82,7 +82,7 @@ func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, erro
 		for _, e := range st.Entries {
 			if p, ok := pulls[e.Pull]; ok {
 				l.Rows = append(l.Rows, StackRow{Number: p.Number, Title: p.Title, State: p.State})
-				l.AuthorName, l.UpdatedAt = names[p.AuthorID].Name, max(l.UpdatedAt, p.UpdatedAt)
+				l.AuthorName, l.UpdatedAt = names[p.AuthorID].String(), max(l.UpdatedAt, p.UpdatedAt)
 			}
 		}
 		if len(l.Rows) > 0 {

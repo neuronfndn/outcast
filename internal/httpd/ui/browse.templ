@@ -148,6 +148,8 @@ templ RepoFilling(r *repo.Repo, f *dbq.Fill) {
 		<h2 class="h3">
 			if f.Kind == "import" {
 				Importing
+			} else if f.Kind == "pod" {
+				Landing
 			} else {
 				Forking
 			}

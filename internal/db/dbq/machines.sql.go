@@ -220,7 +220,7 @@ func (q *Queries) ListMachines(ctx context.Context, arg ListMachinesParams) ([]M
 }
 
 const machineByRefresh = `-- name: MachineByRefresh :one
-SELECT m.id, m.user_id, m.name, m.client, m.scope, m.refresh_hash, m.previous_hash, m.renewed_at, m.in_use, m.created_at, m.last_used_at, m.expires_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private, u.verified_at, u.kind, u.is_moderator FROM machines m JOIN users u ON u.id = m.user_id
+SELECT m.id, m.user_id, m.name, m.client, m.scope, m.refresh_hash, m.previous_hash, m.renewed_at, m.in_use, m.created_at, m.last_used_at, m.expires_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private, u.verified_at, u.is_moderator, u.kind, u.owner_id FROM machines m JOIN users u ON u.id = m.user_id
 WHERE (m.refresh_hash = ?1 OR m.previous_hash = ?1) AND m.expires_at > ?2
 `
 
@@ -266,14 +266,15 @@ func (q *Queries) MachineByRefresh(ctx context.Context, arg MachineByRefreshPara
 		&i.User.Avatar,
 		&i.User.ShowPrivate,
 		&i.User.VerifiedAt,
-		&i.User.Kind,
 		&i.User.IsModerator,
+		&i.User.Kind,
+		&i.User.OwnerID,
 	)
 	return i, err
 }
 
 const machineByToken = `-- name: MachineByToken :one
-SELECT m.id, m.user_id, m.name, m.client, m.scope, m.refresh_hash, m.previous_hash, m.renewed_at, m.in_use, m.created_at, m.last_used_at, m.expires_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private, u.verified_at, u.kind, u.is_moderator FROM machine_tokens t JOIN machines m ON m.id = t.machine_id JOIN users u ON u.id = m.user_id
+SELECT m.id, m.user_id, m.name, m.client, m.scope, m.refresh_hash, m.previous_hash, m.renewed_at, m.in_use, m.created_at, m.last_used_at, m.expires_at, u.id, u.username, u.webauthn_id, u.is_admin, u.state, u.max_repos, u.max_bytes, u.created_at, u.deleted_at, u.pronouns, u.bio, u.location, u.links, u.avatar, u.show_private, u.verified_at, u.is_moderator, u.kind, u.owner_id FROM machine_tokens t JOIN machines m ON m.id = t.machine_id JOIN users u ON u.id = m.user_id
 WHERE t.hash = ? AND t.expires_at > ?2 AND m.expires_at > ?2 AND u.state = 'active' AND u.kind = 'person'
 `
 
@@ -319,8 +320,9 @@ func (q *Queries) MachineByToken(ctx context.Context, arg MachineByTokenParams) 
 		&i.User.Avatar,
 		&i.User.ShowPrivate,
 		&i.User.VerifiedAt,
-		&i.User.Kind,
 		&i.User.IsModerator,
+		&i.User.Kind,
+		&i.User.OwnerID,
 	)
 	return i, err
 }

@@ -17,27 +17,38 @@ import (
 const (
 	avatarRoute    = "POST /-/settings/avatar"
 	orgAvatarRoute = "POST /-/orgs/{org}/avatar"
+	botAvatarRoute = "POST /-/bots/{bot}/avatar"
 )
 
-// mine is a profile that the signed-in user may change: their own, or that of
-// an organization they own.
+// mine is a profile that the signed-in user may change: their own, that of an
+// organization they own, or that of a bot they manage.
 type mine struct {
 	ID, Name string
-	Org      bool
+	Org, Bot bool
 }
 
 func (m mine) settings() string {
 	if m.Org {
 		return ui.OrgURL(m.Name) + "/settings#profile"
 	}
+	if m.Bot {
+		return ui.BotURL(m.Name) + "/settings#profile"
+	}
 	return "/-/settings#profile"
 }
 
 func (m mine) showcase() string { return "/" + m.Name + "?edit=showcase#showcase" }
 
-// self wraps handlers that change a profile, for both kinds of address.
+// self wraps handlers that change a profile, for every kind of address.
 func (s *Server) self(h func(*reqCtx, mine) error) handler {
 	return func(c *reqCtx) error {
+		if bot := c.r.PathValue("bot"); bot != "" {
+			b, err := s.Accounts.Bot(c.ctx(), c.sess.User.ID, bot)
+			if err != nil {
+				return err
+			}
+			return h(c, mine{ID: b.ID, Name: b.Username, Bot: true})
+		}
 		name := c.r.PathValue("org")
 		if name == "" {
 			return h(c, mine{ID: c.sess.User.ID, Name: c.sess.User.Username})
@@ -62,7 +73,7 @@ func (s *Server) profilePage(c *reqCtx) error {
 		tab = "repos"
 	case q.Get("tab") == "vouches":
 		tab = "vouches"
-	case q.Get("edit") == "showcase" && p.Mine:
+	case q.Get("edit") == "showcase" && p.Mine && p.BotOf == "":
 		tab = "edit"
 		if add, err = s.Profiles.Choices(c.ctx(), p); err != nil {
 			return err
@@ -100,7 +111,7 @@ func (s *Server) profileSave(c *reqCtx, m mine) error {
 	v := c.r.PostFormValue
 	bio := v("bio") // reads the form, which Links needs
 	d := profile.Details{Pronouns: v("pronouns"), Bio: bio, Location: v("location"), Links: c.r.PostForm["link"], ShowPrivate: v("show_private") == "1"}
-	if m.Org {
+	if m.Org || m.Bot {
 		d.Pronouns, d.ShowPrivate = "", false
 	}
 	err := s.Profiles.Update(c.ctx(), m.ID, d)

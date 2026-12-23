@@ -26,6 +26,7 @@ type Pull struct {
 	ID, Tip    string
 	Number     int64
 	Author     string // user IDs, here and in items
+	Keeper     string `json:"-"` // the author, or the person who owns that bot; only byNumber sets it
 	Title      string
 	Body       string
 	Target     string
@@ -42,6 +43,7 @@ type Pull struct {
 	Assignees  []string `json:",omitempty"`
 	Requested  []string `json:",omitempty"` // asked for a review and not done yet
 	Mentions   []string `json:",omitempty"` // names in Body
+	Landed     bool     `json:",omitempty"` // Body was written on another Cast
 	Changes    int
 	Bytes      int
 	Unreadable bool // has changes from a newer version of Outcast
@@ -76,7 +78,8 @@ type Item struct {
 	Removed  []string  `json:",omitempty"`
 	Edited   bool      `json:",omitempty"`
 	Deleted  bool      `json:",omitempty"`
-	Hidden   bool      `json:"-"` // by the staff of this Cast
+	Landed   bool      `json:",omitempty"` // Body was written on another Cast, where names are those of others
+	Hidden   bool      `json:"-"`          // by the staff of this Cast
 }
 
 func (p *Pull) Last() Revision { return p.Revisions[len(p.Revisions)-1] }
@@ -153,12 +156,16 @@ func (p *Pull) apply(c change) {
 	if p.Unreadable {
 		return
 	}
+	mentions := markdown.Mentions
+	if c.from != "" { // the same name can be someone else here
+		mentions = func(string) []string { return nil }
+	}
 	for _, a := range c.actions {
 		it := Item{ID: c.oid, Type: a.Type, Actor: c.actor, At: c.at.Unix(), Revision: len(p.Revisions)}
 		switch a.Type {
 		case "open":
 			p.Number, p.Title, p.Body, p.Target, p.Source, p.From, p.ChangeID, p.State = a.Number, a.Title, a.Body, a.Target, a.Source, a.From, a.ChangeID, Open
-			p.Mentions = markdown.Mentions(a.Body)
+			p.Mentions, p.Landed = mentions(a.Body), c.from != ""
 			continue
 		case "revision":
 			p.Revisions = append(p.Revisions, Revision{c.oid, a.Base, a.Head, a.Match, a.Push, c.actor, c.at.Unix()})
@@ -167,13 +174,13 @@ func (p *Pull) apply(c change) {
 				continue
 			}
 		case "edit":
-			p.Title, p.Body, p.Target, p.Mentions = a.Title, a.Body, a.Target, markdown.Mentions(a.Body)
+			p.Title, p.Body, p.Target, p.Mentions, p.Landed = a.Title, a.Body, a.Target, mentions(a.Body), c.from != ""
 		case "comment":
 			it.Body, it.ReplyTo, it.Location, it.Revision = a.Body, a.ReplyTo, a.Location, p.revision(a.Revision)
-			it.Mentions = markdown.Mentions(a.Body)
+			it.Mentions, it.Landed = mentions(a.Body), c.from != ""
 		case "review":
 			it.Body, it.Verdict, it.Revision = a.Body, a.Verdict, p.revision(a.Revision)
-			it.Mentions = markdown.Mentions(a.Body)
+			it.Mentions, it.Landed = mentions(a.Body), c.from != ""
 			p.Requested = without(p.Requested, []string{c.actor})
 		case "assign", "request":
 			list := &p.Assignees
@@ -184,7 +191,7 @@ func (p *Pull) apply(c change) {
 			*list = slices.Clone(a.Users)
 		case "comment.edit":
 			if t := p.Item(a.Comment); t != nil {
-				t.Body, t.Edited, t.Mentions = a.Body, true, markdown.Mentions(a.Body)
+				t.Body, t.Edited, t.Mentions, t.Landed = a.Body, true, mentions(a.Body), c.from != ""
 			}
 			continue
 		case "comment.delete":

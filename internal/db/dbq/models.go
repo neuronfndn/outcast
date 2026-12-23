@@ -260,6 +260,18 @@ type Passkey struct {
 	LastUsedAt *int64
 }
 
+type Pod struct {
+	ID        string
+	UserID    string
+	Confirmed int64
+	CreatedAt int64
+}
+
+type PodKey struct {
+	ID   int64
+	Seed []byte
+}
+
 type PublicOrg struct {
 	ID       string
 	Username string
@@ -331,6 +343,7 @@ type Repo struct {
 	Language         string
 	ParentID         string
 	RootID           string
+	BotsMerge        int64
 }
 
 type RepoAccess struct {
@@ -426,8 +439,9 @@ type User struct {
 	Avatar      string
 	ShowPrivate int64
 	VerifiedAt  *int64
-	Kind        string
 	IsModerator int64
+	Kind        string
+	OwnerID     *string
 }
 
 type ValidVouch struct {

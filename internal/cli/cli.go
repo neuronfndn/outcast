@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/neuronfndn/outcast/internal/version"
 )
 
 const usage = `Usage: outcast <command>
@@ -20,6 +22,9 @@ Commands:
   logout [address]   Sign it out again
   status             Show where this machine is signed in
   push               Push this branch and open a push request for it
+  outport            Take everything you have on a Cast with you, in one file
+  skill              Teach coding agents how to use Outcast
+  version            Show which version this is
 
 "outcast <command> -h" shows the options of a command. Git itself works as
 always: after a login, clone, pull and push need no password.
@@ -62,8 +67,12 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		fmt.Fprint(out, usage)
 		return nil
 	}
+	if cmd == "version" || cmd == "--version" {
+		fmt.Fprintln(out, "outcast", version.String())
+		return nil
+	}
 	cmds := map[string]func(*program, context.Context, []string) error{
-		"login": (*program).login, "logout": (*program).logout, "status": (*program).status, "push": (*program).push,
+		"login": (*program).login, "logout": (*program).logout, "status": (*program).status, "push": (*program).push, "outport": (*program).outport, "skill": (*program).skill,
 		"credential": (*program).credential, // for Git
 	}
 	f := cmds[cmd]
@@ -73,6 +82,9 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	st, err := openStore()
 	if err != nil {
 		return err
+	}
+	if cmd != "credential" && cmd != "skill" { // Git waits for the first
+		renewSkill()
 	}
 	return f(&program{in: in, out: out, err: errOut, store: st}, ctx, args)
 }

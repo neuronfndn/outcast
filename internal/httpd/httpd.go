@@ -29,6 +29,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/org"
+	"github.com/neuronfndn/outcast/internal/outport"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
@@ -57,6 +58,7 @@ type Deps struct {
 	Profiles   *profile.Service
 	Orgs       *org.Service
 	Home       *home.Service
+	Outport    *outport.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -73,6 +75,7 @@ type limits struct {
 	mails                                     *ratelimit.Limiter // per user: to addresses they typed in
 	device, token                             *ratelimit.Limiter // programs that sign in
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
+	packs, uploads                            *ratelimit.Limiter // per user: pods, which are large
 }
 
 func newLimits() limits {
@@ -87,6 +90,8 @@ func newLimits() limits {
 		device:   ratelimit.New(20, 30*time.Second),
 		token:    ratelimit.New(120, 500*time.Millisecond),
 		compare:  ratelimit.New(120, 500*time.Millisecond),
+		packs:    ratelimit.New(6, 10*time.Minute),
+		uploads:  ratelimit.New(10, 5*time.Minute),
 	}
 }
 
@@ -191,6 +196,13 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/orgs/{org}/showcase/{id}", s.user(s.self(s.showcaseChange)))
 	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.orgAction))
 
+	m.HandleFunc("POST /-/bots", s.user(s.botCreate))
+	m.HandleFunc("GET /-/bots/{bot}/settings", s.user(s.botSettings))
+	m.HandleFunc("POST /-/bots/{bot}/profile", s.user(s.self(s.profileSave)))
+	m.HandleFunc(botAvatarRoute, s.user(s.self(s.avatarSave)))
+	m.HandleFunc("POST /-/bots/{bot}/avatar/remove", s.user(s.self(s.avatarRemove)))
+	m.HandleFunc("POST /-/bots/{bot}/delete", s.user(s.botDelete))
+
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
@@ -226,14 +238,16 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/admin/reports/{id}/{action}", s.staff(s.adminReportAction))
 	m.HandleFunc("GET /-/admin/staff", s.admin(s.adminStaff))
 	m.HandleFunc("POST /-/admin/staff", s.admin(s.adminStaffAdd))
-	m.HandleFunc("GET /-/admin/orgs", s.admin(s.adminOrgs))
-	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
+	m.HandleFunc("GET /-/admin/orgs", s.admin(s.adminAccounts("org", "Organizations")))
+	m.HandleFunc("GET /-/admin/bots", s.admin(s.adminAccounts("bot", "Bots")))
+	m.HandleFunc("GET /-/admin/users", s.admin(s.adminAccounts("person", "Users")))
 	m.HandleFunc("GET /-/admin/users/{id}", s.admin(s.adminUser))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
 	m.HandleFunc("GET /-/admin/invites", s.admin(s.adminInvites))
 	m.HandleFunc("GET /-/admin/announcements", s.admin(s.adminAnnouncements))
 	m.HandleFunc("POST /-/admin/announcements", s.admin(s.announce))
 	m.HandleFunc("POST /-/admin/announcements/{id}/{action}", s.admin(s.announcementAction))
+	s.outportRoutes(m)
 	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminGeneral))
 	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminGeneralSave))
 	m.HandleFunc("GET /-/admin/limits", s.admin(s.adminLimits))
@@ -283,6 +297,15 @@ const (
 )
 
 func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error) {
+	c, err := s.visitor(w, r)
+	if err != nil {
+		return c, err
+	}
+	return c, readForm(c)
+}
+
+// visitor finds out who sent a request, without reading what they sent.
+func (s *Server) visitor(w http.ResponseWriter, r *http.Request) (*reqCtx, error) {
 	c := &reqCtx{w: w, r: r}
 	if err := s.csrf.Check(r); err != nil {
 		return c, fail.Invalid("This request came from another site, so it was refused.")
@@ -292,7 +315,7 @@ func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error
 		return c, err
 	}
 	c.sess = sess
-	return c, readForm(c)
+	return c, nil
 }
 
 // readForm takes in the whole body before anything acts on it. Whoever sends
@@ -303,7 +326,7 @@ func readForm(c *reqCtx) error {
 		return nil
 	}
 	limit, big := int64(maxForm), fail.Invalidf("This is too much text. All of it together can be up to %d KB.", maxForm>>10)
-	if p := c.r.Pattern; c.sess != nil && (p == avatarRoute || p == orgAvatarRoute || p == logoRoute) {
+	if p := c.r.Pattern; c.sess != nil && (p == avatarRoute || p == orgAvatarRoute || p == botAvatarRoute || p == logoRoute) {
 		limit, big = limit+profile.MaxPicture, errBigPicture
 	}
 	rc := http.NewResponseController(c.w)

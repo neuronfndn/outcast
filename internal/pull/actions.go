@@ -182,7 +182,7 @@ func (s *Service) on(ctx context.Context, a repo.Actor, r *repo.Repo, number int
 
 // CanEdit reports whether a may change the title or state of p.
 func CanEdit(a repo.Actor, r *repo.Repo, p *Pull) bool {
-	return !a.Anonymous() && (r.Access >= repo.Write || p.Author == a.UserID)
+	return !a.Anonymous() && (r.Access >= repo.Write || p.Keeper == a.UserID)
 }
 
 func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, title, body, target string) error {
@@ -345,7 +345,7 @@ func (s *Service) Review(ctx context.Context, a repo.Actor, r *repo.Repo, number
 		if p.State != Open {
 			return fail.Invalidf("This push request is %s.", p.State)
 		}
-		if p.Author == a.UserID {
+		if p.Keeper == a.UserID {
 			return fail.Invalid("You cannot review your own push request.")
 		}
 		if p.Last().Head != head {

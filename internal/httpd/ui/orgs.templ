@@ -92,9 +92,9 @@ templ onOff(action string, on bool, turnOn, turnOff string) {
 	</form>
 }
 
-templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesRow, public bool, me string) {
+templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesRow, public bool, bots []dbq.User, me string) {
 	<div class="settings">
-		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"affiliates", "shield", "Affiliates"}, {"danger", "trash", "Delete"}})
+		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"bots", "bot", "Bots"}, {"affiliates", "shield", "Affiliates"}, {"danger", "trash", "Delete"}})
 		<div>
 			@profileSettings(o)
 			@settingsSection("people", "People", "What they may do with every repo here. Owners also manage repos, people and these settings.", "Invite someone", "invite-person") {
@@ -135,6 +135,7 @@ templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.Affiliates
 					</form>
 				}
 			}
+			@botList(o.Username, bots)
 			if o.VerifiedAt == nil {
 				@settingsSection("affiliates", "Affiliates", "Confirm people as yours, with your picture beside their name.", "", "") {
 					<div class="group"><p class="setting-row"><small>Only organizations that an admin verified can do this.</small></p></div>

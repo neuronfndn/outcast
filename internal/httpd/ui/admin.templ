@@ -76,6 +76,7 @@ templ AdminHealth(h Health) {
 		<ul class="group">
 			@healthRow("person", "Users", "", num(h.Totals.People))
 			@healthRow("people", "Organizations", "", num(h.Totals.Orgs))
+			@healthRow("bot", "Bots", "", num(h.Totals.Bots))
 			@healthRow("repo", "Repos", "", num(h.Totals.Repos))
 			@healthRow("folder", "Storage used by repos", "", size(h.Totals.Bytes))
 		</ul>
@@ -103,6 +104,8 @@ templ AdminHealth(h Health) {
 templ userTags(u dbq.User) {
 	if u.Kind == "org" {
 		<span class="tag">Organization</span>
+	} else if u.Kind == "bot" {
+		<span class="tag">Bot</span>
 	}
 	if u.IsAdmin == 1 {
 		<span class="tag">Admin</span>
@@ -138,14 +141,19 @@ templ nextPage(path string, f Filter, label string) {
 	}
 }
 
-// AdminUsers lists people, or organizations if org is set.
-templ AdminUsers(list []dbq.User, org bool, f Filter) {
+// AdminUsers lists every account of one kind.
+templ AdminUsers(list []dbq.User, kind string, f Filter) {
 	<section class="setting">
 		<header>
-			if org {
+			if kind == "org" {
 				<div>
 					<h2>Organizations</h2>
 					<p>People create these to own repos together.</p>
+				</div>
+			} else if kind == "bot" {
+				<div>
+					<h2>Bots</h2>
+					<p>Accounts for programs. Suspending the owner of a bot stops it too.</p>
 				</div>
 			} else {
 				<div>
@@ -155,7 +163,11 @@ templ AdminUsers(list []dbq.User, org bool, f Filter) {
 				<a class="btn btn-small" href="/-/admin/invites">Invite someone</a>
 			}
 		</header>
-		@filterBar(usersPath(org), f, "Search by name", userChoices)
+		if kind == "bot" {
+			@filterBar(UsersPath(kind), f, "Search by name", botChoices)
+		} else {
+			@filterBar(UsersPath(kind), f, "Search by name", userChoices)
+		}
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row"><small>{ emptyText(f) }</small></li>
@@ -178,7 +190,7 @@ templ AdminUsers(list []dbq.User, org bool, f Filter) {
 			}
 		</ul>
 	</section>
-	@nextPage(usersPath(org), f, "Next page")
+	@nextPage(UsersPath(kind), f, "Next page")
 }
 
 func userAdminURL(id, action string) templ.SafeURL {
@@ -201,10 +213,12 @@ templ userAsk(id, action, title, about, button, question, warning string) {
 	</div>
 }
 
-templ AdminUser(u dbq.User, repos, bytes int64, v settings.Values) {
+templ AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values) {
 	<p class="crumb">
 		if u.Kind == "org" {
 			<a href="/-/admin/orgs">All organizations</a>
+		} else if u.Kind == "bot" {
+			<a href="/-/admin/bots">All bots</a>
 		} else {
 			<a href="/-/admin/users">All users</a>
 		}
@@ -216,43 +230,49 @@ templ AdminUser(u dbq.User, repos, bytes int64, v settings.Values) {
 			<p>
 				Joined
 				@when(u.CreatedAt)
-				· { plural(int(repos), "repo") }, { size(bytes) }
+				if u.Kind == "bot" {
+					<span>· Run by <a href={ templ.URL("/" + owner) }>{ owner }</a></span>
+				} else {
+					<span>· { plural(int(repos), "repo") }, { size(bytes) }</span>
+				}
 			</p>
 		</div>
 		<div class="tags">
 			@userTags(u)
 		</div>
 	</section>
-	@settingsSection("access", "Access", "What this account may do here.", "", "") {
-		<div class="group">
-			if u.VerifiedAt != nil {
-				@userAction(u.ID, "unverify", "Verified", "The checkmark next to the name.", "Remove checkmark")
-			} else if u.State == "active" {
-				@userAction(u.ID, "verify", "Not verified", "A checkmark next to the name tells people that you know who this is.", "Verify")
-			}
-			if u.Kind == "person" {
-				if u.IsAdmin == 1 {
-					@userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
+	if u.Kind != "bot" {
+		@settingsSection("access", "Access", "What this account may do here.", "", "") {
+			<div class="group">
+				if u.VerifiedAt != nil {
+					@userAction(u.ID, "unverify", "Verified", "The checkmark next to the name.", "Remove checkmark")
 				} else if u.State == "active" {
-					@userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
+					@userAction(u.ID, "verify", "Not verified", "A checkmark next to the name tells people that you know who this is.", "Verify")
 				}
-				if u.IsModerator == 1 {
-					@userAction(u.ID, "revoke-moderator", "Moderator", "Handles reports, and sees no other admin page.", "Remove moderator")
-				} else if u.State == "active" && u.IsAdmin == 0 {
-					@userAction(u.ID, "grant-moderator", "Not a moderator", "Moderators handle reports. They can suspend people, but not staff.", "Make moderator")
+				if u.Kind == "person" {
+					if u.IsAdmin == 1 {
+						@userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
+					} else if u.State == "active" {
+						@userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
+					}
+					if u.IsModerator == 1 {
+						@userAction(u.ID, "revoke-moderator", "Moderator", "Handles reports, and sees no other admin page.", "Remove moderator")
+					} else if u.State == "active" && u.IsAdmin == 0 {
+						@userAction(u.ID, "grant-moderator", "Not a moderator", "Moderators handle reports. They can suspend people, but not staff.", "Make moderator")
+					}
+					if u.State == "active" {
+						@userAction(u.ID, "recovery", "Recovery link", "For someone who lost every passkey. It works once, for one hour.", "Create link")
+					}
 				}
-				if u.State == "active" {
-					@userAction(u.ID, "recovery", "Recovery link", "For someone who lost every passkey. It works once, for one hour.", "Create link")
-				}
-			}
-		</div>
-	}
-	@settingsSection("limits", "Limits", "Leave a field empty to use the default of this Cast.", "", "") {
-		<form class="group" method="post" action={ userAdminURL(u.ID, "/limits") } data-dirty>
-			@amountRow("Repos", "", "max_repos", numOr(u.MaxRepos, 1), num(v.MaxReposPerUser), "", false)
-			@amountRow("Storage", "", "max_mb", numOr(u.MaxBytes, settings.MB), num(v.MaxBytesPerUser/settings.MB), "MB", false)
-			<div class="setting-row"><button class="btn">Save limits</button></div>
-		</form>
+			</div>
+		}
+		@settingsSection("limits", "Limits", "Leave a field empty to use the default of this Cast.", "", "") {
+			<form class="group" method="post" action={ userAdminURL(u.ID, "/limits") } data-dirty>
+				@amountRow("Repos", "", "max_repos", numOr(u.MaxRepos, 1), num(v.MaxReposPerUser), "", false)
+				@amountRow("Storage", "", "max_mb", numOr(u.MaxBytes, settings.MB), num(v.MaxBytesPerUser/settings.MB), "MB", false)
+				<div class="setting-row"><button class="btn">Save limits</button></div>
+			</form>
+		}
 	}
 	@settingsSection("danger", "Danger", "", "", "") {
 		<div class="group is-danger">

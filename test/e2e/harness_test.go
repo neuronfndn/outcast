@@ -293,7 +293,7 @@ func (b *browser) invite(username string) *browser {
 func (b *browser) userID(name string) string {
 	b.t.Helper()
 	re := regexp.MustCompile(`/-/admin/users/(\w+)" aria-label="Manage ` + name + `"`)
-	for _, list := range []string{"users", "orgs"} {
+	for _, list := range []string{"users", "orgs", "bots"} {
 		if m := re.FindStringSubmatch(b.get("/-/admin/"+list+"?q="+name).want(b.t, 200).body); m != nil {
 			return m[1]
 		}

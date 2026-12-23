@@ -83,6 +83,7 @@ type change struct {
 	kind       string
 	repo       string
 	actor      string
+	from       string // the Cast it was made on, if that was another one
 	at         time.Time
 	actions    []Action
 	keep       []string // code commits to keep alive
@@ -138,6 +139,9 @@ func (c *change) encode() ([]gitobj.Object, error) {
 		h = append(h, gitobj.Header{Key: "outcast-prev", Value: c.prev})
 	}
 	h = append(h, gitobj.Header{Key: "outcast-actor", Value: c.actor}, gitobj.Header{Key: "outcast-repo", Value: c.repo})
+	if c.from != "" {
+		h = append(h, gitobj.Header{Key: "outcast-from", Value: c.from})
+	}
 	commit := gitobj.Commit{Headers: h, Message: c.actions[0].Type + "\n"}.Object()
 	c.oid = commit.OID
 	return append(objs, tree, commit), nil
@@ -149,7 +153,7 @@ func decodeHead(o gitobj.Object) (c change, tree string, err error) {
 	if err != nil {
 		return c, "", err
 	}
-	c = change{oid: o.OID, prev: gc.Get("outcast-prev"), actor: gc.Get("outcast-actor"), repo: gc.Get("outcast-repo")}
+	c = change{oid: o.OID, prev: gc.Get("outcast-prev"), actor: gc.Get("outcast-actor"), repo: gc.Get("outcast-repo"), from: gc.Get("outcast-from")}
 	if c.repo == "" {
 		return c, "", fmt.Errorf("%s is not a change", o.OID)
 	}

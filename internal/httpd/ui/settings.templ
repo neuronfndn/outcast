@@ -94,7 +94,7 @@ templ visibilityField(private bool) {
 
 templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule) {
 	<div class="settings">
-		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"reviews", "check", "Required reviews"}, {"danger", "trash", "Delete repo"}})
+		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"reviews", "check", "Required reviews"}, {"danger", "trash", "Delete repo"}})
 		<div>
 			@settingsSection("general", "General", "What this repo is called and who can see it.", "", "") {
 				<div class="group">
@@ -116,7 +116,7 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					</form>
 				</div>
 			}
-			@settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge.", "Add someone", "add-person") {
+			@settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge. Their bots can do the same, except change the default branch.", "Add someone", "add-person") {
 				<ul class="group">
 					<li class="setting-row">
 						@avatar(r.Owner, r.OwnerAvatar, r.OwnerOrg)
@@ -131,7 +131,9 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					for _, c := range list {
 						<li class="setting-row">
 							@avatar(c.Username, c.Avatar, false)
-							<div><strong>{ c.Username }</strong></div>
+							<div>
+								<strong>{ c.Username }</strong>
+							</div>
 							<form class="segments" method="post" action={ repoURL(r, "/settings/collaborators") } aria-label={ "Access of " + c.Username }>
 								<input type="hidden" name="username" value={ c.Username }/>
 								<button name="access" value="read" aria-pressed={ pressed(c.CanWrite == 0) }>Read</button>
@@ -154,6 +156,18 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 						@dialogActions("add-person", "Add", "btn-active")
 					</form>
 				}
+			}
+			@settingsSection("bots", "Bots", "Bots can clone and push wherever their owner can.", "", "") {
+				<form class="group" method="post" action={ repoURL(r, "/settings/bots") } data-dirty>
+					<label class="setting-row">
+						<div>
+							<strong>Bots can change the default branch</strong>
+							<small>When this is off, they push to other branches and open push requests, and a person merges.</small>
+						</div>
+						<input class="switch" type="checkbox" name="merge" checked?={ r.BotsMerge == 1 }/>
+					</label>
+					<div class="setting-row"><button class="btn">Save</button></div>
+				</form>
 			}
 			@settingsSection("reviews", "Required reviews", "Branches that only change through approved push requests. Nobody can push to them directly, owners included.", "Add branch", "add-rule") {
 				<ul class="group">
@@ -330,6 +344,7 @@ templ SettingsPage(s Settings) {
 					</form>
 				}
 			}
+			@botList(s.User.Username, s.Bots)
 			@orgList(s.Orgs, s.Affiliations)
 			if s.Mail {
 				@settingsSection("email", "Email", "Optional. A confirmed address can get you back into your account.", "Add address", "add-email") {
@@ -368,6 +383,7 @@ templ SettingsPage(s Settings) {
 					</form>
 				</div>
 			}
+			@outportSettings()
 		</div>
 	</div>
 }

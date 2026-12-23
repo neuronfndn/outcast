@@ -239,6 +239,18 @@ An organization has the same page as a person, with these differences (`internal
 - **Affiliates** are people whom a verified organization confirms as its own, with a title such as "Maintainer" if it likes. The person has to agree, either side can end it, and it gives no access. The small square picture of the organization stands after the checkmark on profiles, push requests and advisories, and hovering says what it means. Someone with several chooses which one stands there; the profile lists them all in words. The bar of a repo leaves it out, for lack of room. Titles cannot contain a checkmark and never change after someone agreed to them. As with the organization itself, all this shows only once it has a public repo.
 - Vouches of its own people do not count.
 
+## Bots
+
+- A small outlined **Bot** label (`.bot-tag`) stands where people have their checkmark, everywhere a name has one. The profile says "Run by" its owner, and has no showcase, vouches or repos.
+- They are made and listed under "Bots" in the settings of a person or an organization. The page of a bot has its profile, how to use it with Git, and "Delete".
+- One switch in the repo settings lets bots change the default branch. It is off at first.
+
+## Outport
+
+- Settings has a section "Outport" with three rows: download a pod, the command for automatic ones, and "Land a pod".
+- The landing page is a plain list of switches for the profile, and one row per repo with a checkbox, name, owner and access. Everything is chosen at first.
+- People from another Cast show as their name and a quiet "from cast.example.com" (`.from`), without a link or picture. Its tooltip says whether that Cast confirmed the pod.
+
 ## Forks and imports
 
 - **Fork** is in the bar of every repo. The fork shows a small fork icon behind its name that leads to the original, but only to people who can see the original.

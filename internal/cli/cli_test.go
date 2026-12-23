@@ -4,7 +4,11 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +34,27 @@ func TestParse(t *testing.T) {
 	}
 	if _, _, err := parse(fs, []string{"--nope"}); !errors.Is(err, quiet(2)) {
 		t.Error(err)
+	}
+}
+
+func TestHelperCommand(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	moved, onPath := filepath.Join(dir, `it's "$HOME" here`), filepath.Join(dir, "outcast")
+	for p, says := range map[string]string{moved: "own", onPath: "path"} {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho "+says+" $@\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, want := range []string{"own credential get\n", "path credential get\n"} {
+		got, err := exec.Command("sh", "-c", strings.TrimPrefix(helperCommand(moved), "!")+" get").CombinedOutput()
+		if string(got) != want || err != nil {
+			t.Errorf("got %q, %v, want %q", got, err, want)
+		}
+		os.Remove(moved)
 	}
 }
 
