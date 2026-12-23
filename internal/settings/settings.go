@@ -35,6 +35,8 @@ type Values struct {
 	Logo            string `json:"logo"`         // hash of the picture, or empty for the star
 	BackupDaily     bool   `json:"backup_daily"`
 	BackupKeep      int64  `json:"backup_keep"`
+	UpdateCheck     bool   `json:"update_check"` // ask npm for new versions
+	AutoUpdate      bool   `json:"auto_update"`  // install them at night
 	MaxReposPerUser int64  `json:"max_repos_per_user"`
 	MaxOrgsPerUser  int64  `json:"max_orgs_per_user"`
 	MaxBytesPerUser int64  `json:"max_bytes_per_user"`
@@ -52,7 +54,7 @@ func Defaults() Values {
 	procs := int64(min(max(runtime.NumCPU()*2, 4), 32))
 	return Values{
 		Name: "Outcast", InviteDays: 7,
-		Forks: true, Imports: true, NewOrgs: true, PublicRepos: true, BackupDaily: true, BackupKeep: 3,
+		Forks: true, Imports: true, NewOrgs: true, PublicRepos: true, BackupDaily: true, BackupKeep: 3, UpdateCheck: true,
 		MaxReposPerUser: 100, MaxOrgsPerUser: 3, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
 		GitProcs: procs, GitProcsPerRepo: max(procs*3/4, 1), GitQueue: 500, GitQueueSeconds: 900, GitRunSeconds: 3600,
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/update"
 )
 
 type Service struct {
@@ -33,12 +35,18 @@ type Service struct {
 	asked    chan struct{} // for one, by an admin
 	failed   atomic.Bool   // the last backup
 	space    func() (free, need uint64)
+	source   update.Source
+
+	upMu        sync.Mutex // guards what follows
+	latest      *update.Release
+	checked     time.Time
+	checkFailed bool
 }
 
 // New returns a Service. backups is the folder for them, hostKey and repos go in there; space tells how much
-// the disk has left and how large the database is. wake tells event workers that there is something new.
-func New(d *db.DB, acc *account.Service, st *settings.Store, log *slog.Logger, backups, hostKey string, repos Repos, space func() (free, need uint64), wake func()) *Service {
-	return &Service{db: d, accounts: acc, settings: st, log: log, dir: backups, hostKey: hostKey, repos: repos, asked: make(chan struct{}, 1), space: space, wake: wake}
+// the disk has left and how large the database is. source is where updates come from. wake tells event workers that there is something new.
+func New(d *db.DB, acc *account.Service, st *settings.Store, log *slog.Logger, backups, hostKey string, repos Repos, space func() (free, need uint64), source update.Source, wake func()) *Service {
+	return &Service{db: d, accounts: acc, settings: st, log: log, dir: backups, hostKey: hostKey, repos: repos, asked: make(chan struct{}, 1), space: space, source: source, wake: wake}
 }
 
 func (s *Service) Totals(ctx context.Context) (dbq.CastTotalsRow, error) {

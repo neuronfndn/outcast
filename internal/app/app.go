@@ -160,7 +160,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.repos.OnOptions(a.pulls.FromPush)
 	profiles := profile.New(a.db, a.store)
 	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
-	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, a.bus.Wake)
+	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
@@ -222,6 +222,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, 5*time.Second, "setup link", a.offerSetup) })
 	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
 	work.Go(func() { a.admin.RunBackups(workCtx) })
+	work.Go(func() { a.admin.RunUpdates(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune reports", a.admin.Prune) })
 
 	work.Go(func() { a.every(workCtx, time.Minute, "reconcile", a.repos.Reconcile) })

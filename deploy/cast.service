@@ -15,6 +15,9 @@ KillMode=mixed
 
 StateDirectory=cast
 StateDirectoryMode=0700
+# Where it asks for updates, see cast-update.path.
+RuntimeDirectory=cast
+RuntimeDirectoryMode=0700
 UMask=0077
 LimitNOFILE=65536
 

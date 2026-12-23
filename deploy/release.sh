@@ -92,7 +92,7 @@ for t in linux/arm64 linux/amd64 darwin/arm64 darwin/amd64; do # on a Mac only t
 	mkdir "$d"
 	build cast "$os" "$arch" "$d/cast"
 	cp docs/install.md LICENSE "$d"
-	[ "$os" = linux ] && cp deploy/cast.service "$d"
+	[ "$os" = linux ] && cp deploy/cast.service deploy/cast-update.service deploy/cast-update.path "$d"
 	notices cast "$os" "$d/THIRD-PARTY-LICENSES"
 	tar -C "$tmp" -czf "$out/cast-$os-$arch.tar.gz" "cast-$os-$arch"
 	npm_for cast cast "$os" "$arch" "$d"

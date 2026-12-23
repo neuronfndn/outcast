@@ -103,16 +103,21 @@ type HomeView struct {
 	Greeting   string
 	Notices    []dbq.Notice
 	OnePasskey bool
+	Update     string // a new version, for admins
 	Cards      []pull.Card
 	All, More  bool // cards
 	Timeline   []home.Entry
 }
 
 func (h HomeView) notices() int {
+	n := len(h.Notices)
 	if h.OnePasskey {
-		return len(h.Notices) + 1
+		n++
 	}
-	return len(h.Notices)
+	if h.Update != "" {
+		n++
+	}
+	return n
 }
 
 templ Home(p Page, h HomeView) {
@@ -156,6 +161,16 @@ templ Home(p Page, h HomeView) {
 					{ plural(n, "notice") }
 				</summary>
 				<ul class="rows">
+					if h.Update != "" {
+						<li>
+							@icon("download")
+							<div>
+								Outcast { h.Update } is available.
+								<small>You see this because you are an admin.</small>
+							</div>
+							<a class="btn btn-small" href="/-/admin/updates">Look at it</a>
+						</li>
+					}
 					for _, n := range h.Notices {
 						<li>
 							@icon("mail")

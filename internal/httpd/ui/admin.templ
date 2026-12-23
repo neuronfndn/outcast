@@ -69,6 +69,19 @@ templ AdminHealth(h Health) {
 				<span class="value">{ size(h.DiskFree) } free of { size(h.DiskTotal) }</span>
 			</li>
 			@healthRow("stack", "Database", "Accounts, push requests, comments and settings.", size(h.Database))
+			<li class="setting-row">
+				@icon("download")
+				<div>
+					<strong>Outcast version</strong>
+					if h.Newer != "" {
+						<small>{ h.Newer } is available.</small>
+					}
+				</div>
+				<span class="value">{ versionText(h.Version) }</span>
+				if h.Newer != "" {
+					<a class="btn btn-small" href="/-/admin/updates">Look at it</a>
+				}
+			</li>
 			@healthRow("branch", "Git version", "", h.Git)
 		</ul>
 	}

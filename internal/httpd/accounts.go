@@ -37,6 +37,11 @@ func (s *Server) home(c *reqCtx) error {
 		return err
 	}
 	h := ui.HomeView{Notices: notices, OnePasskey: len(keys) == 1, All: c.r.URL.Query().Get("all") == "1"}
+	if c.sess.IsAdmin() {
+		if r := s.Admin.Updates().Latest; r != nil {
+			h.Update = r.Version
+		}
+	}
 	if h.Active, err = s.Home.Active(c.ctx(), c.sess.User.ID); err != nil {
 		return err
 	}

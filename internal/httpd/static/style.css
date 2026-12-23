@@ -752,6 +752,10 @@ img.avatar { object-fit: cover; }
 	.new-repo .setting-row:has(select) > :is(label, .setting-control) { flex: 1 0 100%; }
 }
 
+.setting-row code.is-whole { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+.setting-row.is-update { align-items: flex-start; }
+.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; font-size: 14.5px; }
+
 /* The front page for visitors: one centred welcome, then what is public. */
 .welcome { display: grid; justify-items: center; gap: 14px; padding: clamp(40px, 11vh, 112px) 0 56px; text-align: center; }
 .front.is-quiet { display: grid; align-content: center; min-height: 100vh; min-height: 100svh; }

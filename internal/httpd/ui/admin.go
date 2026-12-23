@@ -24,7 +24,7 @@ var adminPages = []pageGroup{
 	{"People", false, []section{{"/users", "person", "Users"}, {"/orgs", "people", "Organizations"}, {"/bots", "bot", "Bots"}, {"/invites", "mail", "Invites"}, {"/staff", "shield", "Staff"}}},
 	{"Content", false, []section{{"/repos", "repo", "Repos"}, {"/announcements", "horn", "Announcements"}}},
 	{"Settings", false, []section{{"/settings", "settings", "General"}, {"/branding", "pencil", "Branding"}, {"/limits", "stack", "Limits"}, {"/features", "check", "Features"}}},
-	{"System", false, []section{{"/jobs", "clock", "Jobs"}, {"/backups", "folder", "Backups"}, {"/audit", "book", "Audit log"}}},
+	{"System", false, []section{{"/jobs", "clock", "Jobs"}, {"/backups", "folder", "Backups"}, {"/updates", "download", "Updates"}, {"/audit", "book", "Audit log"}}},
 }
 
 type choice struct{ ID, Label string }
@@ -33,7 +33,7 @@ var (
 	userChoices  = []choice{{"", "All"}, {"suspended", "Suspended"}, {"verified", "Verified"}, {"limits", "Own limits"}}
 	botChoices   = userChoices[:2]
 	repoChoices  = []choice{{"", "All"}, {"largest", "Largest first"}, {"public", "Public"}, {"private", "Private"}, {"disabled", "Disabled"}}
-	auditChoices = []choice{{"", "Everything"}, {"user", "Users"}, {"repo", "Repos"}, {"report", "Reports"}, {"settings", "Settings"}, {"invite", "Invites"}, {"announcement", "Announcements"}, {"backup", "Backups"}, {"job", "Jobs"}, {"admin", "Admin links"}}
+	auditChoices = []choice{{"", "Everything"}, {"user", "Users"}, {"repo", "Repos"}, {"report", "Reports"}, {"settings", "Settings"}, {"invite", "Invites"}, {"announcement", "Announcements"}, {"backup", "Backups"}, {"update", "Updates"}, {"job", "Jobs"}, {"admin", "Admin links"}}
 )
 
 // UsersPath is the admin page with every account of a kind.
@@ -169,6 +169,8 @@ var auditTexts = map[string]string{
 	"invite.create":         "invited",
 	"invite.revoke":         "revoked the invite for",
 	"backup.create":         "made a backup",
+	"update.check":          "looked for updates",
+	"update.install":        "started the update to",
 	"job.retry":             "retried a job",
 	"job.drop":              "forgot a job",
 	"report.dismissed":      "dismissed the report about",

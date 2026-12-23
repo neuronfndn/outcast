@@ -1,0 +1,15 @@
+# Changes
+
+What is new for people who run a Cast. The list of a version shows up in the
+admin panel of Casts that can update to it.
+
+## 0.1.1
+
+- Updates in the admin panel: see new versions, install them with one click, or let them install themselves at night.
+- New repos can start with a description, a README, a .gitignore and a license.
+- New pages for signing in, signing up, invites and visitors.
+- A + menu for new repos, imports, organizations and invites. Your repos are now a tab of your profile.
+
+## 0.1.0
+
+- The first version.

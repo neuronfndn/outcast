@@ -1,0 +1,142 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/admin"
+	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/update"
+	"strings"
+)
+
+templ AdminUpdates(u admin.Updates, v settings.Values) {
+	<section class="setting">
+		<header>
+			<div>
+				<h2>Updates</h2>
+				<p>New versions of Outcast for this Cast.</p>
+			</div>
+			if u.Works && !u.Busy {
+				<form class="plain" method="post" action="/-/admin/updates/check"><button class="btn btn-small">Check now</button></form>
+			}
+		</header>
+		<ul class="group">
+			if u.Busy {
+				<li class="setting-row">
+					@icon("clock")
+					<div>
+						<strong>
+							if u.Last != nil && u.Last.State == update.Working && u.Last.To != "" {
+								Installing { u.Last.To }
+							} else {
+								Starting the update
+							}
+						</strong>
+						<small>This Cast is away for a moment while it restarts. This page looks again by itself.</small>
+					</div>
+				</li>
+			} else if u.Latest != nil {
+				<li class="setting-row is-update">
+					@icon("download")
+					<div>
+						<strong>{ u.Latest.Version } is available</strong>
+						<small>
+							Released
+							@when(u.Latest.Date.Unix())
+						</small>
+						if len(u.Latest.Notes) > 0 {
+							<ul class="changes">
+								for _, n := range u.Latest.Notes {
+									<li>{ n }</li>
+								}
+							</ul>
+						}
+					</div>
+					if u.Helper {
+						<button type="button" class="btn btn-active btn-small" popovertarget="update">Update</button>
+						@dialog("update", "Update to "+u.Latest.Version+"?") {
+							<p>Pushes that are under way get a minute to end. Then this Cast is away for a few seconds. If the new version does not work, the one you have comes back.</p>
+							<form method="post" action="/-/admin/updates/install">
+								@dialogActions("update", "Update", "btn-active")
+							</form>
+						}
+					}
+				</li>
+			} else {
+				<li class="setting-row">
+					@icon("check")
+					<div>
+						if !u.Works {
+							<strong>No updates for this program</strong>
+							<small>It was built by hand or runs on a computer to try things out, so it is up to you to replace it.</small>
+						} else if u.Checked.IsZero() {
+							<strong>Not checked yet</strong>
+						} else if u.Failed {
+							<strong class="is-warning">The last check did not work</strong>
+							<small>The server log says why. It tries again within the hour.</small>
+						} else {
+							<strong>This is the newest version</strong>
+							<small>
+								Checked
+								@when(u.Checked.Unix())
+							</small>
+						}
+					</div>
+				</li>
+			}
+			@healthRow("stack", "Running now", "", versionText(u.Version))
+			if l := u.Last; l != nil && l.State == update.Failed {
+				<li class="setting-row">
+					@icon("shield")
+					<div>
+						<strong class="is-warning">
+							if l.To != "" {
+								The update to { l.To } did not work
+							} else {
+								The last update did not work
+							}
+						</strong>
+						<small>{ l.Message }</small>
+						<small>
+							@when(l.At.Unix())
+						</small>
+					</div>
+				</li>
+			} else if l != nil && l.State == update.Done {
+				<li class="setting-row">
+					@icon("clock")
+					<div>
+						<strong>Last update</strong>
+						<small>
+							From { l.From } to { l.To },
+							@when(l.At.Unix())
+						</small>
+					</div>
+				</li>
+			}
+		</ul>
+	</section>
+	if u.Works {
+		<section class="setting">
+			<form class="plain" method="post" action="/-/admin/updates/settings">
+				<div class="group">
+					@switchRow("Look for new versions", "Asks npm once a day, and says nothing about this Cast.", "check", v.UpdateCheck)
+					if u.Helper {
+						@switchRow("Install them automatically", "At night, a day after they come out. This Cast is away for a few seconds then.", "auto", v.AutoUpdate)
+					}
+				</div>
+				<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+			</form>
+		</section>
+		if !u.Helper {
+			@settingsSection("helper", "Update from here", "This Cast cannot replace its own program, which keeps you safe if somebody breaks into it.", "", "") {
+				<div class="group">
+					<div class="setting-row">
+						@icon("terminal")
+						<div><strong>Run this on the server once</strong><small>It installs the newest version, and a small helper that does it from then on when you ask here. Your settings stay.</small><code class="is-whole">{ "sudo npx @outcasts/cast@latest setup --yes" }</code></div>
+					</div>
+				</div>
+			}
+		}
+	}
+}
+
+func versionText(v string) string { return strings.TrimPrefix(v, "v") }

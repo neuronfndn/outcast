@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/update"
 )
 
 // space is the free room on the disk and the size of the database.
@@ -22,7 +23,14 @@ func (a *App) space() (free, need uint64) {
 }
 
 func (a *App) health(ctx context.Context) ui.Health {
-	h := ui.Health{Git: a.git.String()}
+	up := a.admin.Updates()
+	h := ui.Health{Git: a.git.String(), Version: up.Version}
+	if up.Latest != nil {
+		h.Newer = up.Latest.Version
+	}
+	if up.Last != nil && up.Last.State == update.Failed {
+		h.Problems = append(h.Problems, "The last update did not work. See Updates.")
+	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(a.cfg.DataDir, &fs); err == nil {
 		h.DiskFree, h.DiskTotal = uint64(fs.Bavail)*uint64(fs.Bsize), uint64(fs.Blocks)*uint64(fs.Bsize)

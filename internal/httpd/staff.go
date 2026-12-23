@@ -225,3 +225,29 @@ func (s *Server) adminBackupsSave(c *reqCtx) error {
 	}
 	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/backups")
 }
+
+func (s *Server) adminUpdates(c *reqCtx) error {
+	u := s.Admin.Updates()
+	if u.Busy {
+		c.w.Header().Set("Refresh", "5")
+	}
+	return s.renderAdmin(c, "/updates", "Updates", ui.AdminUpdates(u, s.Settings.Get()))
+}
+
+func (s *Server) adminUpdatesCheck(c *reqCtx) error {
+	return c.then(s.Admin.CheckUpdates(c.ctx(), c.sess), "/-/admin/updates")
+}
+
+func (s *Server) adminUpdate(c *reqCtx) error {
+	return c.then(s.Admin.Update(c.ctx(), c.sess), "/-/admin/updates")
+}
+
+func (s *Server) adminUpdatesSave(c *reqCtx) error {
+	v := s.Settings.Get()
+	v.UpdateCheck = c.r.PostFormValue("check") == "on"
+	v.AutoUpdate = c.r.PostFormValue("auto") == "on"
+	if v.AutoUpdate && !v.UpdateCheck {
+		return fail.Invalid("Installing new versions needs looking for them. Turn both on, or both off.")
+	}
+	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/updates")
+}

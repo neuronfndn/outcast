@@ -51,6 +51,7 @@ type Health struct {
 	GitHeavy, GitLight  int
 	GitWaiting          int
 	Problems            []string
+	Version, Newer      string // Newer is empty if there is none
 }
 
 func date(unix int64) string { return time.Unix(unix, 0).UTC().Format("2006-01-02 15:04 UTC") }

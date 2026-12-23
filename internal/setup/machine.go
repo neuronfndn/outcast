@@ -22,7 +22,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/neuronfndn/outcast/deploy"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	castmail "github.com/neuronfndn/outcast/internal/mail"
@@ -253,12 +252,12 @@ func (m *machine) install(ctx context.Context, u *ui, git []string, file []byte,
 	if err := m.put(configFile, 0o640, gid, file); err != nil {
 		return again(err)
 	}
-	if err := m.put(unitFile, 0o644, -1, []byte(deploy.Service)); err != nil {
+	if err := m.putUnits(); err != nil {
 		return again(err)
 	}
 	u.ok("The program and its settings are in place.")
 
-	for _, c := range [][]string{{"daemon-reload"}, {"enable", "cast"}, {"restart", "cast"}} {
+	for _, c := range [][]string{{"daemon-reload"}, {"enable", "cast"}, {"enable", "--now", "cast-update.path"}, {"restart", "cast"}} {
 		if _, err := m.run(ctx, "systemctl", c...); err != nil {
 			return m.failed(ctx, u, err)
 		}

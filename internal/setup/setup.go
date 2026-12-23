@@ -27,7 +27,7 @@ import (
 
 const (
 	configFile  = "/etc/cast.toml"
-	unitFile    = "/etc/systemd/system/cast.service"
+	unitFile    = unitDir + "/cast.service"
 	programFile = "/usr/local/bin/cast"
 	dataDir     = "/var/lib/cast"
 
@@ -132,6 +132,7 @@ func (m *machine) setup(ctx context.Context, args []string, u *ui) (*config.Conf
 	}
 	u.say("- write %s, and put the program in %s", configFile, programFile)
 	u.say("- start your Cast now, and whenever this server starts")
+	u.say("- let admins update it from the admin panel")
 	if !*yes {
 		if ok, err := u.confirm("Go ahead?", true); err != nil {
 			return nil, err

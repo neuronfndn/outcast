@@ -24,6 +24,7 @@ Commands:
   setup        Set up a Cast on this server with a few questions
   serve        Run the Cast (default)
   admin-link   Print a new one-time link for creating an admin
+  update       Install the newest version, which must be signed
   restore      Go back to a backup: cast restore [-config file] <folder>
   version      Show which version this is
 `
@@ -53,6 +54,17 @@ func run(args []string) error {
 	if cmd == "setup" {
 		return runSetup(args)
 	}
+	if (cmd == "update" || cmd == "units") && len(args) > 0 {
+		return fmt.Errorf("unexpected argument %q", args[0])
+	}
+	if cmd == "update" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return setup.Update(ctx, os.Stdout)
+	}
+	if cmd == "units" { // for update
+		return setup.Units()
+	}
 	fs := flag.NewFlagSet("cast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }
 	path := fs.String("config", os.Getenv("CAST_CONFIG"), "path to the TOML config file")
@@ -63,13 +75,15 @@ func run(args []string) error {
 	fs.Parse(args)
 	if cmd == "restore" && fs.NArg() != 1 {
 		return errors.New("restore needs the folder of one backup")
-	} else if cmd != "restore" && fs.NArg() > 0 {
+	} else if cmd == "snapshot" && fs.NArg() != 1 { // for update
+		return errors.New("snapshot needs save, back or drop")
+	} else if cmd != "restore" && cmd != "snapshot" && fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if cmd != "serve" && cmd != "admin-link" && cmd != "restore" {
+	if cmd != "serve" && cmd != "admin-link" && cmd != "restore" && cmd != "snapshot" {
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
 	cfg, err := config.Load(*path, os.Getenv)
@@ -95,6 +109,8 @@ func run(args []string) error {
 		}
 		fmt.Printf("Open this link within an hour to create a new admin:\n\n  %s\n", link)
 		return nil
+	case "snapshot":
+		return app.Snapshot(ctx, cfg, fs.Arg(0))
 	case "restore":
 		r, err := app.Restore(ctx, cfg, fs.Arg(0))
 		if err != nil {

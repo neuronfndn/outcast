@@ -1,6 +1,6 @@
 TOOL = go tool -modfile=tools/go.mod
 
-.PHONY: check generate fmt vet lint test build install clients release stale web
+.PHONY: check generate fmt vet lint test build install clients release sign publish stale web
 
 # Everything CI runs. Works the same on Linux and macOS.
 check: generate fmt vet lint test build
@@ -10,7 +10,7 @@ generate:
 	$(TOOL) sqlc generate
 
 fmt:
-	@out="$$(gofmt -l cmd internal test)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out="$$(gofmt -l cmd deploy internal test)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 vet:
 	go vet ./...
@@ -44,6 +44,15 @@ clients:
 # Downloads and npm packages in bin/release. Publishes nothing.
 release:
 	deploy/release.sh "$(VERSION)"
+
+# Signs what release made, so that Casts accept it as an update.
+KEY ?= $(HOME)/.ssh/outcast-release
+sign:
+	go run ./deploy/sign "$(VERSION)" "$(KEY)"
+
+# Puts it on npm. This cannot be undone.
+publish: sign
+	deploy/publish.sh "$(VERSION)"
 
 # Bundles the diff view. Needs Node 22 or later; the result is committed.
 web:

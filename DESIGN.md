@@ -238,6 +238,7 @@ They look like Settings: a menu on the left (a row that scrolls sideways on phon
 - **Report** is a quiet text button: beside Vouch on profiles, in the bar under a repo's name, and on each comment. It is never red.
 - **Moderators** see Reports and nothing else, and cannot act on staff. The other pages do not exist for them.
 - **Lists have one line for search and a filter,** which work without a script.
+- **Updates** starts with one row for how things stand: a new version with what is new and the Update button, the newest one already, or a warning. Below it are the version that runs and how the last update went. Without the helper the button gives way to the one command that installs it. Admins also get a notice on Home, never a banner.
 - **Branding** is one logo and one of seven accents. Each accent has a colour for fills and a darker or lighter one for links, which keeps at least 5:1 on the page. Buttons stay black and white.
 - **Features** turned off disappear from the pages. What was made before stays.
 - **Backups** hold everything: the database, all repos and the SSH host key. The page says where they are, that they belong on another machine too, and how to go back to one. They cannot be downloaded, as they hold email addresses and private repos.

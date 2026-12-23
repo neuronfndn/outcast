@@ -263,6 +263,10 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/admin/backups", s.admin(s.adminBackups))
 	m.HandleFunc("POST /-/admin/backups", s.admin(s.adminBackupNow))
 	m.HandleFunc("POST /-/admin/backups/settings", s.admin(s.adminBackupsSave))
+	m.HandleFunc("GET /-/admin/updates", s.admin(s.adminUpdates))
+	m.HandleFunc("POST /-/admin/updates/check", s.admin(s.adminUpdatesCheck))
+	m.HandleFunc("POST /-/admin/updates/install", s.admin(s.adminUpdate))
+	m.HandleFunc("POST /-/admin/updates/settings", s.admin(s.adminUpdatesSave))
 	m.HandleFunc("GET /-/admin/audit", s.admin(s.adminAudit))
 }
 

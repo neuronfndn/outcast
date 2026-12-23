@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/neuronfndn/outcast/internal/update"
 )
 
 type Config struct {
@@ -30,6 +32,8 @@ type Config struct {
 	Dev            bool     `toml:"dev"`
 	TLS            TLS      `toml:"tls"`
 	SMTP           SMTP     `toml:"smtp"`
+
+	Updates update.Source `toml:"-"` // only tests change it
 
 	url     *url.URL
 	proxies []netip.Prefix
@@ -62,6 +66,7 @@ func defaults() Config {
 		LogFormat:      "text",
 		LogLevel:       "info",
 		SMTP:           SMTP{Port: 587},
+		Updates:        update.Here(),
 	}
 }
 

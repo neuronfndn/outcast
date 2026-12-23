@@ -20,7 +20,7 @@ With Node on the server, `sudo npx @outcasts/cast setup` does this and the next
 step. If `sudo` cannot find `npx`, leave out `sudo` and run the command it shows.
 
 Or build it, on any machine with Go 1.27, in this repo, and copy `bin/cast` and
-`deploy/cast.service` to the server:
+the units in `deploy` to the server:
 
     GOOS=linux GOARCH=amd64 make build
 
@@ -52,7 +52,7 @@ doing all this by hand, or for other settings.
 
     apt install git
     install -m 755 cast /usr/local/bin/cast
-    install -m 644 cast.service /etc/systemd/system/cast.service
+    install -m 644 cast.service cast-update.service cast-update.path /etc/systemd/system/
     useradd --system --home-dir /var/lib/cast --shell /usr/sbin/nologin cast
 
 Write `/etc/cast.toml`. Browsers need HTTPS for passkeys, and there are two
@@ -111,7 +111,7 @@ Open the ports that you chose in the firewall: 443, and 2222 or 22.
 Then start it:
 
     systemctl daemon-reload
-    systemctl enable --now cast
+    systemctl enable --now cast cast-update.path
     journalctl -u cast -n 20
 
 The log has a link that works once. Open it to create the admin account, and
@@ -150,27 +150,44 @@ before you need it.
 
 # Update a Cast
 
+**In the admin panel**, open **Updates**. It shows new versions and what is in
+them. **Update** installs the newest one: the Cast is away for a few seconds. If
+the new version does not start, the one before comes back with its data. There
+you can also have updates installed automatically, at night and a day after they
+come out.
+
+A Cast cannot replace its own program, so that nobody who breaks into it can
+either. It only leaves a note for a small helper, `cast-update.service`, which
+always installs the newest version and accepts it only with the signature of
+Outcast. `cast setup` installs the helper. A Cast from before 0.1.1 needs this
+once; the settings stay:
+
+    sudo npx @outcasts/cast@latest setup --yes
+
+To do the same as the button from a terminal:
+
+    sudo cast update
+
+This tells what the helper did:
+
+    journalctl -u cast-update
+
+Once a day the Cast asks npm for the newest version. It says nothing about
+itself, and you can turn this off on the same page.
+
+## By hand
+
+This is for a Cast that you built yourself or that cannot reach npm.
+
 1. In the admin panel, open **Backups** and choose **Make one now**. Wait until
    it is in the list.
-2. Get the new version as above and copy it to the server.
-3. Keep the old one, and switch:
+2. Get the new version as above, copy it to the server, and run it there:
 
-       cp /usr/local/bin/cast /usr/local/bin/cast.old
-       install -m 755 cast /usr/local/bin/cast
-       systemctl restart cast
-       journalctl -u cast -n 20
+       sudo ./cast setup --yes
 
-4. The log should say `Cast is running`. Open the site, and push something.
+3. Open the site, and push something.
 
-Outcast changes its database by itself when a new version needs that. People see
-an error for the few seconds that it takes, and a push that fails can simply be
-repeated.
-
-**If something is wrong,** put the old version back:
-
-    install -m 755 /usr/local/bin/cast.old /usr/local/bin/cast
-    systemctl restart cast
-
-If the update changed the database, the old version refuses to start and says
-so. Then also restore the backup from step 1. What people did since then is not
-in it.
+Outcast changes its database by itself when a new version needs that. If the new
+version does not work, install the one you had in the same way. If that refuses
+to start because the database is newer, also restore the backup from step 1.
+What people did since then is not in it.

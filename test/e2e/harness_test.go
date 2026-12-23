@@ -26,6 +26,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/cli"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/hook"
+	"github.com/neuronfndn/outcast/internal/update"
 )
 
 type syncBuffer struct {
@@ -49,6 +50,7 @@ type cast struct {
 	t       *testing.T
 	cfg     *config.Config
 	env     map[string]string
+	updates *update.Source // instead of none
 	url     string
 	console *syncBuffer
 	log     *syncBuffer
@@ -91,6 +93,9 @@ func (c *cast) start() {
 	cfg, err := config.Load("", func(k string) string { return c.env[k] })
 	if err != nil {
 		c.t.Fatal(err)
+	}
+	if c.updates != nil {
+		cfg.Updates = *c.updates
 	}
 	c.cfg, c.url = cfg, cfg.PublicURL
 	a, err := app.New(context.Background(), cfg, slog.New(slog.NewTextHandler(c.log, nil)), c.console)

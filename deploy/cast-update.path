@@ -1,0 +1,8 @@
+[Unit]
+Description=Install updates when Outcast asks for them
+
+[Path]
+PathExists=/run/cast/update
+
+[Install]
+WantedBy=multi-user.target
