@@ -544,6 +544,16 @@ templ mergeButton() {
 	</div>
 }
 
+// restackButton is for people who may change the branch.
+templ restackButton(pg PullPage, v *pull.View, label string) {
+	if pg.write() {
+		<form method="post" action={ pg.url(v.Number, "/restack") }>
+			<input type="hidden" name="head" value={ v.Last().Head }/>
+			<button class="btn btn-small">{ label }</button>
+		</form>
+	}
+}
+
 templ mergeBox(pg PullPage, v *pull.View) {
 	<section class="checks" aria-label="Merge">
 		if v.Approval.Rule > 0 && v.Approval.Need == 0 {
@@ -562,6 +572,15 @@ templ mergeBox(pg PullPage, v *pull.View) {
 				for _, m := range v.Missing {
 					<small class="is-warning">{ m }</small>
 				}
+			}
+		}
+		if v.Below != "" {
+			@check("wait", v.Target+" was merged into "+v.Below) {
+				@restackButton(pg, v, "Move this onto "+v.Below)
+			}
+		} else if v.Behind && len(v.Conflicts) == 0 {
+			@check("wait", v.Target+" has newer commits") {
+				@restackButton(pg, v, "Restack")
 			}
 		}
 		if len(v.Conflicts) > 0 {
@@ -587,6 +606,9 @@ templ mergeBox(pg PullPage, v *pull.View) {
 								The changes above move onto the result, so fetch the branch { v.Source } afterwards.
 							}
 						</small>
+					}
+					if len(v.Above) > 0 {
+						<label class="line"><input class="check" type="checkbox" name="above" value="1" checked/> <span>Move { aboveText(v.Above) } along with it</span></label>
 					}
 					@mergeButton()
 				</form>

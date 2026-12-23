@@ -134,8 +134,9 @@ func (s *Service) identity(a repo.Actor, b *batch) string {
 }
 
 // Merge merges a pull request, or a stack from the bottom up to it. head is
-// the commit the user saw; anything newer is refused.
-func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, method, head string) error {
+// the commit the user saw; anything newer is refused. above also moves the push
+// requests that build on the branch of this one onto its target.
+func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, method, head string, above bool) error {
 	if r.Access < repo.Write {
 		return fail.ErrForbidden
 	}
@@ -186,7 +187,10 @@ func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 		if st != nil {
 			return s.mergeStack(ctx, m, st, p, method, target, source)
 		}
-		return s.mergeOne(ctx, m, p, method, target)
+		if p.From != "" {
+			above = false // others build on a branch with that name here
+		}
+		return s.mergeOne(ctx, m, p, method, target, branches, above)
 	})
 }
 
@@ -232,7 +236,7 @@ func (s *Service) upTo(ctx context.Context, repoID string, st *Stack, p *Pull) (
 	return nil, errNewer
 }
 
-func (s *Service) mergeOne(ctx context.Context, m *merger, p *Pull, method, target string) error {
+func (s *Service) mergeOne(ctx context.Context, m *merger, p *Pull, method, target string, branches map[string]string, above bool) error {
 	head := p.Last().Head
 	base, err := s.mergeBase(ctx, m.b.repo.ID, target, head)
 	if err != nil {
@@ -277,7 +281,19 @@ func (s *Service) mergeOne(ctx context.Context, m *merger, p *Pull, method, targ
 	if err := m.b.pull(p, Action{Type: "merge", Revision: p.Last().ID, Method: method, Commit: m.tip}); err != nil {
 		return err
 	}
-	return m.b.commit(ctx, repo.RefUpdate{Ref: heads + p.Target, Old: target, New: m.tip})
+	moves := []repo.RefUpdate{{Ref: heads + p.Target, Old: target, New: m.tip}}
+	if above {
+		up, err := s.mover(ctx, m.b, m.who, branches, m.trees)
+		if err != nil {
+			return err
+		}
+		up.seen[p.ID] = true
+		if err := up.carry(ctx, p.Source, head, m.tip, p.Target); err != nil {
+			return err
+		}
+		moves = append(moves, up.moves...)
+	}
+	return m.b.commit(ctx, moves...)
 }
 
 const errNothing = fail.Invalid("The target branch already contains these changes. Close this push request instead.")
@@ -339,15 +355,8 @@ func (s *Service) mergeStack(ctx context.Context, m *merger, st *Stack, upTo *Pu
 		} else if err != nil {
 			return err
 		} else {
-			for i, c := range moved {
-				p := pulls[top+1+i]
-				if p.Last().Head == c.OID {
-					continue
-				}
-				if err := b.pull(p, Action{Type: "revision", Base: c.Parents()[0], Head: c.OID, Match: "restack"}); err != nil {
-					return err
-				}
-				next.Entries[i].Commit = c.OID
+			if err := s.revised(b, pulls[top+1:], moved, next.Entries); err != nil {
+				return err
 			}
 			if source != "" && source != m.tip {
 				moves = append(moves, repo.RefUpdate{Ref: heads + st.Source, Old: source, New: m.tip})

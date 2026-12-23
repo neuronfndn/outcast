@@ -159,7 +159,7 @@ func TestStackedReview(t *testing.T) {
 	if amy.changeID("kelp", "origin/topic") != ids[2] {
 		t.Error("restacking lost the change ID")
 	}
-	amy.get(pulls+"/2").want(t, 200, "moved by a merge below it", "No longer in the stack (1)")
+	amy.get(pulls+"/2").want(t, 200, "moved with what is below it", "No longer in the stack (1)")
 	bob.get(pulls+"/2/files?rev=3&from=2").want(t, 200, "No changes.")
 	amy.merge(r, 3, "squash").want(t, 200, "Merged</strong>")
 	amy.git("kelp", "pull", "-q", "origin", "main")

@@ -104,10 +104,25 @@ func verdict(v string) string {
 	return "requested changes"
 }
 
+// aboveText names push requests, but not more than a few.
+func aboveText(list []pull.StackRow) string {
+	var names []string
+	for _, s := range list {
+		names = append(names, fmt.Sprintf("#%d", s.Number))
+	}
+	if len(names) > 4 {
+		return strings.Join(names[:3], ", ") + fmt.Sprintf(" and %d more", len(names)-3)
+	}
+	if n := len(names); n > 1 {
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	}
+	return strings.Join(names, "")
+}
+
 func matched(how string) string {
 	switch how {
 	case "restack":
-		return "moved by a merge below it"
+		return "moved with what is below it"
 	case "target":
 		return "the target branch changed"
 	}

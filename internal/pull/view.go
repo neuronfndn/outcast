@@ -221,6 +221,9 @@ type View struct {
 	Missing   []string         // approvals that a merge still needs, here and below in the stack
 	Known     map[string]bool  // names in the text that lead to a profile
 	Branches  []string         // possible targets
+	Above     []StackRow       // open push requests that build on the branch of this one
+	Behind    bool             // the stack can move onto newer commits of its target
+	Below     string           // the target branch was merged into this one, so this can move there
 	Fork      string           // full name of the repo it comes from, if that is another one the reader can see
 }
 
@@ -402,6 +405,18 @@ func (s *Service) check(ctx context.Context, repoID string, st *Stack, v *View) 
 		}
 	}
 	slices.Sort(v.Branches)
+	if st == nil {
+		below, err := s.merged(ctx, repoID, v.Pull, branches)
+		if err != nil {
+			return err
+		}
+		if below != nil {
+			v.Below = below.Target
+		}
+		if v.Above, err = s.above(ctx, repoID, v.Pull); err != nil {
+			return err
+		}
+	}
 	target := branches[v.Target]
 	if target == "" {
 		v.CheckNote = "The target branch no longer exists."
@@ -417,6 +432,7 @@ func (s *Service) check(ctx context.Context, repoID string, st *Stack, v *View) 
 			return err
 		}
 		base = bottom.Parents()[0]
+		v.Behind = base != target && st.From == "" && branches[st.Source] == known
 	} else if base, err = s.mergeBase(ctx, repoID, target, head); err != nil {
 		return err
 	}

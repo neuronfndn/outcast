@@ -201,6 +201,10 @@ Nothing to set up on a page: the file is the setting. The timeline says "bob own
 
 Three cards in the settings of a repo: Warn, Block, Off. The rest happens in the terminal of whoever pushes. A message names the kind, the file, the line and the commit, and never shows the key. Only what is certainly a key can block, a guess always just warns. `git push -o allow-secrets` lets a person through, but not a bot.
 
+### Restacking
+
+Push requests that build on the branch of another go along when it merges: "Move #2 and #3 along with it" above the merge button, checked. It is a choice because everything aimed at a long-lived branch would move too. What does not fit stays as it was, with a warning that says why. The merge box offers the same later: "tide was merged into main" with "Move this onto main", and for a stack "main has newer commits" with "Restack". Both only show if they would do something, and only to people who can write.
+
 ### Private fixes
 
 "Start a private fix" stays on the page of the report. There it shows how to push the fix, then its commits, then "Merge into main", which says that the commits become readable. Afterwards the merged commit is filled in under "Fixed by commit". That it is a private fork underneath is not worth a word: a real branch would be readable by everyone who can read the repo. Branches that need approvals stay closed to it.

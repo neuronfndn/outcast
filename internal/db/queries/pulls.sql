@@ -44,6 +44,12 @@ ORDER BY number DESC LIMIT sqlc.arg(n);
 -- name: OpenPullsFrom :many
 SELECT * FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = '';
 
+-- name: OpenPullsOnto :many
+SELECT * FROM pulls WHERE repo_id = ? AND target = ? AND state = 'open' AND stack_id = '' ORDER BY number;
+
+-- name: LastMergedFrom :one
+SELECT id FROM pulls WHERE repo_id = ? AND source = ? AND source_repo = '' AND state = 'merged' AND stack_id = '' ORDER BY number DESC LIMIT 1;
+
 -- name: PullsToFollow :many
 SELECT repo_id, id, source_repo FROM pulls WHERE pulls.repo_id = sqlc.arg(repo_id) AND pulls.source_repo = '' AND pulls.source = sqlc.arg(source) AND pulls.state = 'open' AND pulls.stack_id = ''
 UNION ALL

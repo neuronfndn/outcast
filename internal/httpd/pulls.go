@@ -237,7 +237,9 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 			err = s.Pulls.Request(c.ctx(), a, r, n, people)
 		}
 	case "merge":
-		err = s.Pulls.Merge(c.ctx(), a, r, n, v("method"), v("head"))
+		err = s.Pulls.Merge(c.ctx(), a, r, n, v("method"), v("head"), v("above") != "")
+	case "restack":
+		err = s.Pulls.Restack(c.ctx(), a, r, n, v("head"))
 	default:
 		return fail.ErrNotFound
 	}

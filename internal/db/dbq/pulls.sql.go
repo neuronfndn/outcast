@@ -42,6 +42,22 @@ func (q *Queries) DeleteStacksOf(ctx context.Context, repoID string) error {
 	return err
 }
 
+const lastMergedFrom = `-- name: LastMergedFrom :one
+SELECT id FROM pulls WHERE repo_id = ? AND source = ? AND source_repo = '' AND state = 'merged' AND stack_id = '' ORDER BY number DESC LIMIT 1
+`
+
+type LastMergedFromParams struct {
+	RepoID string
+	Source string
+}
+
+func (q *Queries) LastMergedFrom(ctx context.Context, arg LastMergedFromParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, lastMergedFrom, arg.RepoID, arg.Source)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listPulls = `-- name: ListPulls :many
 SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at FROM pulls
 WHERE repo_id = ?1 AND (state = 'open') = CAST(?2 AS INTEGER) AND number < ?3
@@ -128,6 +144,56 @@ type OpenPullsFromParams struct {
 
 func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([]Pull, error) {
 	rows, err := q.db.QueryContext(ctx, openPullsFrom, arg.RepoID, arg.SourceRepo, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Pull
+	for rows.Next() {
+		var i Pull
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.ID,
+			&i.Tip,
+			&i.Number,
+			&i.State,
+			&i.Title,
+			&i.AuthorID,
+			&i.Target,
+			&i.Source,
+			&i.ChangeID,
+			&i.StackID,
+			&i.UpdatedAt,
+			&i.Data,
+			&i.CreatedAt,
+			&i.SourceRepo,
+			&i.MergedBy,
+			&i.MergedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openPullsOnto = `-- name: OpenPullsOnto :many
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND target = ? AND state = 'open' AND stack_id = '' ORDER BY number
+`
+
+type OpenPullsOntoParams struct {
+	RepoID string
+	Target string
+}
+
+func (q *Queries) OpenPullsOnto(ctx context.Context, arg OpenPullsOntoParams) ([]Pull, error) {
+	rows, err := q.db.QueryContext(ctx, openPullsOnto, arg.RepoID, arg.Target)
 	if err != nil {
 		return nil, err
 	}
