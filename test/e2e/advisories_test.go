@@ -81,13 +81,18 @@ func TestAdvisories(t *testing.T) {
 	amy.post(one+"/publish").want(t, 422, "Choose a severity")
 
 	// A private fix that the reporter can push to, and nobody else sees.
-	fix := cat.post(one+"/fix").want(t, 200).path[1:]
+	fixName := regexp.MustCompile(`cat/kelp-fix-[a-z2-7]{6}`)
+	fix := fixName.FindString(cat.post(one+"/fix").want(t, 200, "private fix").body)
+	if fix == "" { // it is still being filled
+		fix = "cat/" + c.row("SELECT name FROM repos WHERE name LIKE 'kelp-fix-%'")
+	}
 	if !strings.HasPrefix(fix, "cat/kelp-fix-") {
 		t.Fatalf("the fix is in %s", fix)
 	}
 	cat.filled(fix)
-	if again := cat.post(one+"/fix").want(t, 200).path[1:]; again != fix {
-		t.Errorf("a second fix at %s", again)
+	cat.post(one+"/fix").want(t, 200, "Push the fix in private", "git switch -c fix-", "/"+fix+".git fix-")
+	if n := c.row("SELECT COUNT(*) FROM repos WHERE name LIKE 'kelp-fix-%'"); n != "1" {
+		t.Errorf("%s private fixes", n)
 	}
 	eve.get("/"+fix).want(t, 404)
 	anon.get("/"+fix).want(t, 404)
@@ -98,7 +103,8 @@ func TestAdvisories(t *testing.T) {
 	bob.git("", "clone", "-q", c.sshURL(fix), "fix")
 	commit := bob.commit("fix", "base.txt", "no roots\n", "Hide the roots")
 	bob.git("fix", "push", "-q", "origin", "main")
-	bob.get(one).want(t, 200, fix)
+	lacks(t, "the reporter's page", bob.get(one).want(t, 200, "The private fix has 1 commit", "Hide the roots", fix), "Merge into main")
+	cat.get(one).want(t, 200, "Merge into main", "can read these commits from then on")
 
 	fields := []string{"title", secret, "details", "Do not pull.", "severity", "high", "cve", "cve-2026-12345", "ecosystem", "npm", "package", "kelp", "affected", ">=1.0.0,<1.5.0", "patched", "1.5.0", "ecosystem", "Other", "package", "", "affected", "every <b>box</b>", "patched", "", "ecosystem", "", "package", "", "affected", "", "patched", "", "fixed_commit", commit}
 	cat.post(one+"/edit", fields...).want(t, 200, "High", "CVE-2026-12345")
@@ -196,7 +202,67 @@ func TestAdvisoriesInOrgs(t *testing.T) {
 	amy.git("w", "push", "-q", c.sshURL("reef/kelp"), "main")
 	one := bob.post("/reef/kelp/security", "title", "Hole", "details", "x").want(t, 200).path
 	eve.get(one).want(t, 404)
-	fix := amy.post(one+"/fix").want(t, 200).path
+	amy.post(one+"/fix").want(t, 200)
+	fix := "/amy/" + c.row("SELECT name FROM repos WHERE name LIKE 'kelp-fix-%'")
 	eve.get(fix).want(t, 404)
 	bob.get(fix).want(t, 200)
+}
+
+func TestMergePrivateFix(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, eve := root.invite("amy").machine("amy"), root.invite("bob").machine("bob"), root.invite("eve")
+	r := amy.project("kelp", "public")
+	one := bob.post("/"+r+"/security", "title", "Hole", "details", "x", "severity", "high").want(t, 200).path
+	amy.post(one+"/fix").want(t, 200)
+	fix := "amy/" + c.row("SELECT name FROM repos WHERE name LIKE 'kelp-fix-%'")
+	amy.filled(fix)
+	head := func() string {
+		t.Helper()
+		m := regexp.MustCompile(`name="head" value="([0-9a-f]{40})"`).FindStringSubmatch(amy.get(one).want(t, 200).body)
+		if m == nil {
+			t.Fatal("there is nothing to merge")
+		}
+		return m[1]
+	}
+
+	// Bob follows the commands on the page.
+	bob.git("", "clone", "-q", c.sshURL(r), "kelp")
+	bob.git("kelp", "fetch", "-q", c.sshURL(fix), "main")
+	bob.git("kelp", "switch", "-q", "-c", "fix", "FETCH_HEAD")
+	first := bob.commit("kelp", "a", "a\n", "Close the hole")
+	bob.git("kelp", "push", "-q", c.sshURL(fix), "fix:main")
+	if got := head(); got != first {
+		t.Fatalf("the page offers %s", got)
+	}
+	bob.post(one+"/fix-merge", "head", first).want(t, 403)
+	eve.post(one+"/fix-merge", "head", first).want(t, 404)
+	second := bob.commit("kelp", "b", "b\n", "Close it more")
+	bob.git("kelp", "push", "-q", c.sshURL(fix), "fix:main")
+	amy.post(one+"/fix-merge", "head", first).want(t, 422, "Look at it before you merge")
+	if got := c.browser().get("/" + r + "/commit/" + second); got.status != 404 {
+		t.Errorf("the fix is public before the merge: %d", got.status)
+	}
+
+	// Meanwhile main moves on, and gets in the way once.
+	amy.commit("kelp", "a", "other\n", "In the way")
+	amy.git("kelp", "push", "-q", "origin", "main")
+	amy.post(one+"/fix-merge", "head", second).want(t, 422, "conflicts with main in a")
+	amy.git("kelp", "rm", "-q", "a")
+	amy.git("kelp", "commit", "-q", "-m", "Out of the way")
+	amy.git("kelp", "push", "-q", "origin", "main")
+	// Reviews are not optional.
+	amy.post("/"+r+"/settings/review-rule", "branch", "main", "approvals", "1").want(t, 200)
+	amy.post(one+"/fix-merge", "head", second).want(t, 422, "push requests that were approved")
+	amy.post("/"+r+"/settings/remove-review-rule", "branch", "main").want(t, 200)
+
+	amy.post(one+"/fix-merge", "head", second).want(t, 200, "The fix is merged", "merged the fix", "Fixed by commit")
+	amy.git("kelp", "pull", "-q", "origin", "main")
+	if got := amy.git("kelp", "ls-files"); got != "a\nb\nbase.txt" {
+		t.Errorf("files are\n%s", got)
+	}
+	if got, want := c.row("SELECT fixed_commit FROM advisories"), amy.git("kelp", "rev-parse", "HEAD"); got != want {
+		t.Errorf("fixed by %s, want %s", got, want)
+	}
+	amy.post(one+"/fix-merge", "head", second).want(t, 422, "already has everything")
 }

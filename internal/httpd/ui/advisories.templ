@@ -5,6 +5,7 @@ import (
 	"strings"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -59,6 +60,8 @@ func noteText(kind string) string {
 		return "withdrew this"
 	case advisory.Closed:
 		return "closed this"
+	case advisory.Fixed:
+		return "merged the fix"
 	}
 	return "reopened this"
 }
@@ -392,7 +395,7 @@ templ advisoryCommit(r *repo.Repo, name, oid string) {
 	}
 }
 
-templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
+templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL string) {
 	<div class="page-head">
 		<h2 class="h3">{ v.Title }</h2>
 		if r.Access >= repo.Write {
@@ -427,7 +430,7 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 				</div>
 			</div>
 			if v.Inside {
-				@advisoryInside(r, v, a)
+				@advisoryInside(r, v, a, fixURL)
 			}
 		</div>
 		<aside class="rail">
@@ -456,7 +459,7 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	</div>
 }
 
-templ advisoryInside(r *repo.Repo, v *advisory.View, a repo.Actor) {
+templ advisoryInside(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL string) {
 	<h3 class="group-title">
 		@icon("lock")
 		Private discussion
@@ -467,8 +470,8 @@ templ advisoryInside(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	for _, n := range v.Notes {
 		@advisoryNote(r, v, n, a)
 	}
-	if v.State == advisory.Open && (v.Fix != "" || r.Access >= repo.Write) {
-		@advisoryNext(r, v)
+	if v.State == advisory.Open && (v.Fix != "" || r.Access >= repo.Write) || v.State == advisory.Published && hasWork(v) {
+		@advisoryNext(r, v, fixURL)
 	}
 	<form class="composer" method="post" action={ advisoryURL(r, v.ID, "/comment") }>
 		<textarea class="field" name="body" required aria-label="Comment" placeholder="Write a comment. Markdown works."></textarea>
@@ -489,22 +492,81 @@ templ advisoryInside(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	}
 }
 
+// hasWork reports whether the private fix has something the repo does not.
+func hasWork(v *advisory.View) bool { return v.Work != nil && len(v.Work.Commits) > 0 }
+
+func fixSize(f *pull.Fix) string {
+	if f.More {
+		return "more than " + plural(len(f.Commits), "commit")
+	}
+	return plural(len(f.Commits), "commit")
+}
+
+func fixCommit(v *advisory.View) func(oid string) templ.SafeURL {
+	return func(oid string) templ.SafeURL { return templ.URL("/" + v.Fix + "/commit/" + oid) }
+}
+
+// fixCommands is how to work on a fix like on a branch.
+func fixCommands(v *advisory.View, url string) string {
+	name := "fix-" + v.Fix[len(v.Fix)-6:]
+	return "git fetch " + url + " " + v.Work.Branch + "\ngit switch -c " + name + " FETCH_HEAD\n# commit the fix, then\ngit push " + url + " " + name + ":" + v.Work.Branch
+}
+
+templ privateFix(r *repo.Repo, v *advisory.View, url string) {
+	if hasWork(v) {
+		@check("wait", "The private fix has "+fixSize(v.Work)) {
+			@commitRows(v.Work.Commits, fixCommit(v))
+			@fixHow(v, url)
+			if r.Access >= repo.Write {
+				<div class="actions">
+					<button type="button" class="btn btn-small btn-green" popovertarget="merge-fix">Merge into { v.Work.Target }</button>
+				</div>
+			}
+		}
+		if r.Access >= repo.Write {
+			@dialog("merge-fix", "Merge the fix?") {
+				<p>Everyone who can see { r.Path() } can read these commits from then on, and may work out the problem from them. Publish the advisory soon after.</p>
+				<form method="post" action={ advisoryURL(r, v.ID, "/fix-merge") }>
+					<input type="hidden" name="head" value={ v.Work.Head }/>
+					@dialogActions("merge-fix", "Merge", "btn-green")
+				</form>
+			}
+		}
+	} else if v.FixedCommit != "" {
+		@check("ok", "The fix is merged")
+	} else if v.Work == nil || v.Work.Branch == "" {
+		@check("wait", "The private fix is being prepared") {
+			<small>Reload this page in a moment.</small>
+		}
+	} else {
+		@check("wait", "Push the fix in private") {
+			<small>Only you, the reporter and writers here can see it.</small>
+			<pre class="block">{ fixCommands(v, url) }</pre>
+		}
+	}
+}
+
+templ fixHow(v *advisory.View, url string) {
+	<details>
+		<summary>Work on it</summary>
+		<pre class="block">{ fixCommands(v, url) }</pre>
+	</details>
+}
+
 // advisoryNext is what is left to do before publishing.
-templ advisoryNext(r *repo.Repo, v *advisory.View) {
+templ advisoryNext(r *repo.Repo, v *advisory.View, fixURL string) {
 	<section class="checks" aria-label="Next steps">
 		if v.Fix != "" {
-			@check("ok", "A fix is being made in private") {
-				<small>It is in <a href={ templ.URL("/" + v.Fix) }>{ v.Fix }</a>. Opening a push request from there makes the fix public.</small>
-			}
-		} else {
+			@privateFix(r, v, fixURL)
+		} else if v.FixedCommit == "" && v.State == advisory.Open {
 			@check("wait", "Work on the fix without showing it") {
-				<small>In a private fork that you, the reporter and writers here can push to. A branch here would show it.</small>
+				<small>Only you, the reporter and writers here can see it, until you merge it.</small>
 				<form method="post" action={ advisoryURL(r, v.ID, "/fix") }>
 					<button class="btn btn-small">Start a private fix</button>
 				</form>
 			}
 		}
-		if r.Access >= repo.Own {
+		if r.Access >= repo.Own && v.State == advisory.Open {
 			@check("wait", "Publish when people can update") {
 				
 				<div class="actions">
@@ -535,6 +597,8 @@ func noteIcon(kind string) string {
 		return "globe"
 	case advisory.Withdrawn, advisory.Closed:
 		return "close"
+	case advisory.Fixed:
+		return "merge"
 	}
 	return "shield"
 }

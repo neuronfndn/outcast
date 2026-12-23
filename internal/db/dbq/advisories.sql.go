@@ -417,6 +417,21 @@ func (q *Queries) SetAdvisoryState(ctx context.Context, arg SetAdvisoryStatePara
 	return err
 }
 
+const setFixedCommit = `-- name: SetFixedCommit :exec
+UPDATE advisories SET fixed_commit = ?, updated_at = ? WHERE id = ?
+`
+
+type SetFixedCommitParams struct {
+	FixedCommit string
+	UpdatedAt   int64
+	ID          string
+}
+
+func (q *Queries) SetFixedCommit(ctx context.Context, arg SetFixedCommitParams) error {
+	_, err := q.db.ExecContext(ctx, setFixedCommit, arg.FixedCommit, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const writersOf = `-- name: WritersOf :many
 SELECT DISTINCT u.id, u.username FROM repo_access a JOIN users u ON u.id = a.user_id
 WHERE a.repo_id = ? AND a.level >= 2 AND u.state = 'active' AND u.kind = 'person' ORDER BY u.username LIMIT 50

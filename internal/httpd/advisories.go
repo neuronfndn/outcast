@@ -132,7 +132,7 @@ func (s *Server) advisoryShow(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	if !asJSON {
-		return s.renderRepo(c, r, ui.TabSecurity, v.Title, ui.AdvisoryShow(r, v, c.actor()))
+		return s.renderRepo(c, r, ui.TabSecurity, v.Title, ui.AdvisoryShow(r, v, c.actor(), s.cloneOf(v.Fix).SSH))
 	}
 	o := v.OSV(s.Config.PublicURL+"/"+r.Path(), s.clone(r).HTTP)
 	if o == nil {
@@ -177,9 +177,9 @@ func (s *Server) advisoryAction(c *reqCtx, r *repo.Repo) error {
 	case "reopen":
 		err = s.Advisories.SetState(c.ctx(), a, r, aid, advisory.Open)
 	case "fix":
-		var fork string
-		fork, err = s.Advisories.StartFix(c.ctx(), a, r, c.sess.User, aid)
-		return c.then(err, "/"+fork)
+		_, err = s.Advisories.StartFix(c.ctx(), a, r, c.sess.User, aid)
+	case "fix-merge":
+		err = s.Advisories.MergeFix(c.ctx(), a, r, aid, v("head"))
 	default:
 		return fail.ErrNotFound
 	}

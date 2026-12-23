@@ -28,6 +28,9 @@ UPDATE advisories SET state = ?, published_at = ?, withdrawn_at = ?, updated_at 
 -- name: SetAdvisoryFix :exec
 UPDATE advisories SET fix_repo = ? WHERE id = ?;
 
+-- name: SetFixedCommit :exec
+UPDATE advisories SET fixed_commit = ?, updated_at = ? WHERE id = ?;
+
 -- name: AddAdvisoryNote :exec
 INSERT INTO advisory_notes (id, advisory_id, actor_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?, ?);
 

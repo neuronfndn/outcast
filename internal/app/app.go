@@ -163,7 +163,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.repos.OnOptions(a.pulls.FromPush)
 	profiles := profile.New(a.db, a.store)
 	a.inbox = inbox.New(a.db, a.pulls, a.mail, cfg.PublicURL)
-	advisories := advisory.New(a.db, a.repos)
+	advisories := advisory.New(a.db, a.repos, a.pulls)
 	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
 	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)

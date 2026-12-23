@@ -59,13 +59,16 @@ func (s *Server) repo(need repo.Access, h func(c *reqCtx, r *repo.Repo) error) h
 	}
 }
 
-func (s *Server) clone(r *repo.Repo) ui.CloneURLs {
+func (s *Server) clone(r *repo.Repo) ui.CloneURLs { return s.cloneOf(r.Path()) }
+
+// cloneOf has the addresses of a repo, given by its full name.
+func (s *Server) cloneOf(path string) ui.CloneURLs {
 	host := s.Config.Host()
-	u := ui.CloneURLs{HTTP: s.Config.PublicURL + "/" + r.Path() + ".git"}
+	u := ui.CloneURLs{HTTP: s.Config.PublicURL + "/" + path + ".git"}
 	if port := s.Config.SSHPort(); port == "22" {
-		u.SSH = "git@" + host + ":" + r.Path() + ".git"
+		u.SSH = "git@" + host + ":" + path + ".git"
 	} else {
-		u.SSH = "ssh://git@" + net.JoinHostPort(host, port) + "/" + r.Path() + ".git"
+		u.SSH = "ssh://git@" + net.JoinHostPort(host, port) + "/" + path + ".git"
 	}
 	return u
 }

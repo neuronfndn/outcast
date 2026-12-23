@@ -6,6 +6,7 @@ admin panel of Casts that can update to it.
 ## 0.1.2
 
 - Search for repos and people from every page, and for files and code inside a repo.
+- A private fix for a security report works like a branch: the report shows the commands to push it, lists its commits, and merges it with one button.
 - Alerts when a repo uses a package that a published advisory names. Advisories count from the same owner, from verified accounts, from people an owner vouches for, and for Go packages from the repo that is the package.
 - Passwords and keys in a push: each repo can warn, block or do nothing. It starts with a warning.
 - Code owners: a `CODEOWNERS` file on the target branch says who is asked to review which files.

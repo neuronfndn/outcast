@@ -49,9 +49,12 @@ var (
 type Service struct {
 	db    *db.DB
 	repos *repo.Manager
+	pulls *pull.Service
 }
 
-func New(d *db.DB, repos *repo.Manager) *Service { return &Service{db: d, repos: repos} }
+func New(d *db.DB, repos *repo.Manager, pulls *pull.Service) *Service {
+	return &Service{db: d, repos: repos, pulls: pulls}
+}
 
 // Text is what people fill in.
 type Text struct {
@@ -175,7 +178,8 @@ type View struct {
 	Inside bool // sees the notes, and who reported it
 	Notes  []dbq.AdvisoryNote
 	People map[string]pull.Person
-	Fix    string // full name of the private fork, for those who can see it
+	Fix    string    // full name of the private fork, for those who can see it
+	Work   *pull.Fix // what is in it
 }
 
 func (v *View) Person(uid string) pull.Person {
@@ -209,7 +213,11 @@ func (s *Service) Get(ctx context.Context, a repo.Actor, r *repo.Repo, aid strin
 		if err != nil {
 			return nil, err
 		}
-		v.Fix = names[v.FixRepo]
+		if v.Fix = names[v.FixRepo]; v.Fix != "" {
+			if v.Work, err = s.pulls.Fix(ctx, r.ID, v.FixRepo); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if len(ids) > 0 {
 		if v.People, err = pull.People(ctx, q, ids); err != nil {
@@ -391,6 +399,9 @@ func (s *Service) SetState(ctx context.Context, a repo.Actor, r *repo.Repo, aid,
 	})
 }
 
+// Fixed is the kind of note for a merged fix.
+const Fixed = "fixed"
+
 // StartFix makes a private fork that the reporter and everyone who can write
 // to the repo can push to. It belongs to whoever starts it, because in an
 // organization everyone who can read its repos would see it.
@@ -445,5 +456,34 @@ func (s *Service) StartFix(ctx context.Context, a repo.Actor, r *repo.Repo, owne
 	}
 	return fork.Path(), s.change(ctx, a, r, aid, func(q *dbq.Queries, x *dbq.Advisory) error {
 		return q.SetAdvisoryFix(ctx, dbq.SetAdvisoryFixParams{FixRepo: fork.ID, ID: aid})
+	})
+}
+
+// MergeFix brings the private fix into the repo and notes the commit.
+func (s *Service) MergeFix(ctx context.Context, a repo.Actor, r *repo.Repo, aid, head string) error {
+	x, err := find(ctx, s.db.Read(), a, r, aid)
+	if err != nil {
+		return err
+	}
+	if r.Access < repo.Write {
+		return fail.ErrForbidden
+	}
+	if x.FixRepo == "" || x.State != Open && x.State != Published {
+		return fail.ErrNotFound
+	}
+	commit, err := s.pulls.MergeFix(ctx, a, r, x.FixRepo, head)
+	if err != nil {
+		return err
+	}
+	// It is in the repo now, so finish even if the client is gone.
+	ctx = context.WithoutCancel(ctx)
+	return s.change(ctx, a, r, aid, func(q *dbq.Queries, x *dbq.Advisory) error {
+		if err := q.SetFixedCommit(ctx, dbq.SetFixedCommitParams{FixedCommit: commit, UpdatedAt: time.Now().Unix(), ID: aid}); err != nil {
+			return err
+		}
+		if err := note(ctx, q, x, a, Fixed, ""); err != nil {
+			return err
+		}
+		return notify(ctx, q, r, x, a.UserID, "The fix for a security report for "+r.Path()+" is merged. It is in the Security tab.")
 	})
 }
