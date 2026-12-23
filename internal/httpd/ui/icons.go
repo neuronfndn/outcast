@@ -43,6 +43,8 @@ var icons = map[string]string{
 	"commit":   `<circle cx="12" cy="12" r="3.500"/><path d="M2 12h6.500M15.500 12H22"/>`,
 	"earlier":  `<path d="M19 12H5M11 6l-6 6 6 6"/>`,
 	"tag":      `<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.500" cy="8.500" r="1"/>`,
+	"bell":     `<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>`,
+	"mute":     `<path d="M8 6a6 6 0 0 1 10 5v4M6 10v6l-2 2h13M10 21h4M4 4l16 16"/>`,
 	"search":   `<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>`,
 	"later":    `<path d="M5 12h14M13 6l6 6-6 6"/>`,
 	"close":    `<path d="m6 6 12 12M18 6 6 18"/>`,

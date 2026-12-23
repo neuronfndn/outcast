@@ -164,6 +164,23 @@ type Identity struct {
 	CreatedAt int64
 }
 
+type Inbox struct {
+	UserID  string
+	RepoID  string
+	Kind    string
+	Item    string
+	Why     int64
+	What    string
+	ActorID string
+	EventID int64
+	At      int64
+	ReadAt  *int64
+}
+
+type InboxMail struct {
+	UserID string
+}
+
 type Invite struct {
 	ID        string
 	Hash      string
@@ -237,6 +254,13 @@ type Member struct {
 	CreatedAt  int64
 	AcceptedAt *int64
 	Shown      int64
+}
+
+type Mute struct {
+	UserID string
+	RepoID string
+	Kind   string
+	Item   string
 }
 
 type Notice struct {
@@ -475,4 +499,10 @@ type Vouch struct {
 	UserID    string
 	ByID      string
 	CreatedAt int64
+}
+
+type Watch struct {
+	UserID  string
+	RepoID  string
+	Watched int64
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/inbox"
 	"github.com/neuronfndn/outcast/internal/org"
 	"github.com/neuronfndn/outcast/internal/outport"
 	"github.com/neuronfndn/outcast/internal/profile"
@@ -61,6 +62,7 @@ type Deps struct {
 	Home       *home.Service
 	Outport    *outport.Service
 	Releases   *release.Service
+	Inbox      *inbox.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -230,6 +232,11 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/repos", s.user(s.allRepos))
 	m.HandleFunc("GET /-/search", s.user(s.search))
+	m.HandleFunc("GET /-/inbox", s.user(s.inboxPage))
+	m.HandleFunc("POST /-/inbox/read", s.user(s.inboxRead))
+	m.HandleFunc("POST /-/settings/inbox-mail", s.user(func(c *reqCtx) error {
+		return c.then(s.Inbox.SetMail(c.ctx(), c.sess.User.ID, c.r.PostFormValue("on") != ""), "/-/settings#email")
+	}))
 	m.HandleFunc("GET /-/bookmarks", s.user(s.bookmarks))
 	m.HandleFunc("GET /-/repos/new", s.user(s.repoNew))
 	m.HandleFunc("POST /-/repos", s.user(s.repoCreate))
@@ -523,6 +530,11 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	if c.sess != nil && !c.sess.Recovery {
 		p.Mail = s.Accounts.MailEnabled()
 		p.User, p.Avatar, p.Admin, p.Staff, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), c.sess.IsStaff(), s.Accounts.CanInvite(c.sess)
+		if n, err := s.Inbox.Unread(c.ctx(), c.sess.User.ID); err == nil { // a page is worth more than its bell
+			p.Unread = n
+		} else if c.ctx().Err() == nil {
+			s.Log.Warn("count what is unread", "err", err)
+		}
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page
 	if err := frame(p).Render(ui.WithSite(c.ctx(), p, v), &b); err != nil {

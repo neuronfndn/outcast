@@ -195,7 +195,7 @@ templ latestCommit(r *repo.Repo, l Latest) {
 	</div>
 }
 
-templ RepoCode(r *repo.Repo, v *browse.View, latest Latest, view string, blame []browse.Blamed) {
+templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view string, blame []browse.Blamed) {
 	<div class="subbar">
 		@branchPicker(r, v.Branches, v.Branch.Name, func(b string) templ.SafeURL { return fileURL(r, b, "") })
 		@latestCommit(r, latest)
@@ -211,6 +211,21 @@ templ RepoCode(r *repo.Repo, v *browse.View, latest Latest, view string, blame [
 			@icon("search")
 			<span class="wide">Search</span>
 		</a>
+		if site(ctx).User != "" {
+			<form method="post" action={ repoURL(r, "/watch") }>
+				if watched {
+					<button class="btn-flat" title="Stop telling me what happens here">
+						@icon("bell")
+						<span class="wide">Watching</span>
+					</button>
+				} else {
+					<button class="btn-flat" name="on" value="1" title="Tell me what happens here">
+						@icon("bell")
+						<span class="wide">Watch</span>
+					</button>
+				}
+			</form>
+		}
 		if site(ctx).User != "" && r.Access < repo.Own {
 			<button type="button" class="btn-flat subbar-end" popovertarget="report" title="Report this repo">
 				@icon("flag")

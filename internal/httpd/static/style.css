@@ -862,3 +862,12 @@ small:empty, .setting > header p:empty { display: none; }
 	.release-from { grid-template-columns: 1fr; }
 	.rows .tar { display: none; }
 }
+
+/* Inbox */
+.bell { position: relative; }
+.bell b { position: absolute; top: 1px; right: 0; min-width: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--blue); color: #fff; font: 600 10px/16px var(--sans); text-align: center; }
+.inbox .is-read strong { font-weight: 400; }
+.shell .page .inbox .is-read strong a { color: var(--quiet); }
+.shell .btn-flat.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.btn-flat.with-icon .icon { width: 16px; height: 16px; }
+.subbar form { display: flex; margin: 0; }

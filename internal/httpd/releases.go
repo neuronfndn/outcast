@@ -10,6 +10,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/inbox"
 	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -27,6 +28,13 @@ func (s *Server) releaseRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/releases/{tag...}", s.gitPage(repo.Read, s.releaseShow))
 	m.HandleFunc("GET /{owner}/{repo}/tags", s.gitPage(repo.Read, s.tagList))
 	m.HandleFunc("GET /{owner}/{repo}/release/new", s.gitPage(repo.Write, s.releaseNew))
+	m.HandleFunc("GET /{owner}/{repo}/release/{id}", s.page(s.repo(repo.Read, func(c *reqCtx, r *repo.Repo) error {
+		x, err := s.Releases.ByID(c.ctx(), r, c.r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		return c.redirect("/" + r.Path() + "/releases/" + browse.Escape(x.Tag))
+	})))
 	m.HandleFunc("GET /{owner}/{repo}/release/{id}/edit", s.gitPage(repo.Write, s.releaseEdit))
 	m.HandleFunc("POST /{owner}/{repo}/release/new", post(s.releaseSave))
 	m.HandleFunc("POST /{owner}/{repo}/release/{id}/edit", post(s.releaseSave))
@@ -62,6 +70,11 @@ func (s *Server) releaseShow(c *reqCtx, r *repo.Repo) error {
 	x, err := s.Releases.ByTag(c.ctx(), r, c.r.PathValue("tag"))
 	if err != nil {
 		return err
+	}
+	if a := c.actor(); !a.Anonymous() {
+		if err := s.Inbox.Seen(c.ctx(), a.UserID, r.ID, inbox.Release, x.ID); err != nil {
+			return err
+		}
 	}
 	return s.renderRepo(c, r, ui.TabCode, x.Tag+" · "+r.Path(), ui.ReleaseShow(r, x))
 }

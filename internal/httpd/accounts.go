@@ -276,6 +276,9 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Passkeys, err = s.Accounts.Passkeys(c.ctx(), uid); err != nil {
 		return err
 	}
+	if v.InboxMail, err = s.Inbox.WantsMail(c.ctx(), uid); err != nil {
+		return err
+	}
 	if v.CodesLeft, err = s.Accounts.CodesLeft(c.ctx(), uid); err != nil {
 		return err
 	}

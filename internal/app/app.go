@@ -26,6 +26,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/httpd"
+	"github.com/neuronfndn/outcast/internal/inbox"
 	"github.com/neuronfndn/outcast/internal/mail"
 	"github.com/neuronfndn/outcast/internal/org"
 	"github.com/neuronfndn/outcast/internal/outport"
@@ -60,6 +61,7 @@ type App struct {
 	ssh      *sshd.Server
 	sshLn    net.Listener
 	pods     *outport.Service
+	inbox    *inbox.Service
 	offered  bool // a setup link was printed; used only by offerSetup
 }
 
@@ -160,7 +162,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
 	a.repos.OnOptions(a.pulls.FromPush)
 	profiles := profile.New(a.db, a.store)
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
+	a.inbox = inbox.New(a.db, a.pulls, a.mail, cfg.PublicURL)
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower())
 	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
@@ -171,7 +174,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 		return nil, err
 	}
 	a.pods = pods
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Releases: release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() }), GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() }), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +234,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	work.Go(func() { a.repos.RunMaintenance(workCtx) })
 	work.Go(func() { a.repos.RunFills(workCtx) })
+	work.Go(func() { a.every(workCtx, time.Hour, "prune inboxes", a.inbox.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep pods", a.pods.Sweep) })
 

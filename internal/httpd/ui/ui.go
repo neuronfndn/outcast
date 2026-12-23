@@ -23,6 +23,7 @@ type Page struct {
 	Staff         bool  // admins and moderators
 	Mail          bool  // this Cast can send email
 	Reports       int64 // waiting; only on admin pages
+	Unread        int64 // in the inbox
 }
 
 type Settings struct {
@@ -34,6 +35,7 @@ type Settings struct {
 	Tokens       []dbq.AccessToken
 	Emails       []dbq.Email
 	Mail         bool
+	InboxMail    bool   // they want what is in their inbox by email, too
 	Host         string // of this Cast, as in its address
 	Orgs         []dbq.OrgsOfRow
 	Bots         []dbq.User

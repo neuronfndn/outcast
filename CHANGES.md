@@ -6,6 +6,7 @@ admin panel of Casts that can update to it.
 ## 0.1.2
 
 - Search for repos and people from every page, and for files and code inside a repo.
+- An inbox for reviews, replies, mentions and releases, with email for those who want it. Watch a repo to hear of everything in it, and mute what you are done with.
 - Releases: notes and files for a tag, drafts, and source code as zip or tar.gz.
 - Security advisories name what is affected: the kind of package, its name, and the affected and patched versions. Scanners can read it.
 - The newest commit of a branch stands above its files.

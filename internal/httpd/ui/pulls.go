@@ -21,6 +21,7 @@ type PullPage struct {
 	Actor repo.Actor
 	Hook  string // address of the commit-msg hook
 
+	Muted          bool // the viewer hears nothing more of it
 	Ask            bool // the viewer may ask people for something
 	Assign, Review []dbq.PeopleWithAccessRow
 }

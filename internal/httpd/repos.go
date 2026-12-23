@@ -31,6 +31,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
 	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
 	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.page(s.repo(repo.Read, s.bookmark)))
+	m.HandleFunc("POST /{owner}/{repo}/watch", s.page(s.repo(repo.Read, s.watch)))
 	m.HandleFunc("POST /{owner}/{repo}/report", s.page(s.repo(repo.Read, s.reportRepo)))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
@@ -209,6 +210,12 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
+	watched := false
+	if a := c.actor(); !a.Anonymous() {
+		if watched, err = s.Inbox.Watches(c.ctx(), a.UserID, r); err != nil {
+			return err
+		}
+	}
 	latest := ui.Latest{Commit: v.Tip, By: by, Known: known}
 	title := r.Path()
 	if v.Path != "" {
@@ -223,13 +230,13 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 		if err != nil {
 			return err
 		}
-		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, "Blame · "+title, ui.RepoCode(r, v, latest, view, lines))
+		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, "Blame · "+title, ui.RepoCode(r, watched, v, latest, view, lines))
 	}
 	source := view == "code"
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || source) {
 		s.allowInlineStyles(c)
 	}
-	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, title, ui.RepoCode(r, v, latest, view, nil))
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true, Branch: v.Branch.Name}, title, ui.RepoCode(r, watched, v, latest, view, nil))
 }
 
 func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {

@@ -9,6 +9,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/inbox"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -120,6 +121,14 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	pg := s.pullPage(c, r)
+	if a := c.actor(); !a.Anonymous() {
+		if err := s.Inbox.Seen(c.ctx(), a.UserID, r.ID, inbox.Pull, strconv.FormatInt(n, 10)); err != nil {
+			return err
+		}
+		if pg.Muted, err = s.Inbox.Muted(c.ctx(), a.UserID, r.ID, inbox.Pull, strconv.FormatInt(n, 10)); err != nil {
+			return err
+		}
+	}
 	if pg.Ask = pull.CanAsk(pg.Actor, r, v.Pull); pg.Ask {
 		if pg.Assign, pg.Review, err = s.Pulls.Candidates(c.ctx(), r, v.Pull); err != nil {
 			return err
@@ -182,6 +191,10 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 	}
 	a, back, v := c.actor(), pullURL(r, n), c.r.PostFormValue
 	switch c.r.PathValue("action") {
+	case "mute":
+		if _, err = s.Pulls.Get(c.ctx(), a, r, n); err == nil {
+			err = s.Inbox.SetMuted(c.ctx(), a.UserID, r.ID, inbox.Pull, strconv.FormatInt(n, 10), v("on") != "")
+		}
 	case "comment":
 		var at *pull.LineRef
 		if v("rev") != "" {

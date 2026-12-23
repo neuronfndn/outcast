@@ -189,6 +189,10 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 
 A sunken field 55 high with the button beside it, then the results in cards. The magnifier in the bar of every page finds repos and people; the one beside the branch picker finds files and code of one branch. A line in the results leads to that line of the file, with its number marked.
 
+### Inbox
+
+A bell in the bar with a blue count, up to 9+. The page is one list of sentences, "bob approved Waves (#1)", with Unread and All. One row stands for one push request, however much happens in it, and opening it reads it. Watch is beside the branch picker, Mute at the end of the column of a push request. Mails say what happened and where, never what someone wrote.
+
 ### Releases and tags
 
 One page with two segments, reached from beside the branch picker and not from a tab. Making a release has two buttons: Publish, and one that saves a draft, because files go onto a release that exists. A draft opens its form instead of a page. Source code comes last in the downloads, after what people attached. Attached files only ever download, whatever they are.

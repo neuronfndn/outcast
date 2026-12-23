@@ -1,0 +1,97 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/inbox"
+)
+
+// few keeps a count short enough for a small mark.
+func few(n int64) string {
+	if n > 9 {
+		return "9+"
+	}
+	return num(n)
+}
+
+func inboxIcon(it inbox.Item) string {
+	switch it.Kind {
+	case inbox.Release:
+		return "tag"
+	case inbox.Alert:
+		return "shield"
+	}
+	switch it.What {
+	case "requested":
+		return "eye"
+	case "approved":
+		return "check"
+	case "merged":
+		return "merge"
+	case "opened", "reopened", "pushed":
+		return "push"
+	case "closed":
+		return "close"
+	}
+	return "comment"
+}
+
+templ Inbox(list []inbox.Item, all bool, now int64) {
+	<div class="page-head">
+		<nav class="segments" aria-label="Show">
+			<a
+				href="/-/inbox"
+				if !all {
+					aria-current="true"
+				}
+			>Unread</a>
+			<a
+				href="/-/inbox?show=all"
+				if all {
+					aria-current="true"
+				}
+			>All</a>
+		</nav>
+		if len(list) > 0 && !all {
+			<form method="post" action="/-/inbox/read">
+				<input type="hidden" name="until" value={ num(now) }/>
+				<button class="btn btn-small">Mark all as read</button>
+			</form>
+		}
+	</div>
+	if len(list) == 0 {
+		<div class="nothing">
+			if all {
+				<p>Nothing has happened yet.</p>
+			} else {
+				<p>All caught up.</p>
+			}
+		</div>
+	} else {
+		<ul class="group rows inbox">
+			for _, it := range list {
+				<li class={ templ.KV("is-read", !it.Unread) }>
+					@icon(inboxIcon(it))
+					<div>
+						<strong><a href={ templ.URL(inbox.URL(it)) }>{ inbox.Sentence(it) }</a></strong>
+						<small>
+							{ it.Owner }/{ it.Repo }
+							@when(it.At)
+						</small>
+					</div>
+					if it.Unread {
+						<form method="post" action="/-/inbox/read">
+							<input type="hidden" name="repo" value={ it.RepoID }/>
+							<input type="hidden" name="kind" value={ it.Kind }/>
+							<input type="hidden" name="item" value={ it.Item }/>
+							if all {
+								<input type="hidden" name="show" value="all"/>
+							}
+							<button class="btn-flat" aria-label={ "Mark as read: " + inbox.Sentence(it) } title="Mark as read">
+								@icon("check")
+							</button>
+						</form>
+					}
+				</li>
+			}
+		</ul>
+	}
+}

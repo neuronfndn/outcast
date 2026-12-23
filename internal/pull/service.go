@@ -48,6 +48,7 @@ const (
 
 type Changed struct {
 	Numbers []int64 `json:"numbers"`
+	News    []News  `json:"news,omitempty"`
 }
 
 type Service struct {
@@ -152,6 +153,7 @@ type batch struct {
 	problems map[string]string // by object; empty clears
 	reviewed string            // the branch that approvals were checked for
 	credit   *repo.Credit      // for the branches that move
+	news     []News
 }
 
 func (b *batch) add(objs ...gitobj.Object) {
@@ -205,12 +207,13 @@ func (b *batch) pull(p *Pull, actions ...Action) error {
 	if p.Changes >= maxChanges || p.Bytes >= maxBytes {
 		return fail.Invalid("This push request has reached its size limit.")
 	}
-	old := p.Tip
+	old, items, names := p.Tip, len(p.Items), p.Mentions
 	c, err := b.change(kindPull, old, actions)
 	if err != nil {
 		return err
 	}
 	p.apply(c)
+	b.news = append(b.news, newsOf(p, items, names, old == "")...)
 	b.touch(kindPull, p.ID, old)
 	b.pulls[p.ID] = p
 	return nil
@@ -307,7 +310,7 @@ func (b *batch) index(ctx context.Context, q *dbq.Queries) error {
 	if err := setProblems(ctx, q, b.repo.ID, b.problems); err != nil {
 		return err
 	}
-	return events.Emit(ctx, q, EventChanged, b.repo.ID, b.actor, Changed{numbers})
+	return events.Emit(ctx, q, EventChanged, b.repo.ID, b.actor, Changed{Numbers: numbers, News: b.news})
 }
 
 func (b *batch) saveProblems(ctx context.Context) error {
@@ -499,7 +502,7 @@ func (s *Service) reindex(ctx context.Context, repoID string, all bool) error {
 			}
 		}
 		if len(numbers) > 0 {
-			if err := events.Emit(ctx, q, EventChanged, repoID, "", Changed{numbers}); err != nil {
+			if err := events.Emit(ctx, q, EventChanged, repoID, "", Changed{Numbers: numbers}); err != nil {
 				return err
 			}
 		}

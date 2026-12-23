@@ -63,6 +63,21 @@ templ accountMenu(p Page) {
 		<a class="add" href="/-/search" aria-label="Search" title="Search">
 			@icon("search")
 		</a>
+		<a
+			class="add bell"
+			href="/-/inbox"
+			if p.Unread > 0 {
+				aria-label={ "Inbox, " + num(p.Unread) + " unread" }
+			} else {
+				aria-label="Inbox"
+			}
+			title="Inbox"
+		>
+			@icon("bell")
+			if p.Unread > 0 {
+				<b aria-hidden="true">{ few(p.Unread) }</b>
+			}
+		</a>
 		@createMenu(p)
 		<details class="menu">
 			<summary class="me" aria-label={ "Account of " + p.User } title={ p.User }>

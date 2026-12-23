@@ -355,6 +355,21 @@ templ pullRail(pg PullPage, v *pull.View) {
 				</ol>
 			</section>
 		}
+		if pg.signedIn() {
+			<form method="post" action={ pg.url(v.Number, "/mute") }>
+				if pg.Muted {
+					<button class="btn-flat with-icon">
+						@icon("bell")
+						Unmute
+					</button>
+				} else {
+					<button class="btn-flat with-icon" name="on" value="1" title="Nothing about this reaches your inbox any more">
+						@icon("mute")
+						Mute
+					</button>
+				}
+			</form>
+		}
 	</aside>
 }
 
