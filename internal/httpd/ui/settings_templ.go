@@ -891,7 +891,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("general", "General", "What this repo is called and who can see it.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var41), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("general", "General", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var41), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1134,7 +1134,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("collaborators", "Collaborators", "People you share this repo with. Write also lets them push and merge. Their bots can do the same, except change the default branch.", "Add someone", "add-person").Render(templ.WithChildren(ctx, templ_7745c5c3_Var47), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("collaborators", "Collaborators", "Their bots get the same access.", "Add someone", "add-person").Render(templ.WithChildren(ctx, templ_7745c5c3_Var47), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1163,7 +1163,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "\" data-dirty><label class=\"setting-row\"><div><strong>Bots can change the default branch</strong> <small>When this is off, they push to other branches and open push requests, and a person merges.</small></div><input class=\"switch\" type=\"checkbox\" name=\"merge\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "\" data-dirty><label class=\"setting-row\"><div><strong>Bots can change the default branch</strong> <small>Otherwise a person merges their push requests.</small></div><input class=\"switch\" type=\"checkbox\" name=\"merge\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1179,7 +1179,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("bots", "Bots", "Bots can clone and push wherever their owner can.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var59), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("bots", "Bots", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var59), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1240,7 +1240,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, " from people who can write. Nobody can approve their own work.</small></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</small></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1313,7 +1313,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "\"><label class=\"stacked\">Branch <input class=\"field\" name=\"branch\" required maxlength=\"200\" value=\"main\" autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Approvals <input class=\"field\" name=\"approvals\" type=\"number\" min=\"1\" max=\"10\" value=\"1\" required></label><p class=\"caption\">If fewer other people can write here, their number is enough. While you are the only one, you can merge your own push requests.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "\"><label class=\"stacked\">Branch <input class=\"field\" name=\"branch\" required maxlength=\"200\" value=\"main\" autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Approvals <input class=\"field\" name=\"approvals\" type=\"number\" min=\"1\" max=\"10\" value=\"1\" required></label><p class=\"caption\">While you are the only writer, you can merge your own push requests.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1333,7 +1333,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("reviews", "Required reviews", "Branches that only change through approved push requests. Nobody can push to them directly, owners included.", "Add branch", "add-rule").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("reviews", "Required reviews", "Nobody can push to these branches directly, owners included.", "Add branch", "add-rule").Render(templ.WithChildren(ctx, templ_7745c5c3_Var61), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1558,7 +1558,7 @@ func SettingsPage(s Settings) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<div><strong>Another device</strong><small>Add a passkey for every device you use.</small></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<div><strong>Another device</strong></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1569,7 +1569,7 @@ func SettingsPage(s Settings) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("passkeys", "Passkeys", "How you sign in. There is no password.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var74), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("passkeys", "Passkeys", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var74), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1657,7 +1657,7 @@ func SettingsPage(s Settings) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("recovery", "Recovery codes", "For when you lose every passkey. Each code works once.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var78), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("recovery", "Recovery codes", "For when you lose every passkey.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var78), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1760,7 +1760,7 @@ func SettingsPage(s Settings) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "<form method=\"post\" action=\"/-/settings/keys\"><label class=\"stacked\">Public key <textarea class=\"field\" name=\"key\" required autofocus rows=\"4\" spellcheck=\"false\" placeholder=\"ssh-ed25519 AAAA…\"></textarea></label> <small>Paste the file that ends in .pub, usually ~/.ssh/id_ed25519.pub. Never the other one.</small> <label class=\"stacked\">Name <input class=\"field\" name=\"name\" maxlength=\"100\" placeholder=\"Optional, for example Laptop\"></label>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "<form method=\"post\" action=\"/-/settings/keys\"><label class=\"stacked\">Public key <textarea class=\"field\" name=\"key\" required autofocus rows=\"4\" spellcheck=\"false\" placeholder=\"ssh-ed25519 AAAA…\"></textarea></label> <small>Usually ~/.ssh/id_ed25519.pub. Never the file without .pub.</small> <label class=\"stacked\">Name <input class=\"field\" name=\"name\" maxlength=\"100\" placeholder=\"Optional, for example Laptop\"></label>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1780,7 +1780,7 @@ func SettingsPage(s Settings) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("keys", "SSH keys", "For pushing and pulling over SSH.", "Add key", "add-key").Render(templ.WithChildren(ctx, templ_7745c5c3_Var81), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("keys", "SSH keys", "", "Add key", "add-key").Render(templ.WithChildren(ctx, templ_7745c5c3_Var81), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1809,7 +1809,7 @@ func SettingsPage(s Settings) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 143, "<div><strong>None yet</strong> <small>On a computer with the outcast program, run this to use Git there without keys or tokens.</small> <code>outcast login ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 143, "<div><strong>None yet</strong> <small>Run this to use Git on a computer without keys or tokens.</small> <code>outcast login ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1907,7 +1907,7 @@ func SettingsPage(s Settings) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("machines", "Machines", "Where you signed in with the outcast program.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var86), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("machines", "Machines", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var86), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2055,7 +2055,7 @@ func SettingsPage(s Settings) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("tokens", "Access tokens", "For servers and scripts. They stand in for a password when Git runs over HTTPS.", "New token", "add-token").Render(templ.WithChildren(ctx, templ_7745c5c3_Var92), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("tokens", "Access tokens", "For servers and scripts that use HTTPS.", "New token", "add-token").Render(templ.WithChildren(ctx, templ_7745c5c3_Var92), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2172,7 +2172,7 @@ func SettingsPage(s Settings) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("email", "Email", "Optional. A confirmed address can get you back into your account.", "Add address", "add-email").Render(templ.WithChildren(ctx, templ_7745c5c3_Var98), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("email", "Email", "Can get you back into your account.", "Add address", "add-email").Render(templ.WithChildren(ctx, templ_7745c5c3_Var98), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2197,13 +2197,13 @@ func SettingsPage(s Settings) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 178, "<div><strong>Sign out everywhere else</strong><small>Keeps you signed in here and ends every other session.</small></div><button class=\"btn btn-small\">Sign out others</button></form></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 178, "<div><strong>Sign out everywhere else</strong></div><button class=\"btn btn-small\">Sign out others</button></form></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("sessions", "Sessions", "Where you are signed in.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var101), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("sessions", "Sessions", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var101), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

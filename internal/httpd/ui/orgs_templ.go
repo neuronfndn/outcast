@@ -377,7 +377,7 @@ func orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("organizations", "Organizations", "Own repos together with other people.", newOrgLabel(ctx), "new-org").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("organizations", "Organizations", "", newOrgLabel(ctx), "new-org").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -786,7 +786,7 @@ func OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesR
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("people", "People", "What they may do with every repo here. Owners also manage repos, people and these settings.", "Invite someone", "invite-person").Render(templ.WithChildren(ctx, templ_7745c5c3_Var26), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("people", "People", "", "Invite someone", "invite-person").Render(templ.WithChildren(ctx, templ_7745c5c3_Var26), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -807,13 +807,13 @@ func OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesR
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<div class=\"group\"><p class=\"setting-row\"><small>Only organizations that an admin verified can do this.</small></p></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<div class=\"group\"><p class=\"setting-row\"><small>An admin has to verify this organization first.</small></p></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("affiliates", "Affiliates", "Confirm people as yours, with your picture beside their name.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var38), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("affiliates", "Affiliates", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var38), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -835,7 +835,7 @@ func OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesR
 					return templ_7745c5c3_Err
 				}
 				if len(affiliates) == 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "<li class=\"setting-row\"><small>Nobody yet. Contributors and former members can be affiliates too.</small></li>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "<li class=\"setting-row\"><small>Nobody yet.</small></li>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -976,7 +976,7 @@ func OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesR
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\"><label class=\"stacked\">Username <input class=\"field\" name=\"username\" required autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Title, if you like <input class=\"field\" name=\"title\" maxlength=\"40\" placeholder=\"Maintainer\" autocomplete=\"off\"></label> <small>They have to agree. To change the title later, remove them and ask again.</small>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "\"><label class=\"stacked\">Username <input class=\"field\" name=\"username\" required autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Title, if you like <input class=\"field\" name=\"title\" maxlength=\"40\" placeholder=\"Maintainer\" autocomplete=\"off\"></label> <small>They have to agree.</small>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -996,7 +996,7 @@ func OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.AffiliatesR
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("affiliates", "Affiliates", "People you confirm as yours. Your picture stands beside their name. It gives them no access.", "Add someone", "add-affiliate").Render(templ.WithChildren(ctx, templ_7745c5c3_Var39), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("affiliates", "Affiliates", "Your picture stands beside their name. It gives no access.", "Add someone", "add-affiliate").Render(templ.WithChildren(ctx, templ_7745c5c3_Var39), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

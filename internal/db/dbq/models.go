@@ -24,8 +24,6 @@ type Advisory struct {
 	Details          string
 	Severity         string
 	Cve              string
-	Affected         string
-	Fixed            string
 	IntroducedCommit string
 	FixedCommit      string
 	Credit           int64
@@ -35,6 +33,7 @@ type Advisory struct {
 	PublishedAt      *int64
 	WithdrawnAt      *int64
 	Cvss             string
+	Products         string
 }
 
 type AdvisoryNote struct {

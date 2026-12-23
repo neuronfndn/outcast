@@ -501,7 +501,7 @@ func RepoImport(owners []string, owner string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<form class=\"column new-repo\" method=\"post\" action=\"/-/repos/import\"><p class=\"quiet\">Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p><div class=\"group\"><div class=\"setting-block\"><label class=\"stacked\">Address <input class=\"field\" name=\"address\" type=\"url\" required maxlength=\"500\" placeholder=\"https://example.com/kelp/tide.git\" autocapitalize=\"none\" spellcheck=\"false\"></label>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<form class=\"column new-repo\" method=\"post\" action=\"/-/repos/import\"><p class=\"quiet\">Copies branches and tags. Issues, pull requests and wikis stay behind.</p><div class=\"group\"><div class=\"setting-block\"><label class=\"stacked\">Address <input class=\"field\" name=\"address\" type=\"url\" required maxlength=\"500\" placeholder=\"https://example.com/kelp/tide.git\" autocapitalize=\"none\" spellcheck=\"false\"></label>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -517,7 +517,7 @@ func RepoImport(owners []string, owner string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div></div><div class=\"actions is-end\"><button class=\"btn btn-active\">Import repo</button></div><p class=\"caption\">Is it private? Clone it and push it to an empty repo here. That way this Cast never needs your password for the other place.</p></form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div></div><div class=\"actions is-end\"><button class=\"btn btn-active\">Import repo</button></div><p class=\"caption\">Is it private? Clone it and push it to an empty repo here.</p></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -585,7 +585,7 @@ func RepoNew(owners []string, owner string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = switchRow("README", "The page people see first. It starts with the name and description.", "readme", false).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = switchRow("README", "", "readme", false).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

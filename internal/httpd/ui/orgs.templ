@@ -14,7 +14,7 @@ func newOrgLabel(ctx context.Context) string {
 
 // orgList is the part of the account settings about organizations.
 templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
-	@settingsSection("organizations", "Organizations", "Own repos together with other people.", newOrgLabel(ctx), "new-org") {
+	@settingsSection("organizations", "Organizations", "", newOrgLabel(ctx), "new-org") {
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row"><small>You are not in any organization.</small></li>
@@ -100,7 +100,7 @@ templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.Affiliates
 		@settingsNav([]section{{"profile", "org", "Profile"}, {"people", "person", "People"}, {"bots", "bot", "Bots"}, {"affiliates", "shield", "Affiliates"}, {"danger", "trash", "Delete"}})
 		<div>
 			@profileSettings(o)
-			@settingsSection("people", "People", "What they may do with every repo here. Owners also manage repos, people and these settings.", "Invite someone", "invite-person") {
+			@settingsSection("people", "People", "", "Invite someone", "invite-person") {
 				<ul class="group">
 					for _, m := range list {
 						<li class="setting-row">
@@ -140,14 +140,14 @@ templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.Affiliates
 			}
 			@botList(o.Username, bots)
 			if o.VerifiedAt == nil {
-				@settingsSection("affiliates", "Affiliates", "Confirm people as yours, with your picture beside their name.", "", "") {
-					<div class="group"><p class="setting-row"><small>Only organizations that an admin verified can do this.</small></p></div>
+				@settingsSection("affiliates", "Affiliates", "", "", "") {
+					<div class="group"><p class="setting-row"><small>An admin has to verify this organization first.</small></p></div>
 				}
 			} else {
-				@settingsSection("affiliates", "Affiliates", "People you confirm as yours. Your picture stands beside their name. It gives them no access.", "Add someone", "add-affiliate") {
+				@settingsSection("affiliates", "Affiliates", "Your picture stands beside their name. It gives no access.", "Add someone", "add-affiliate") {
 					<ul class="group">
 						if len(affiliates) == 0 {
-							<li class="setting-row"><small>Nobody yet. Contributors and former members can be affiliates too.</small></li>
+							<li class="setting-row"><small>Nobody yet.</small></li>
 						} else if !public {
 							<li class="setting-row"><small class="is-warning">Nobody can see this until { o.Username } has a public repo.</small></li>
 						}
@@ -173,7 +173,7 @@ templ OrgSettings(o dbq.User, list []dbq.MembersRow, affiliates []dbq.Affiliates
 						<form method="post" action={ templ.URL(OrgURL(o.Username) + "/affiliate") }>
 							<label class="stacked">Username <input class="field" name="username" required autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
 							<label class="stacked">Title, if you like <input class="field" name="title" maxlength="40" placeholder="Maintainer" autocomplete="off"/></label>
-							<small>They have to agree. To change the title later, remove them and ask again.</small>
+							<small>They have to agree.</small>
 							@dialogActions("add-affiliate", "Ask them", "btn-active")
 						</form>
 					}

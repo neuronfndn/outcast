@@ -35,7 +35,7 @@ func (q *Queries) AddAdvisoryNote(ctx context.Context, arg AddAdvisoryNoteParams
 }
 
 const advisoryByID = `-- name: AdvisoryByID :one
-SELECT id, repo_id, reporter_id, state, title, details, severity, cve, affected, fixed, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss FROM advisories WHERE id = ? AND repo_id = ?
+SELECT id, repo_id, reporter_id, state, title, details, severity, cve, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss, products FROM advisories WHERE id = ? AND repo_id = ?
 `
 
 type AdvisoryByIDParams struct {
@@ -55,8 +55,6 @@ func (q *Queries) AdvisoryByID(ctx context.Context, arg AdvisoryByIDParams) (Adv
 		&i.Details,
 		&i.Severity,
 		&i.Cve,
-		&i.Affected,
-		&i.Fixed,
 		&i.IntroducedCommit,
 		&i.FixedCommit,
 		&i.Credit,
@@ -66,6 +64,7 @@ func (q *Queries) AdvisoryByID(ctx context.Context, arg AdvisoryByIDParams) (Adv
 		&i.PublishedAt,
 		&i.WithdrawnAt,
 		&i.Cvss,
+		&i.Products,
 	)
 	return i, err
 }
@@ -166,8 +165,8 @@ func (q *Queries) CountOpenAdvisoriesBy(ctx context.Context, arg CountOpenAdviso
 }
 
 const createAdvisory = `-- name: CreateAdvisory :exec
-INSERT INTO advisories (id, repo_id, reporter_id, state, title, details, severity, cvss, cve, affected, fixed, introduced_commit, fixed_commit, credit, created_at, updated_at)
-VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO advisories (id, repo_id, reporter_id, state, title, details, severity, cvss, cve, products, introduced_commit, fixed_commit, credit, created_at, updated_at)
+VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAdvisoryParams struct {
@@ -179,8 +178,7 @@ type CreateAdvisoryParams struct {
 	Severity         string
 	Cvss             string
 	Cve              string
-	Affected         string
-	Fixed            string
+	Products         string
 	IntroducedCommit string
 	FixedCommit      string
 	Credit           int64
@@ -198,8 +196,7 @@ func (q *Queries) CreateAdvisory(ctx context.Context, arg CreateAdvisoryParams) 
 		arg.Severity,
 		arg.Cvss,
 		arg.Cve,
-		arg.Affected,
-		arg.Fixed,
+		arg.Products,
 		arg.IntroducedCommit,
 		arg.FixedCommit,
 		arg.Credit,
@@ -251,7 +248,7 @@ func (q *Queries) DeleteAdvisoryNote(ctx context.Context, arg DeleteAdvisoryNote
 }
 
 const editAdvisory = `-- name: EditAdvisory :exec
-UPDATE advisories SET title = ?, details = ?, severity = ?, cvss = ?, cve = ?, affected = ?, fixed = ?, introduced_commit = ?, fixed_commit = ?, updated_at = ? WHERE id = ?
+UPDATE advisories SET title = ?, details = ?, severity = ?, cvss = ?, cve = ?, products = ?, introduced_commit = ?, fixed_commit = ?, updated_at = ? WHERE id = ?
 `
 
 type EditAdvisoryParams struct {
@@ -260,8 +257,7 @@ type EditAdvisoryParams struct {
 	Severity         string
 	Cvss             string
 	Cve              string
-	Affected         string
-	Fixed            string
+	Products         string
 	IntroducedCommit string
 	FixedCommit      string
 	UpdatedAt        int64
@@ -275,8 +271,7 @@ func (q *Queries) EditAdvisory(ctx context.Context, arg EditAdvisoryParams) erro
 		arg.Severity,
 		arg.Cvss,
 		arg.Cve,
-		arg.Affected,
-		arg.Fixed,
+		arg.Products,
 		arg.IntroducedCommit,
 		arg.FixedCommit,
 		arg.UpdatedAt,
@@ -286,7 +281,7 @@ func (q *Queries) EditAdvisory(ctx context.Context, arg EditAdvisoryParams) erro
 }
 
 const privateAdvisories = `-- name: PrivateAdvisories :many
-SELECT id, repo_id, reporter_id, state, title, details, severity, cve, affected, fixed, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss FROM advisories WHERE repo_id = ?1 AND state IN ('open', 'closed')
+SELECT id, repo_id, reporter_id, state, title, details, severity, cve, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss, products FROM advisories WHERE repo_id = ?1 AND state IN ('open', 'closed')
 AND (CAST(?2 AS INTEGER) = 1 OR reporter_id = ?3) ORDER BY state DESC, updated_at DESC, id LIMIT 200
 `
 
@@ -315,8 +310,6 @@ func (q *Queries) PrivateAdvisories(ctx context.Context, arg PrivateAdvisoriesPa
 			&i.Details,
 			&i.Severity,
 			&i.Cve,
-			&i.Affected,
-			&i.Fixed,
 			&i.IntroducedCommit,
 			&i.FixedCommit,
 			&i.Credit,
@@ -326,6 +319,7 @@ func (q *Queries) PrivateAdvisories(ctx context.Context, arg PrivateAdvisoriesPa
 			&i.PublishedAt,
 			&i.WithdrawnAt,
 			&i.Cvss,
+			&i.Products,
 		); err != nil {
 			return nil, err
 		}
@@ -341,7 +335,7 @@ func (q *Queries) PrivateAdvisories(ctx context.Context, arg PrivateAdvisoriesPa
 }
 
 const publishedAdvisories = `-- name: PublishedAdvisories :many
-SELECT id, repo_id, reporter_id, state, title, details, severity, cve, affected, fixed, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss FROM advisories WHERE repo_id = ? AND state IN ('published', 'withdrawn') ORDER BY published_at DESC, id LIMIT 200
+SELECT id, repo_id, reporter_id, state, title, details, severity, cve, introduced_commit, fixed_commit, credit, fix_repo, created_at, updated_at, published_at, withdrawn_at, cvss, products FROM advisories WHERE repo_id = ? AND state IN ('published', 'withdrawn') ORDER BY published_at DESC, id LIMIT 200
 `
 
 func (q *Queries) PublishedAdvisories(ctx context.Context, repoID string) ([]Advisory, error) {
@@ -362,8 +356,6 @@ func (q *Queries) PublishedAdvisories(ctx context.Context, repoID string) ([]Adv
 			&i.Details,
 			&i.Severity,
 			&i.Cve,
-			&i.Affected,
-			&i.Fixed,
 			&i.IntroducedCommit,
 			&i.FixedCommit,
 			&i.Credit,
@@ -373,6 +365,7 @@ func (q *Queries) PublishedAdvisories(ctx context.Context, repoID string) ([]Adv
 			&i.PublishedAt,
 			&i.WithdrawnAt,
 			&i.Cvss,
+			&i.Products,
 		); err != nil {
 			return nil, err
 		}

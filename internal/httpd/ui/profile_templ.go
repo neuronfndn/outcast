@@ -1575,7 +1575,7 @@ func profileRepos(p *profile.Profile) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, "</ul><p class=\"caption\">Repos of other people and organizations that you can get into. Only you see this list.</p></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, "</ul><p class=\"caption\">Only you see this list.</p></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -3199,7 +3199,7 @@ func profileSettings(u dbq.User) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 293, "<div><strong>Picture</strong><small>Cut to a square. Location and other hidden data is removed.</small></div><div class=\"setting-control picture-buttons\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 293, "<div><strong>Picture</strong><small>Location and other hidden data is removed.</small></div><div class=\"setting-control picture-buttons\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -3411,7 +3411,7 @@ func profileSettings(u dbq.User) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 316, "> <span><strong>Count private work in my activity</strong><small>People who can't see a private repo get one number a month. It never says which repos, or what you did.</small></span></label> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 316, "> <span><strong>Count private work in my activity</strong><small>Others see one number a month, never which repos.</small></span></label> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -3469,7 +3469,7 @@ func profileSettings(u dbq.User) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("profile", "Profile", "What people see on the page.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var141), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("profile", "Profile", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var141), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

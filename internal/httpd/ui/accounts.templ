@@ -96,7 +96,7 @@ templ Signup(kind, code string) {
 			<input type="hidden" name="kind" value={ kind }/>
 			<input type="hidden" name="code" value={ code }/>
 			<label class="stacked">Username <input class="field" name="username" required autofocus maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label>
-			<small>There is no password. Your device asks for your fingerprint, face or PIN instead.</small>
+			<small>Your device asks for your fingerprint, face or PIN.</small>
 		}
 		<section data-codes hidden>
 			<p class="lead">Each code gets you in once if you lose your passkey. They will not be shown again.</p>

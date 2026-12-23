@@ -505,6 +505,21 @@ img.avatar { object-fit: cover; }
 .compare > .icon { margin-bottom: 12px; color: var(--quiet); }
 .nothing .icon { width: 26px; height: 26px; color: var(--quiet); }
 
+.products { display: grid; gap: 10px; justify-items: start; min-width: 0; margin: 0; padding: 0; border: 0; }
+.products legend { margin-bottom: 8px; padding: 0; color: var(--on-surface); font-size: 14px; font-weight: 500; }
+.product { position: relative; box-sizing: border-box; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(180px, 40%), 1fr)); gap: 12px 14px; width: 100%; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 16px; }
+.shell .product .field { box-sizing: border-box; width: 100%; min-width: 0; }
+.shell .product-remove { position: absolute; top: 6px; right: 8px; padding: 4px; line-height: 0; }
+.product-remove .icon { width: 16px; height: 16px; }
+.table-scroll { overflow-x: auto; margin-bottom: 16px; }
+.product-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.product-table :is(th, td) { padding: 11px 18px; text-align: left; white-space: nowrap; }
+.product-table th { color: var(--quiet); font-size: 13px; font-weight: 500; }
+.product-table td { border-top: 1px solid var(--line); color: var(--on-surface); }
+.product-table .tag { margin: 0 0 0 8px; }
+
+small:empty, .setting > header p:empty { display: none; }
+
 .rate { display: grid; gap: 12px; justify-items: start; min-width: 0; margin: 0; padding: 0; border: 0; }
 .rate legend { margin-bottom: 8px; padding: 0; color: var(--on-surface); font-size: 14px; font-weight: 500; }
 .rate .segments { flex-wrap: wrap; }

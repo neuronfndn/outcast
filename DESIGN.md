@@ -190,7 +190,8 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
 
 - A menu on the left that follows the scroll position; on phones it is a row on top.
-- Each section is a title, one plain sentence, and a card (`.group`) with one thing per row (`.setting-row`): icon, name, small grey details, action on the right.
+- **Little grey text.** A title, label or placeholder says it. A grey line stays only if it warns, prevents a mistake or is data, such as a date.
+- Each section is a title and a card (`.group`) with one thing per row (`.setting-row`): icon, name, small grey details, action on the right.
 - Adding something opens the kit's dialog. So does removing, which always asks first and says what stops working.
 - Choices with consequences are `.option` cards with an explanation, not dropdowns.
 - Times read like "2 hours ago"; after 30 days they are dates.
@@ -303,6 +304,7 @@ An organization has the same page as a person, with these differences (`internal
 - A report is private: only its reporter and people who can write to the repo see it. To everyone else it does not exist.
 - **Severity** comes from CVSS. The form asks the eight questions of version 3.1, with the score beside them as people answer. They can also paste a 3.1 or 4.0 vector, or choose a severity without a score. The server does all the math. High and critical are red, moderate is orange, and the score stands behind the word: "High 7.5".
 - **Start a private fix** makes a private fork that belongs to whoever starts it, never to an organization, because everyone who can read an organization's repos would see it there.
+- **What is affected** is a list of kind, name, affected versions and patched version, in a table above the text. The form starts with one row and has "Add another". Versions are written `>= 1.2, < 1.4`; only "Something else" takes free words.
 - Owners publish. The discussion stays private, and the reporter is named only if they wanted that. A published advisory can be withdrawn but not hidden.
 - Published ones have a file in the OSV format for scanners. Their IDs start with `x_outcast-`, which the format reserves for databases that osv.dev does not collect.
 - Notices never say what a report is about.

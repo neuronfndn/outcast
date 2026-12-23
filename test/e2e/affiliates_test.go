@@ -30,7 +30,7 @@ func TestAffiliates(t *testing.T) {
 	}
 
 	// Only verified organizations can, and only their owners.
-	amy.get("/-/orgs/reef/settings").want(t, 200, "an admin verified can do this")
+	amy.get("/-/orgs/reef/settings").want(t, 200, "An admin has to verify this organization")
 	amy.post("/-/orgs/reef/affiliate", "username", "bob", "title", "Maintainer").want(t, 422, "verified")
 	for _, name := range []string{"reef", "tide"} {
 		root.post("/-/admin/users/"+root.userID(name)+"/verify").want(t, 200)

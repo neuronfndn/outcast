@@ -1,6 +1,6 @@
 -- name: CreateAdvisory :exec
-INSERT INTO advisories (id, repo_id, reporter_id, state, title, details, severity, cvss, cve, affected, fixed, introduced_commit, fixed_commit, credit, created_at, updated_at)
-VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO advisories (id, repo_id, reporter_id, state, title, details, severity, cvss, cve, products, introduced_commit, fixed_commit, credit, created_at, updated_at)
+VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AdvisoryByID :one
 SELECT * FROM advisories WHERE id = ? AND repo_id = ?;
@@ -20,7 +20,7 @@ SELECT COUNT(*) FROM advisories WHERE repo_id = ? AND state = 'open';
 SELECT COUNT(*) FROM advisories WHERE repo_id = ? AND state = 'open' AND reporter_id = ?;
 
 -- name: EditAdvisory :exec
-UPDATE advisories SET title = ?, details = ?, severity = ?, cvss = ?, cve = ?, affected = ?, fixed = ?, introduced_commit = ?, fixed_commit = ?, updated_at = ? WHERE id = ?;
+UPDATE advisories SET title = ?, details = ?, severity = ?, cvss = ?, cve = ?, products = ?, introduced_commit = ?, fixed_commit = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetAdvisoryState :exec
 UPDATE advisories SET state = ?, published_at = ?, withdrawn_at = ?, updated_at = ? WHERE id = ?;

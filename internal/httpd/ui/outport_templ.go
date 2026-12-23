@@ -53,7 +53,7 @@ func outportSettings() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div><strong>Download everything</strong> <small>Your repos with their push requests, those of organizations you own, your profile and your public SSH keys. No passkeys or tokens. Keep it safe: private repos are in it too.</small></div><button class=\"btn btn-small\">Download pod</button></form><div class=\"setting-row\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div><strong>Download everything</strong> <small>Your repos and profile. Private repos are in it too, so keep it safe.</small></div><button class=\"btn btn-small\">Download pod</button></form><div class=\"setting-row\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -61,7 +61,7 @@ func outportSettings() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<div><strong>Keep a fresh one on your computer</strong> <small>In case this Cast ever disappears. The outcast program saves a new pod once a day while you use Git.</small> <code>outcast outport auto on</code></div></div><div class=\"setting-row\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<div><strong>Keep a fresh one on your computer</strong> <small>Saves a new pod once a day while you use Git.</small> <code>outcast outport auto on</code></div></div><div class=\"setting-row\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -69,13 +69,13 @@ func outportSettings() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div><strong>Coming from another Cast?</strong> <small>Upload the pod you made there and choose what to bring.</small></div><a class=\"btn btn-small\" href=\"/-/outport\">Land a pod</a></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div><strong>Coming from another Cast?</strong> <small>Upload a pod and choose what to bring.</small></div><a class=\"btn btn-small\" href=\"/-/outport\">Land a pod</a></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("outport", "Outport", "Take everything you have here with you, in one file called a pod.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("outport", "Outport", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -124,13 +124,13 @@ func OutportUpload() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span> <strong data-drop-name>Click to choose, or drop it here</strong> <small>The .pod file from your other Cast</small> <input type=\"file\" name=\"pod\" accept=\".pod\" aria-label=\"Pod\" required></label><p class=\"caption\">You choose what to keep on the next page. Large pods can take a while to upload, so leave this page open.</p><button class=\"btn btn-active\">Upload</button></form></div><p class=\"caption\">No pod yet? On the other Cast, go to Settings, then Outport.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span> <strong data-drop-name>Click to choose, or drop it here</strong> <small>The .pod file from your other Cast</small> <input type=\"file\" name=\"pod\" accept=\".pod\" aria-label=\"Pod\" required></label><p class=\"caption\">Keep this page open while it uploads.</p><button class=\"btn btn-active\">Upload</button></form></div><p class=\"caption\">No pod yet? On the other Cast, go to Settings, then Outport.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("upload", "Your pod", "Bring your repos and profile from another Cast.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("upload", "Your pod", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -518,7 +518,7 @@ func OutportChoose(a *outport.Arrived, owners []string, marks []string) templ.Co
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("repos", "Repos", "Comments and reviews keep the names of their authors, with the Cast they come from. Old approvals do not count here.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("repos", "Repos", "Old approvals do not count here.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -595,12 +595,12 @@ func OutportChoose(a *outport.Arrived, owners []string, marks []string) templ.Co
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("bookmarks", "Your bookmarks there", "They lead to the other Cast, so they cannot become bookmarks here.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var24), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("bookmarks", "Your bookmarks there", "They lead to the other Cast.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var24), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<p class=\"caption\">The pod stays here for a week, so you can come back for more. Then it is removed.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<p class=\"caption\">The pod is removed after a week.</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -815,7 +815,7 @@ func OutportLanded(list []outport.Result) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("landed", "What you chose", "Repos fill in the background. You can leave this page.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("landed", "What you chose", "You can leave this page.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

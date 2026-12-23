@@ -100,10 +100,10 @@ func TestAdvisories(t *testing.T) {
 	bob.git("fix", "push", "-q", "origin", "main")
 	bob.get(one).want(t, 200, fix)
 
-	fields := []string{"title", secret, "details", "Do not pull.", "severity", "high", "cve", "cve-2026-12345", "affected", "up to 1.4", "fixed", "1.5", "fixed_commit", commit}
+	fields := []string{"title", secret, "details", "Do not pull.", "severity", "high", "cve", "cve-2026-12345", "ecosystem", "npm", "package", "kelp", "affected", ">=1.0.0,<1.5.0", "patched", "1.5.0", "ecosystem", "Other", "package", "", "affected", "every <b>box</b>", "patched", "", "ecosystem", "", "package", "", "affected", "", "patched", "", "fixed_commit", commit}
 	cat.post(one+"/edit", fields...).want(t, 200, "High", "CVE-2026-12345")
 	amy.post(one+"/publish").want(t, 200, "Published")
-	p = anon.get(one).want(t, 200, "Do not pull.", "up to 1.4", "Reported by", "bob")
+	p = anon.get(one).want(t, 200, "Do not pull.", "&gt;= 1.0.0, &lt; 1.5.0", "every &lt;b&gt;box", "None yet", "Reported by", "bob")
 	for _, hidden := range []string{"Any news?", fix, "Private discussion"} {
 		if strings.Contains(p.body, hidden) {
 			t.Errorf("publishing showed %q", hidden)
@@ -119,7 +119,8 @@ func TestAdvisories(t *testing.T) {
 		Withdrawn     string
 		Aliases       []string
 		Affected      []struct {
-			Ranges []struct {
+			Package *struct{ Ecosystem, Name string }
+			Ranges  []struct {
 				Type, Repo string
 				Events     []map[string]string
 			}
@@ -132,10 +133,17 @@ func TestAdvisories(t *testing.T) {
 	if o.SchemaVersion == "" || o.ID != id || o.Modified == "" || o.Published == "" || o.Withdrawn != "" || o.Aliases[0] != "CVE-2026-12345" || o.Credits[0].Name != "bob" {
 		t.Errorf("export %+v", o)
 	}
-	if g := o.Affected[0].Ranges[0]; g.Type != "GIT" || !strings.HasSuffix(g.Repo, "/amy/kelp.git") || g.Events[0]["introduced"] != "0" || g.Events[1]["fixed"] != commit {
+	if a := o.Affected[0]; len(o.Affected) != 2 || a.Package.Ecosystem != "npm" || a.Package.Name != "kelp" || a.Ranges[0].Type != "SEMVER" || a.Ranges[0].Events[0]["introduced"] != "1.0.0" || a.Ranges[0].Events[1]["fixed"] != "1.5.0" {
+		t.Errorf("package %+v", o.Affected)
+	}
+	if g := o.Affected[1].Ranges[0]; g.Type != "GIT" || !strings.HasSuffix(g.Repo, "/amy/kelp.git") || g.Events[0]["introduced"] != "0" || g.Events[1]["fixed"] != commit {
 		t.Errorf("range %+v", g)
 	}
 
+	anon.get(sec).want(t, 200, "affects kelp &gt;= 1.0.0, &lt; 1.5.0 and 1 more")
+	for _, bad := range [][]string{{"", "kelp", "", ""}, {"nope", "kelp", "", ""}, {"npm", "", "< 1", ""}, {"npm", "kelp", "up to 1.4", ""}, {"npm", "kelp", "", "soon <b>"}} {
+		amy.post(one+"/edit", "title", "x", "details", "y", "severity", "low", "ecosystem", bad[0], "package", bad[1], "affected", bad[2], "patched", bad[3]).want(t, 422)
+	}
 	// It cannot be hidden again, only withdrawn.
 	amy.post(one+"/close").want(t, 422)
 	amy.post(one+"/edit", "title", "x", "details", "y").want(t, 422, "needs a severity")

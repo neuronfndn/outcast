@@ -347,7 +347,7 @@ templ profileRepos(p *profile.Profile) {
 					</li>
 				}
 			</ul>
-			<p class="caption">Repos of other people and organizations that you can get into. Only you see this list.</p>
+			<p class="caption">Only you see this list.</p>
 		</section>
 	}
 }
@@ -622,11 +622,11 @@ templ picturePicker(round bool) {
 }
 
 templ profileSettings(u dbq.User) {
-	@settingsSection("profile", "Profile", "What people see on the page.", "", "") {
+	@settingsSection("profile", "Profile", "", "", "") {
 		<div class="group">
 			<div class="setting-row">
 				@avatar(u.Username, u.Avatar, u.Kind == "org")
-				<div><strong>Picture</strong><small>Cut to a square. Location and other hidden data is removed.</small></div>
+				<div><strong>Picture</strong><small>Location and other hidden data is removed.</small></div>
 				<div class="setting-control picture-buttons">
 					if u.Avatar != "" {
 						@remove("remove-picture", templ.URL(ownURL(u)+"/avatar/remove"), "Remove", "Remove the picture?", "People see the first letter of the name instead.")
@@ -660,7 +660,7 @@ templ profileSettings(u dbq.User) {
 				if u.Kind == "person" {
 					<label class="switch-row">
 						<input class="check" type="checkbox" name="show_private" value="1" checked?={ u.ShowPrivate == 1 }/>
-						<span><strong>Count private work in my activity</strong><small>People who can't see a private repo get one number a month. It never says which repos, or what you did.</small></span>
+						<span><strong>Count private work in my activity</strong><small>Others see one number a month, never which repos.</small></span>
 					</label>
 				}
 				<button class="btn">Save profile</button>

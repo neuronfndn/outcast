@@ -480,7 +480,7 @@ func RepoShell(p Page, n RepoNav, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<p class=\"caption\">Over HTTPS, sign this computer in once with <code>outcast login</code>, or use an <a href=\"/-/settings#tokens\">access token</a> as the password.</p></div></details>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<p class=\"caption\">For HTTPS, run <code>outcast login</code> once or use an <a href=\"/-/settings#tokens\">access token</a>.</p></div></details>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2079,7 +2079,7 @@ func RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(x.Parents) > 1 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 191, "<p class=\"caption\">This is a merge. Below is what it brought to its first parent.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 191, "<p class=\"caption\">This is a merge, compared to its first parent.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

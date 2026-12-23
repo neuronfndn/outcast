@@ -97,7 +97,7 @@ templ newRepoName(label string, owners []string, owner string) {
 
 templ RepoImport(owners []string, owner string) {
 	<form class="column new-repo" method="post" action="/-/repos/import">
-		<p class="quiet">Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p>
+		<p class="quiet">Copies branches and tags. Issues, pull requests and wikis stay behind.</p>
 		<div class="group">
 			<div class="setting-block">
 				<label class="stacked">Address <input class="field" name="address" type="url" required maxlength="500" placeholder="https://example.com/kelp/tide.git" autocapitalize="none" spellcheck="false"/></label>
@@ -110,7 +110,7 @@ templ RepoImport(owners []string, owner string) {
 		<div class="actions is-end">
 			<button class="btn btn-active">Import repo</button>
 		</div>
-		<p class="caption">Is it private? Clone it and push it to an empty repo here. That way this Cast never needs your password for the other place.</p>
+		<p class="caption">Is it private? Clone it and push it to an empty repo here.</p>
 	</form>
 }
 
@@ -136,7 +136,7 @@ templ RepoNew(owners []string, owner string) {
 			<p class="quiet">Leave these empty if you are about to push a repo you already have.</p>
 		</div>
 		<div class="group">
-			@switchRow("README", "The page people see first. It starts with the name and description.", "readme", false)
+			@switchRow("README", "", "readme", false)
 			@starterRow("ignore", ".gitignore", "Keeps built files, packages and secrets out of Git.", starter.Ignores)
 			@starterRow("license", "License", "Says what others may do with it. Without one, they may not reuse it.", starter.Licenses)
 		</div>

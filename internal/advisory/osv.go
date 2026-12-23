@@ -32,12 +32,19 @@ type osvSeverity struct {
 }
 
 type osvAffected struct {
-	Ranges []osvRange `json:"ranges"`
+	Package  *osvPackage `json:"package,omitempty"`
+	Ranges   []osvRange  `json:"ranges,omitempty"`
+	Versions []string    `json:"versions,omitempty"`
+}
+
+type osvPackage struct {
+	Ecosystem string `json:"ecosystem"`
+	Name      string `json:"name"`
 }
 
 type osvRange struct {
 	Type   string              `json:"type"`
-	Repo   string              `json:"repo"`
+	Repo   string              `json:"repo,omitempty"`
 	Events []map[string]string `json:"events"`
 }
 
@@ -51,12 +58,11 @@ type osvCredit struct {
 	Type string `json:"type"`
 }
 
-// osvSpecific holds what the format has no field for: a severity in
-// words, and versions that are not listed one by one.
+// osvSpecific holds what the format has no field for: a severity in words, and
+// things that are not packages.
 type osvSpecific struct {
-	Severity string `json:"severity"`
-	Affected string `json:"affected_versions,omitempty"`
-	Fixed    string `json:"fixed_versions,omitempty"`
+	Severity string    `json:"severity"`
+	Affected []Product `json:"affected,omitempty"`
 }
 
 func stamp(unix *int64) string {
@@ -74,7 +80,7 @@ func (v *View) OSV(page, clone string) any {
 	}
 	o := &osv{SchemaVersion: osvVersion, ID: v.ID, Modified: stamp(&v.UpdatedAt), Published: stamp(v.PublishedAt), Withdrawn: stamp(v.WithdrawnAt), Summary: v.Title, Details: v.Details,
 		References: []osvReference{{"ADVISORY", page + "/security/" + v.ID}, {"PACKAGE", page}},
-		Specific:   osvSpecific{v.Severity, v.Affected, v.Fixed}}
+		Specific:   osvSpecific{Severity: v.Severity}}
 	if v.Cve != "" {
 		o.Aliases = []string{v.Cve}
 	}
@@ -82,6 +88,13 @@ func (v *View) OSV(page, clone string) any {
 		o.Severity = []osvSeverity{{"CVSS_V4", v.Cvss}}
 	} else if v.Cvss != "" {
 		o.Severity = []osvSeverity{{"CVSS_V3", v.Cvss}}
+	}
+	for _, p := range Products(v.Advisory) {
+		if a := p.osv(); a != nil {
+			o.Affected = append(o.Affected, *a)
+		} else {
+			o.Specific.Affected = append(o.Specific.Affected, p)
+		}
 	}
 	// Without a commit, nobody said which ones are affected.
 	if v.IntroducedCommit != "" || v.FixedCommit != "" {
@@ -93,7 +106,7 @@ func (v *View) OSV(page, clone string) any {
 		if v.FixedCommit != "" {
 			r.Events = append(r.Events, map[string]string{"fixed": v.FixedCommit})
 		}
-		o.Affected = []osvAffected{{[]osvRange{r}}}
+		o.Affected = append(o.Affected, osvAffected{Ranges: []osvRange{r}})
 	}
 	if v.Credit == 1 {
 		if p, ok := v.People[v.ReporterID]; ok {

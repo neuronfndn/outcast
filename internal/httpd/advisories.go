@@ -69,7 +69,23 @@ func (s *Server) cvss(c *reqCtx) error {
 func advisoryText(c *reqCtx) (advisory.Text, error) {
 	v := c.r.PostFormValue
 	severity, cvss, err := rating(v)
-	return advisory.Text{Title: v("title"), Details: v("details"), Severity: severity, CVSS: cvss, CVE: v("cve"), Affected: v("affected"), Fixed: v("fixed"), IntroducedCommit: v("introduced_commit"), FixedCommit: v("fixed_commit")}, err
+	return advisory.Text{Title: v("title"), Details: v("details"), Severity: severity, CVSS: cvss, CVE: v("cve"), Products: products(c), IntroducedCommit: v("introduced_commit"), FixedCommit: v("fixed_commit")}, err
+}
+
+// products reads the rows of the form, which send four fields each.
+func products(c *reqCtx) []advisory.Product {
+	kinds := c.r.PostForm["ecosystem"]
+	at := func(name string, i int) string {
+		if l := c.r.PostForm[name]; i < len(l) {
+			return l[i]
+		}
+		return ""
+	}
+	var out []advisory.Product
+	for i := range kinds {
+		out = append(out, advisory.Product{Ecosystem: kinds[i], Package: at("package", i), Affected: at("affected", i), Patched: at("patched", i)})
+	}
+	return out
 }
 
 func (s *Server) advisoryList(c *reqCtx, r *repo.Repo) error {

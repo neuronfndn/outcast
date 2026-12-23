@@ -17,7 +17,7 @@ type BotView struct {
 // botList is the part of the settings of a person or an organization about
 // its bots.
 templ botList(owner string, list []dbq.User) {
-	@settingsSection("bots", "Bots", "Names for programs that work for you, such as a coding agent. They use your sign-in, and everyone sees that it was the bot.", "New bot", "new-bot") {
+	@settingsSection("bots", "Bots", "Names for programs that work for you, such as a coding agent.", "New bot", "new-bot") {
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row"><small>No bots yet.</small></li>
@@ -43,7 +43,7 @@ templ botList(owner string, list []dbq.User) {
 			<form method="post" action="/-/bots">
 				<input type="hidden" name="owner" value={ owner }/>
 				<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={ owner + "-bot" }/></label>
-				<small>Everyone sees that it is a bot and that { owner } runs it. The name can't be changed later.</small>
+				<small>Everyone sees that { owner } runs it. The name can't be changed later.</small>
 				@dialogActions("new-bot", "Create", "btn-active")
 			</form>
 		}
@@ -55,14 +55,14 @@ templ BotSettings(b BotView) {
 		@settingsNav([]section{{"profile", "bot", "Profile"}, {"use", "terminal", "Use it with Git"}, {"danger", "trash", "Delete"}})
 		<div>
 			@profileSettings(b.User)
-			@settingsSection("use", "Use it with Git", "A bot has no password or token. It uses your sign-in, under its own name.", "", "") {
+			@settingsSection("use", "Use it with Git", "It uses your sign-in, under its own name.", "", "") {
 				<ul class="group">
 					<li class="setting-row">
 						@icon("terminal")
 						<div>
 							<strong>Put its name in the address</strong>
 							<code>git clone { b.CloneURL }</code>
-							<small>This works wherever you are signed in with the outcast program. Elsewhere, use one of your access tokens as the password.</small>
+							<small>Works where you are signed in with the outcast program.</small>
 						</div>
 					</li>
 					<li class="setting-row">
@@ -84,7 +84,7 @@ templ BotSettings(b BotView) {
 						@icon("shield")
 						<div>
 							<strong>Whoever has your sign-in can also act as you</strong>
-							<small>The limits here hold for what is done under the name of the bot. For a program you do not trust, use another account.</small>
+							<small>For a program you do not trust, use another account.</small>
 						</div>
 					</li>
 				</ul>

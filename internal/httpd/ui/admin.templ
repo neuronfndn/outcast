@@ -46,7 +46,7 @@ templ healthRow(iconName, title, about, value string) {
 }
 
 templ AdminHealth(h Health) {
-	@settingsSection("health", "Health", "How this Cast is doing right now.", "", "") {
+	@settingsSection("health", "Health", "", "", "") {
 		<ul class="group">
 			if len(h.Problems) == 0 {
 				<li class="setting-row">
@@ -68,7 +68,7 @@ templ AdminHealth(h Health) {
 				</div>
 				<span class="value">{ size(h.DiskFree) } free of { size(h.DiskTotal) }</span>
 			</li>
-			@healthRow("stack", "Database", "Accounts, push requests, comments and settings.", size(h.Database))
+			@healthRow("stack", "Database", "", size(h.Database))
 			<li class="setting-row">
 				@icon("download")
 				<div>
@@ -85,7 +85,7 @@ templ AdminHealth(h Health) {
 			@healthRow("branch", "Git version", "", h.Git)
 		</ul>
 	}
-	@settingsSection("size", "Size", "What lives on this Cast.", "", "") {
+	@settingsSection("size", "Size", "", "", "") {
 		<ul class="group">
 			@healthRow("person", "Users", "", num(h.Totals.People))
 			@healthRow("people", "Organizations", "", num(h.Totals.Orgs))
@@ -94,7 +94,7 @@ templ AdminHealth(h Health) {
 			@healthRow("folder", "Storage used by repos", "", size(h.Totals.Bytes))
 		</ul>
 	}
-	@settingsSection("work", "Work", "What the server is busy with.", "", "") {
+	@settingsSection("work", "Work", "", "", "") {
 		<ul class="group">
 			@healthRow("terminal", "Git processes", num(int64(h.GitWaiting))+" waiting for a free place", num(int64(h.GitHeavy))+" heavy, "+num(int64(h.GitLight))+" light")
 			@healthRow("clock", "Background jobs", num(h.DeadJobs)+" given up", num(h.Jobs)+" waiting")
@@ -109,7 +109,7 @@ templ AdminHealth(h Health) {
 					}
 				</span>
 			</li>
-			@healthRow("settings", "Maintenance", "Repos are tidied up when nobody is using them.", num(h.Maintenance)+" repos due")
+			@healthRow("settings", "Maintenance", "", num(h.Maintenance)+" repos due")
 		</ul>
 	}
 }
@@ -253,23 +253,23 @@ templ AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values)
 		</div>
 	</section>
 	if u.Kind != "bot" {
-		@settingsSection("access", "Access", "What this account may do here.", "", "") {
+		@settingsSection("access", "Access", "", "", "") {
 			<div class="group">
 				if u.VerifiedAt != nil {
-					@userAction(u.ID, "unverify", "Verified", "The checkmark next to the name.", "Remove checkmark")
+					@userAction(u.ID, "unverify", "Verified", "", "Remove checkmark")
 				} else if u.State == "active" {
-					@userAction(u.ID, "verify", "Not verified", "A checkmark next to the name tells people that you know who this is.", "Verify")
+					@userAction(u.ID, "verify", "Not verified", "Verify only people you know.", "Verify")
 				}
 				if u.Kind == "person" {
 					if u.IsAdmin == 1 {
-						@userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
+						@userAsk(u.ID, "revoke-admin", "Admin", "", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
 					} else if u.State == "active" {
-						@userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
+						@userAsk(u.ID, "grant-admin", "Not an admin", "", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
 					}
 					if u.IsModerator == 1 {
-						@userAction(u.ID, "revoke-moderator", "Moderator", "Handles reports, and sees no other admin page.", "Remove moderator")
+						@userAction(u.ID, "revoke-moderator", "Moderator", "", "Remove moderator")
 					} else if u.State == "active" && u.IsAdmin == 0 {
-						@userAction(u.ID, "grant-moderator", "Not a moderator", "Moderators handle reports. They can suspend people, but not staff.", "Make moderator")
+						@userAction(u.ID, "grant-moderator", "Not a moderator", "Can handle reports and suspend people.", "Make moderator")
 					}
 					if u.State == "active" {
 						@userAction(u.ID, "recovery", "Recovery link", "For someone who lost every passkey. It works once, for one hour.", "Create link")
@@ -317,7 +317,7 @@ templ amountRow(title, about, name, value, hint, unit string, required bool) {
 }
 
 templ AdminRepos(list []dbq.ListAllReposRow, f Filter) {
-	@settingsSection("repos", "Repos", "Every repo on this Cast and how large it is. You cannot see into private ones.", "", "") {
+	@settingsSection("repos", "Repos", "You cannot see into private ones.", "", "") {
 		@filterBar("/repos", f, "Search by owner or name", repoChoices)
 		<ul class="group">
 			if len(list) == 0 {
@@ -403,7 +403,7 @@ templ inviteRow(i dbq.Invite, by string, usedBy *string, now int64) {
 }
 
 templ AdminInvites(list []dbq.ListInvitesRow, now int64) {
-	@settingsSection("invites", "Invites", "The way in. Each link makes one account.", "Invite someone", "add-invite") {
+	@settingsSection("invites", "Invites", "Each link makes one account.", "Invite someone", "add-invite") {
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row"><small>No invites yet.</small></li>
@@ -421,14 +421,14 @@ templ numField(title, about, name string, v int64, unit string) {
 
 templ AdminGeneral(v settings.Values) {
 	<form class="plain" method="post" action="/-/admin/settings">
-		@settingsSection("general", "General", "What people see, and who can invite.", "", "") {
+		@settingsSection("general", "General", "", "", "") {
 			<div class="group">
 				<div class="setting-block">
 					<label class="stacked">Name of this Cast <input class="field" name="name" required maxlength="80" value={ v.Name }/></label>
 					<label class="stacked">Welcome <textarea class="field" name="about" maxlength={ num(settings.MaxAbout) } placeholder="For visitors without an account, in a line or two">{ "\n" + v.About }</textarea></label>
 				</div>
 				<label class="setting-row">
-					<div><strong>Everyone can invite</strong><small>Otherwise only admins can.</small></div>
+					<div><strong>Everyone can invite</strong></div>
 					<input class="switch" type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/>
 				</label>
 				@numField("Invites last", "", "invite_days", v.InviteDays, "days")
@@ -440,10 +440,10 @@ templ AdminGeneral(v settings.Values) {
 
 templ AdminLimits(v settings.Values) {
 	<form class="plain" method="post" action="/-/admin/limits">
-		@settingsSection("quotas", "Quotas", "How much each account and repo can take up. You can change the first and third for one user.", "", "") {
+		@settingsSection("quotas", "Quotas", "", "", "") {
 			<div class="group">
 				@numField("Repos per user", "", "max_repos_per_user", v.MaxReposPerUser, "")
-				@numField("Organizations per user", "How many one person can own.", "max_orgs_per_user", v.MaxOrgsPerUser, "")
+				@numField("Organizations per user", "", "max_orgs_per_user", v.MaxOrgsPerUser, "")
 				@numField("Storage per user", "", "max_mb_per_user", v.MaxBytesPerUser/settings.MB, "MB")
 				@numField("Storage per repo", "", "max_mb_per_repo", v.MaxBytesPerRepo/settings.MB, "MB")
 				@numField("Largest push", "", "max_push_mb", v.MaxPushBytes/settings.MB, "MB")
@@ -451,9 +451,9 @@ templ AdminLimits(v settings.Values) {
 		}
 		@settingsSection("git", "Git", "Lower these if the server struggles.", "", "") {
 			<div class="group">
-				@numField("Processes at once", "Clones and pushes that run at the same time.", "git_procs", v.GitProcs, "")
-				@numField("At once for one repo", "So one busy repo cannot block the others.", "git_procs_per_repo", v.GitProcsPerRepo, "")
-				@numField("Waiting line", "Requests that may wait before others are turned away.", "git_queue", v.GitQueue, "")
+				@numField("Processes at once", "", "git_procs", v.GitProcs, "")
+				@numField("At once for one repo", "", "git_procs_per_repo", v.GitProcsPerRepo, "")
+				@numField("Waiting line", "", "git_queue", v.GitQueue, "")
 				@numField("Longest wait", "", "git_queue_seconds", v.GitQueueSeconds, "seconds")
 				@numField("Longest run", "", "git_run_seconds", v.GitRunSeconds, "seconds")
 			</div>
@@ -463,7 +463,7 @@ templ AdminLimits(v settings.Values) {
 }
 
 templ AdminAudit(list []dbq.AuditLog, f Filter) {
-	@settingsSection("audit", "Audit log", "Everything the staff did. Nobody can change it here.", "", "") {
+	@settingsSection("audit", "Audit log", "", "", "") {
 		@filterBar("/audit", f, "Who did it, or to whom", auditChoices)
 		<ul class="group">
 			if len(list) == 0 {
@@ -496,7 +496,7 @@ func announcementURL(id, action string) templ.SafeURL {
 }
 
 templ AdminAnnouncements(list []home.Entry) {
-	@settingsSection("announcements", "Announcements", "Everyone with an account sees these on Home for 60 days, or for as long as one is pinned.", "", "") {
+	@settingsSection("announcements", "Announcements", "On Home for 60 days, or while pinned.", "", "") {
 		<form class="composer" method="post" action="/-/admin/announcements">
 			<textarea class="field" name="body" required aria-label="Announcement" placeholder="What should everyone know? Markdown works."></textarea>
 			<div class="actions is-end">

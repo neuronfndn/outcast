@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strconv"
+	"strings"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -9,6 +10,31 @@ import (
 
 func advisoryURL(r *repo.Repo, id, rest string) templ.SafeURL {
 	return repoURL(r, "/security/"+id+rest)
+}
+
+func textOr(s, none string) string {
+	if s == "" {
+		return none
+	}
+	return s
+}
+
+func productName(r *repo.Repo, p advisory.Product) string { return textOr(p.Package, r.Name) }
+
+// affects sums up what an advisory is about, for lists.
+func affects(x dbq.Advisory) string {
+	list := advisory.Products(x)
+	if len(list) == 0 {
+		return ""
+	}
+	s := strings.TrimSpace(list[0].Package + " " + list[0].Affected)
+	if s == "" {
+		return ""
+	}
+	if n := len(list) - 1; n > 0 {
+		s += " and " + strconv.Itoa(n) + " more"
+	}
+	return "affects " + s
 }
 
 func severityText(s string) string {
@@ -139,8 +165,8 @@ templ advisoryRows(r *repo.Repo, list []dbq.Advisory) {
 						if x.Cve != "" {
 							<span>· { x.Cve }</span>
 						}
-						if x.Affected != "" {
-							<span>· affects { x.Affected }</span>
+						if s := affects(x); s != "" {
+							<span>· { s }</span>
 						}
 					</small>
 				</div>
@@ -158,7 +184,7 @@ templ AdvisoryList(r *repo.Repo, l *advisory.List) {
 		<h2 class="h3">Security</h2>
 		<a class="btn btn-small btn-active" href={ repoURL(r, "/security/new") }>Report a problem</a>
 	</div>
-	<p class="quiet lead">Found a hole? Report it here, not in public. Only you and the people who can write to this repo see it, until an owner publishes it.</p>
+	
 	if len(l.Private) > 0 {
 		<h3 class="group-title">
 			@icon("lock")
@@ -187,13 +213,13 @@ templ severityField(x dbq.Advisory) {
 			@rateOption("hand", "Choose", rateBy(x))
 		</div>
 		<div data-by="cvss">
-			<small>CVSS 3.1 scores it from eight answers. Leave them all open if you are not sure.</small>
+			
 			<div class="pair">
 				for _, q := range advisory.Questions {
 					<label class="stacked">
-						<span>{ q.Name } <small>{ q.Ask }</small></span>
+						{ q.Name }
 						<select class="field" name={ "cvss_" + q.Key }>
-							<option value="">Not answered</option>
+							<option value="">{ q.Ask }</option>
 							for _, a := range q.Answers {
 								<option value={ a.Key } selected?={ advisory.Answers(x.Cvss)[q.Key] == a.Key }>{ answerText(a) }</option>
 							}
@@ -220,23 +246,79 @@ templ severityField(x dbq.Advisory) {
 	</fieldset>
 }
 
+// productsField has an empty row at the end, so it works without a script. With
+// one, there is a button that adds more.
+templ productsField(list []advisory.Product) {
+	<fieldset class="products" data-products>
+		<legend>What is affected</legend>
+		for _, p := range list {
+			@productRow(p)
+		}
+		@productRow(advisory.Product{})
+		<button type="button" class="btn btn-small" hidden>
+			@icon("plus")
+			Add another
+		</button>
+	</fieldset>
+}
+
+templ productRow(p advisory.Product) {
+	<div class="product">
+		<label class="stacked">
+			Kind
+			<select class="field" name="ecosystem">
+				<option value="">Choose…</option>
+				for _, e := range advisory.Ecosystems {
+					<option value={ e.ID } data-example={ e.Example } selected?={ e.ID == p.Ecosystem }>{ e.Name }</option>
+				}
+			</select>
+		</label>
+		<label class="stacked">Name <input class="field" name="package" maxlength="200" value={ p.Package } spellcheck="false" autocapitalize="none"/></label>
+		<label class="stacked">Affected versions <input class="field" name="affected" maxlength="200" value={ p.Affected } placeholder="&gt;= 1.2, &lt; 1.4" spellcheck="false" autocapitalize="none"/></label>
+		<label class="stacked">Patched version <input class="field" name="patched" maxlength="200" value={ p.Patched } placeholder="1.4" spellcheck="false" autocapitalize="none"/></label>
+		<button type="button" class="btn-flat product-remove" aria-label="Remove" title="Remove" hidden>
+			@icon("close")
+		</button>
+	</div>
+}
+
+// productTable is what readers see.
+templ productTable(r *repo.Repo, list []advisory.Product) {
+	if len(list) > 0 {
+		<div class="group table-scroll">
+			<table class="product-table">
+				<thead><tr><th>Affected</th><th>Versions</th><th>Patched</th></tr></thead>
+				<tbody>
+					for _, p := range list {
+						<tr>
+							<td>
+								<strong>{ productName(r, p) }</strong>
+								if p.Ecosystem != advisory.Other {
+									<span class="tag">{ p.Name() }</span>
+								}
+							</td>
+							<td>{ textOr(p.Affected, "All") }</td>
+							<td>{ textOr(p.Patched, "None yet") }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
 templ advisoryFields(x dbq.Advisory, full bool) {
 	<label class="stacked">Title <input class="field" name="title" required maxlength="256" value={ x.Title }/></label>
 	<label class="stacked">What is wrong, and how can someone see it? (Markdown) <textarea class="field" name="details" required>{ "\n" + x.Details }</textarea></label>
 	@severityField(x)
-	<div class="pair">
-		<label class="stacked">Affected versions <input class="field" name="affected" maxlength="200" value={ x.Affected } placeholder="1.2 up to 1.4"/></label>
-		if full {
-			<label class="stacked">Fixed versions <input class="field" name="fixed" maxlength="200" value={ x.Fixed } placeholder="1.5"/></label>
-		}
-	</div>
+	@productsField(advisory.Products(x))
 	if full {
 		<div class="pair">
 			<label class="stacked">CVE number, if any <input class="field" name="cve" maxlength="30" value={ x.Cve } placeholder="CVE-2026-12345"/></label>
 		</div>
 		<label class="stacked">First affected commit <input class="field" name="introduced_commit" maxlength="40" value={ x.IntroducedCommit } spellcheck="false" autocapitalize="none"/></label>
 		<label class="stacked">Commit with the fix <input class="field" name="fixed_commit" maxlength="40" value={ x.FixedCommit } spellcheck="false" autocapitalize="none"/></label>
-		<small>Commits let scanners find affected copies. With only a fix, everything before it counts as affected.</small>
+		
 	}
 }
 
@@ -244,7 +326,7 @@ templ AdvisoryNew(r *repo.Repo) {
 	<div class="page-head">
 		<h2 class="h3">Report a security problem</h2>
 	</div>
-	<p class="quiet lead">This goes only to the people who can write to { r.Path() }. Nobody else sees it unless an owner publishes it.</p>
+	<p class="quiet lead">Private until an owner of { r.Path() } publishes it.</p>
 	<form class="form" method="post" action={ repoURL(r, "/security") }>
 		@advisoryFields(dbq.Advisory{}, false)
 		<label class="line"><input class="check" type="checkbox" name="credit" value="1" checked/> Name me as the reporter if it is published</label>
@@ -298,6 +380,7 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 	}
 	<div class="talk">
 		<div>
+			@productTable(r, advisory.Products(v.Advisory))
 			<div class="bubble">
 				<div class="words">
 					@md(v.Details)
@@ -313,8 +396,6 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor) {
 				@severity(v.Advisory)
 				@scoring(v.Cvss)
 			</section>
-			@advisoryFact("Affected versions", v.Affected)
-			@advisoryFact("Fixed in", v.Fixed)
 			@advisoryFact("CVE", v.Cve)
 			@advisoryCommit(r, "Since commit", v.IntroducedCommit)
 			@advisoryCommit(r, "Fixed by commit", v.FixedCommit)
@@ -373,11 +454,11 @@ templ advisoryNext(r *repo.Repo, v *advisory.View) {
 	<section class="checks" aria-label="Next steps">
 		if v.Fix != "" {
 			@check("ok", "A fix is being made in private") {
-				<small>It is in <a href={ templ.URL("/" + v.Fix) }>{ v.Fix }</a>. Bring it here right before you publish: a push request from there shows the fix to everyone who can see this repo.</small>
+				<small>It is in <a href={ templ.URL("/" + v.Fix) }>{ v.Fix }</a>. Opening a push request from there makes the fix public.</small>
 			}
 		} else {
 			@check("wait", "Work on the fix without showing it") {
-				<small>This makes a private fork under your name that the reporter and everyone who can write here can push to.</small>
+				<small>In a private fork that you, the reporter and writers here can push to. A branch here would show it.</small>
 				<form method="post" action={ advisoryURL(r, v.ID, "/fix") }>
 					<button class="btn btn-small">Start a private fix</button>
 				</form>
@@ -385,7 +466,7 @@ templ advisoryNext(r *repo.Repo, v *advisory.View) {
 		}
 		if r.Access >= repo.Own {
 			@check("wait", "Publish when people can update") {
-				<small>Everyone who can see { r.Path() } can then read it.</small>
+				
 				<div class="actions">
 					<button type="button" class="btn btn-small btn-active" popovertarget="publish">Publish</button>
 				</div>

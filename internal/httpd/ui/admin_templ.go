@@ -406,7 +406,7 @@ func AdminHealth(h Health) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = healthRow("stack", "Database", "Accounts, push requests, comments and settings.", size(h.Database)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = healthRow("stack", "Database", "", size(h.Database)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -478,7 +478,7 @@ func AdminHealth(h Health) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("health", "Health", "How this Cast is doing right now.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("health", "Health", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -524,7 +524,7 @@ func AdminHealth(h Health) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("size", "Size", "What lives on this Cast.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("size", "Size", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -579,7 +579,7 @@ func AdminHealth(h Health) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = healthRow("settings", "Maintenance", "Repos are tidied up when nobody is using them.", num(h.Maintenance)+" repos due").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = healthRow("settings", "Maintenance", "", num(h.Maintenance)+" repos due").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -589,7 +589,7 @@ func AdminHealth(h Health) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("work", "Work", "What the server is busy with.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var22), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("work", "Work", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var22), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1298,24 +1298,24 @@ func AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values) 
 					return templ_7745c5c3_Err
 				}
 				if u.VerifiedAt != nil {
-					templ_7745c5c3_Err = userAction(u.ID, "unverify", "Verified", "The checkmark next to the name.", "Remove checkmark").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = userAction(u.ID, "unverify", "Verified", "", "Remove checkmark").Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else if u.State == "active" {
-					templ_7745c5c3_Err = userAction(u.ID, "verify", "Not verified", "A checkmark next to the name tells people that you know who this is.", "Verify").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = userAction(u.ID, "verify", "Not verified", "Verify only people you know.", "Verify").Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 				if u.Kind == "person" {
 					if u.IsAdmin == 1 {
-						templ_7745c5c3_Err = userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = userAsk(u.ID, "revoke-admin", "Admin", "", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					} else if u.State == "active" {
-						templ_7745c5c3_Err = userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = userAsk(u.ID, "grant-admin", "Not an admin", "", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -1325,12 +1325,12 @@ func AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values) 
 						return templ_7745c5c3_Err
 					}
 					if u.IsModerator == 1 {
-						templ_7745c5c3_Err = userAction(u.ID, "revoke-moderator", "Moderator", "Handles reports, and sees no other admin page.", "Remove moderator").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = userAction(u.ID, "revoke-moderator", "Moderator", "", "Remove moderator").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 					} else if u.State == "active" && u.IsAdmin == 0 {
-						templ_7745c5c3_Err = userAction(u.ID, "grant-moderator", "Not a moderator", "Moderators handle reports. They can suspend people, but not staff.", "Make moderator").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = userAction(u.ID, "grant-moderator", "Not a moderator", "Can handle reports and suspend people.", "Make moderator").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -1352,7 +1352,7 @@ func AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values) 
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("access", "Access", "What this account may do here.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var54), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("access", "Access", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var54), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1841,7 +1841,7 @@ func AdminRepos(list []dbq.ListAllReposRow, f Filter) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("repos", "Repos", "Every repo on this Cast and how large it is. You cannot see into private ones.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var68), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("repos", "Repos", "You cannot see into private ones.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var68), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2114,7 +2114,7 @@ func AdminInvites(list []dbq.ListInvitesRow, now int64) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("invites", "Invites", "The way in. Each link makes one account.", "Invite someone", "add-invite").Render(templ.WithChildren(ctx, templ_7745c5c3_Var89), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("invites", "Invites", "Each link makes one account.", "Invite someone", "add-invite").Render(templ.WithChildren(ctx, templ_7745c5c3_Var89), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2219,7 +2219,7 @@ func AdminGeneral(v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 176, "</textarea></label></div><label class=\"setting-row\"><div><strong>Everyone can invite</strong><small>Otherwise only admins can.</small></div><input class=\"switch\" type=\"checkbox\" name=\"users_can_invite\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 176, "</textarea></label></div><label class=\"setting-row\"><div><strong>Everyone can invite</strong></div><input class=\"switch\" type=\"checkbox\" name=\"users_can_invite\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2243,7 +2243,7 @@ func AdminGeneral(v settings.Values) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("general", "General", "What people see, and who can invite.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var92), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("general", "General", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var92), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2296,7 +2296,7 @@ func AdminLimits(v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = numField("Organizations per user", "How many one person can own.", "max_orgs_per_user", v.MaxOrgsPerUser, "").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = numField("Organizations per user", "", "max_orgs_per_user", v.MaxOrgsPerUser, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2318,7 +2318,7 @@ func AdminLimits(v settings.Values) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("quotas", "Quotas", "How much each account and repo can take up. You can change the first and third for one user.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var97), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("quotas", "Quotas", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var97), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2338,15 +2338,15 @@ func AdminLimits(v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = numField("Processes at once", "Clones and pushes that run at the same time.", "git_procs", v.GitProcs, "").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = numField("Processes at once", "", "git_procs", v.GitProcs, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = numField("At once for one repo", "So one busy repo cannot block the others.", "git_procs_per_repo", v.GitProcsPerRepo, "").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = numField("At once for one repo", "", "git_procs_per_repo", v.GitProcsPerRepo, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = numField("Waiting line", "Requests that may wait before others are turned away.", "git_queue", v.GitQueue, "").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = numField("Waiting line", "", "git_queue", v.GitQueue, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2527,7 +2527,7 @@ func AdminAudit(list []dbq.AuditLog, f Filter) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("audit", "Audit log", "Everything the staff did. Nobody can change it here.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var100), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("audit", "Audit log", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var100), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2737,7 +2737,7 @@ func AdminAnnouncements(list []home.Entry) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("announcements", "Announcements", "Everyone with an account sees these on Home for 60 days, or for as long as one is pinned.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var108), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("announcements", "Announcements", "On Home for 60 days, or while pinned.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var108), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

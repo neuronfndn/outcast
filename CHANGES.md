@@ -3,6 +3,12 @@
 What is new for people who run a Cast. The list of a version shows up in the
 admin panel of Casts that can update to it.
 
+## 0.1.2
+
+- Security advisories name what is affected: the kind of package, its name, and the affected and patched versions. Scanners can read it.
+- The newest commit of a branch stands above its files.
+- Much less explaining text.
+
 ## 0.1.1
 
 - Updates in the admin panel: see new versions, install them with one click, or let them install themselves at night.

@@ -54,7 +54,9 @@ func New(d *db.DB, repos *repo.Manager) *Service { return &Service{db: d, repos:
 
 // Text is what people fill in.
 type Text struct {
-	Title, Details, Severity, CVSS, CVE, Affected, Fixed, IntroducedCommit, FixedCommit string
+	Title, Details, Severity, CVSS, CVE, IntroducedCommit, FixedCommit string
+
+	Products []Product
 }
 
 func line(s string, max int, what string) (string, error) {
@@ -86,10 +88,7 @@ func (t *Text) clean() (err error) {
 	if t.Details, err = text(t.Details); err != nil {
 		return err
 	}
-	if t.Affected, err = line(t.Affected, 200, "Affected versions"); err != nil {
-		return err
-	}
-	if t.Fixed, err = line(t.Fixed, 200, "Fixed versions"); err != nil {
+	if t.Products, err = cleanProducts(t.Products); err != nil {
 		return err
 	}
 	if t.CVSS != "" { // then the severity follows from it
@@ -258,7 +257,7 @@ func (s *Service) Report(ctx context.Context, a repo.Actor, r *repo.Repo, t Text
 			}
 		}
 		err := q.CreateAdvisory(ctx, dbq.CreateAdvisoryParams{ID: x.ID, RepoID: r.ID, ReporterID: a.UserID, Title: t.Title, Details: t.Details, Severity: t.Severity, Cvss: t.CVSS, Cve: t.CVE,
-			Affected: t.Affected, Fixed: t.Fixed, IntroducedCommit: t.IntroducedCommit, FixedCommit: t.FixedCommit, Credit: named, CreatedAt: now, UpdatedAt: now})
+			Products: encode(t.Products), IntroducedCommit: t.IntroducedCommit, FixedCommit: t.FixedCommit, Credit: named, CreatedAt: now, UpdatedAt: now})
 		if err != nil {
 			return err
 		}
@@ -291,7 +290,7 @@ func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, aid stri
 		if public(x) && t.Severity == "" {
 			return fail.Invalid("A published advisory needs a severity.")
 		}
-		return q.EditAdvisory(ctx, dbq.EditAdvisoryParams{ID: aid, Title: t.Title, Details: t.Details, Severity: t.Severity, Cvss: t.CVSS, Cve: t.CVE, Affected: t.Affected, Fixed: t.Fixed,
+		return q.EditAdvisory(ctx, dbq.EditAdvisoryParams{ID: aid, Title: t.Title, Details: t.Details, Severity: t.Severity, Cvss: t.CVSS, Cve: t.CVE, Products: encode(t.Products),
 			IntroducedCommit: t.IntroducedCommit, FixedCommit: t.FixedCommit, UpdatedAt: time.Now().Unix()})
 	})
 }

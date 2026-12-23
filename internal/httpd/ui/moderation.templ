@@ -24,7 +24,7 @@ func reportURL(id, action string) templ.SafeURL {
 }
 
 templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, admin bool) {
-	@settingsSection("reports", "Reports", "What people asked you to look at. They learn that you did, not what you decided.", "", "") {
+	@settingsSection("reports", "Reports", "People learn that you looked, not what you decided.", "", "") {
 		if len(open) == 0 {
 			<div class="group"><div class="setting-row">
 				@icon("check")
@@ -68,7 +68,7 @@ templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, adm
 		}
 	}
 	if len(closed) > 0 {
-		@settingsSection("handled", "Handled", "The last 50. They are forgotten after 180 days.", "", "") {
+		@settingsSection("handled", "Handled", "Forgotten after 180 days.", "", "") {
 			<ul class="group">
 				for _, r := range closed {
 					<li class="setting-row">
@@ -95,7 +95,7 @@ templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, adm
 }
 
 templ AdminStaff(list []dbq.User) {
-	@settingsSection("staff", "Staff", "The people who run this Cast.", "Add someone", "add-staff") {
+	@settingsSection("staff", "Staff", "", "Add someone", "add-staff") {
 		<ul class="group">
 			for _, u := range list {
 				<li class="setting-row">

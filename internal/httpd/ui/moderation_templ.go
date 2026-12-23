@@ -318,7 +318,7 @@ func AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, admi
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("reports", "Reports", "What people asked you to look at. They learn that you did, not what you decided.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("reports", "Reports", "People learn that you looked, not what you decided.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -464,7 +464,7 @@ func AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, admi
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = settingsSection("handled", "Handled", "The last 50. They are forgotten after 180 days.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = settingsSection("handled", "Handled", "Forgotten after 180 days.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -588,7 +588,7 @@ func AdminStaff(list []dbq.User) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("staff", "Staff", "The people who run this Cast.", "Add someone", "add-staff").Render(templ.WithChildren(ctx, templ_7745c5c3_Var23), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("staff", "Staff", "", "Add someone", "add-staff").Render(templ.WithChildren(ctx, templ_7745c5c3_Var23), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -12,7 +12,7 @@ templ AdminUpdates(u admin.Updates, v settings.Values) {
 		<header>
 			<div>
 				<h2>Updates</h2>
-				<p>New versions of Outcast for this Cast.</p>
+				
 			</div>
 			if u.Works && !u.Busy {
 				<form class="plain" method="post" action="/-/admin/updates/check"><button class="btn btn-small">Check now</button></form>
@@ -30,7 +30,7 @@ templ AdminUpdates(u admin.Updates, v settings.Values) {
 								Starting the update
 							}
 						</strong>
-						<small>This Cast is away for a moment while it restarts. This page looks again by itself.</small>
+						<small>This page reloads by itself.</small>
 					</div>
 				</li>
 			} else if u.Latest != nil {
@@ -66,7 +66,7 @@ templ AdminUpdates(u admin.Updates, v settings.Values) {
 					<div>
 						if !u.Works {
 							<strong>No updates for this program</strong>
-							<small>It was built by hand or runs on a computer to try things out, so it is up to you to replace it.</small>
+							<small>It was built by hand.</small>
 						} else if u.Checked.IsZero() {
 							<strong>Not checked yet</strong>
 						} else if u.Failed {
@@ -118,20 +118,20 @@ templ AdminUpdates(u admin.Updates, v settings.Values) {
 		<section class="setting">
 			<form class="plain" method="post" action="/-/admin/updates/settings">
 				<div class="group">
-					@switchRow("Look for new versions", "Asks npm once a day, and says nothing about this Cast.", "check", v.UpdateCheck)
+					@switchRow("Look for new versions", "Asks npm once a day.", "check", v.UpdateCheck)
 					if u.Helper {
-						@switchRow("Install them automatically", "At night, a day after they come out. This Cast is away for a few seconds then.", "auto", v.AutoUpdate)
+						@switchRow("Install them automatically", "At night, a day after they come out.", "auto", v.AutoUpdate)
 					}
 				</div>
 				<div class="actions is-end"><button class="btn btn-active">Save</button></div>
 			</form>
 		</section>
 		if !u.Helper {
-			@settingsSection("helper", "Update from here", "This Cast cannot replace its own program, which keeps you safe if somebody breaks into it.", "", "") {
+			@settingsSection("helper", "Update from here", "", "", "") {
 				<div class="group">
 					<div class="setting-row">
 						@icon("terminal")
-						<div><strong>Run this on the server once</strong><small>It installs the newest version, and a small helper that does it from then on when you ask here. Your settings stay.</small><code class="is-whole">{ "sudo npx @outcasts/cast@latest setup --yes" }</code></div>
+						<div><strong>Run this on the server once</strong><small>From then on, updates work from here. Your settings stay.</small><code class="is-whole">{ "sudo npx @outcasts/cast@latest setup --yes" }</code></div>
 					</div>
 				</div>
 			}

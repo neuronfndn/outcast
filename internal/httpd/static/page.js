@@ -165,3 +165,40 @@ for (const box of document.querySelectorAll("[data-rate]")) {
   box.addEventListener("change", update);
   addEventListener("pageshow", update);
 }
+
+// Rows of affected things: add, remove, and an example for each kind.
+for (const box of document.querySelectorAll("[data-products]")) {
+  const add = box.querySelector(":scope > button");
+  const rows = () => box.querySelectorAll(".product");
+  const blank = [...rows()].at(-1);
+  const fresh = blank.cloneNode(true);
+  const setUp = (row) => {
+    const kind = row.querySelector("select");
+    const example = () => (row.querySelector("[name=package]").placeholder = kind.selectedOptions[0]?.dataset.example ?? "");
+    kind.addEventListener("change", example);
+    row.querySelector(".product-remove").addEventListener("click", () => {
+      row.remove();
+      if (!rows().length) more();
+      count();
+    });
+    example();
+  };
+  const count = () => {
+    const list = rows();
+    for (const r of list) r.querySelector(".product-remove").hidden = list.length < 2;
+  };
+  const more = () => {
+    const row = fresh.cloneNode(true);
+    add.before(row);
+    setUp(row);
+    return row;
+  };
+  if (rows().length > 1) blank.remove();
+  rows().forEach(setUp);
+  count();
+  add.hidden = false;
+  add.addEventListener("click", () => {
+    more().querySelector("select").focus();
+    count();
+  });
+}

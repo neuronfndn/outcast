@@ -33,7 +33,7 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section class=\"setting\"><header><div><h2>Updates</h2><p>New versions of Outcast for this Cast.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section class=\"setting\"><header><div><h2>Updates</h2></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -80,7 +80,7 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</strong> <small>This Cast is away for a moment while it restarts. This page looks again by itself.</small></div></li>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</strong> <small>This page reloads by itself.</small></div></li>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -205,7 +205,7 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if !u.Works {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<strong>No updates for this program</strong> <small>It was built by hand or runs on a computer to try things out, so it is up to you to replace it.</small>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<strong>No updates for this program</strong> <small>It was built by hand.</small>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -361,12 +361,12 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = switchRow("Look for new versions", "Asks npm once a day, and says nothing about this Cast.", "check", v.UpdateCheck).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = switchRow("Look for new versions", "Asks npm once a day.", "check", v.UpdateCheck).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if u.Helper {
-				templ_7745c5c3_Err = switchRow("Install them automatically", "At night, a day after they come out. This Cast is away for a few seconds then.", "auto", v.AutoUpdate).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = switchRow("Install them automatically", "At night, a day after they come out.", "auto", v.AutoUpdate).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -396,14 +396,14 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div><strong>Run this on the server once</strong><small>It installs the newest version, and a small helper that does it from then on when you ask here. Your settings stay.</small><code class=\"is-whole\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div><strong>Run this on the server once</strong><small>From then on, updates work from here. Your settings stay.</small><code class=\"is-whole\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var11 string
 					templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs("sudo npx @outcasts/cast@latest setup --yes")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/updates.templ`, Line: 134, Col: 254}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/updates.templ`, Line: 134, Col: 196}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 					if templ_7745c5c3_Err != nil {
@@ -415,7 +415,7 @@ func AdminUpdates(u admin.Updates, v settings.Values) templ.Component {
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = settingsSection("helper", "Update from here", "This Cast cannot replace its own program, which keeps you safe if somebody breaks into it.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = settingsSection("helper", "Update from here", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

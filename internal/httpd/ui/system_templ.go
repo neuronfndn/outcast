@@ -122,19 +122,19 @@ func AdminFeatures(v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = switchRow("Public repos", "Off means that new repos are private, and private ones stay so.", "public_repos", v.PublicRepos).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = switchRow("Public repos", "", "public_repos", v.PublicRepos).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = switchRow("Forks", "Everyone can make their own copy of a repo they can see.", "forks", v.Forks).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = switchRow("Forks", "", "forks", v.Forks).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = switchRow("Imports", "This server downloads public repos from other places when people ask.", "imports", v.Imports).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = switchRow("Imports", "", "imports", v.Imports).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = switchRow("New organizations", "Off means that only admins can create them.", "new_orgs", v.NewOrgs).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = switchRow("New organizations", "Admins always can.", "new_orgs", v.NewOrgs).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -202,7 +202,7 @@ func AdminBranding(v settings.Values) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</strong><small>Cut to a square. One with a clear background looks best.</small></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</strong><small>One with a clear background looks best.</small></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -252,7 +252,7 @@ func AdminBranding(v settings.Values) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("logo", "Logo", "It takes the place of the star in the corner.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("logo", "Logo", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -288,7 +288,7 @@ func AdminBranding(v settings.Values) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("accent", "Accent colour", "Links and switches wear it, in light and dark.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var11), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("accent", "Accent colour", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var11), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -549,7 +549,7 @@ func AdminJobs(list []dbq.ListJobsRow) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("jobs", "Jobs", "Work that happens in the background. Each is tried again a few times by itself.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("jobs", "Jobs", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -677,7 +677,7 @@ func AdminBackups(list []admin.Backup, making bool, dir string, v settings.Value
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = switchRow("Every day", "The server makes one by itself.", "daily", v.BackupDaily).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = switchRow("Every day", "", "daily", v.BackupDaily).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -709,14 +709,14 @@ func AdminBackups(list []admin.Backup, making bool, dir string, v settings.Value
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div><strong>Backups</strong><small>Copy this folder to another machine. On this disk, files that did not change are shared between backups, so sizes add up to less. Backups hold email addresses and private repos, so keep them safe. They cannot be downloaded here.</small><code>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div><strong>Backups</strong><small>Copy this folder to another machine. It holds email addresses and private repos, so keep it safe.</small><code>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(dir)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/system.templ`, Line: 160, Col: 287}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/system.templ`, Line: 160, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 			if templ_7745c5c3_Err != nil {
@@ -730,14 +730,14 @@ func AdminBackups(list []admin.Backup, making bool, dir string, v settings.Value
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div><strong>Going back to a backup</strong><small>Stop the Cast, run this on the server as the user that the Cast runs as, and start it again. What it had before is kept in a folder beside it.</small><code>cast restore ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "<div><strong>Going back to a backup</strong><small>Stop the Cast, run this as the user it runs as, and start it again. What it had before is kept.</small><code>cast restore ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(dir)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/system.templ`, Line: 164, Col: 229}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/httpd/ui/system.templ`, Line: 164, Col: 182}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 			if templ_7745c5c3_Err != nil {
@@ -749,7 +749,7 @@ func AdminBackups(list []admin.Backup, making bool, dir string, v settings.Value
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = settingsSection("elsewhere", "Keep a copy elsewhere", "A broken disk takes everything on it along.", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var28), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = settingsSection("elsewhere", "Keep a copy elsewhere", "", "", "").Render(templ.WithChildren(ctx, templ_7745c5c3_Var28), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

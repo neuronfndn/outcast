@@ -17,10 +17,10 @@ templ AdminFeatures(v settings.Values) {
 	@settingsSection("features", "Features", "Turning something off keeps what is already there.", "", "") {
 		<form class="plain" method="post" action="/-/admin/features">
 			<div class="group">
-				@switchRow("Public repos", "Off means that new repos are private, and private ones stay so.", "public_repos", v.PublicRepos)
-				@switchRow("Forks", "Everyone can make their own copy of a repo they can see.", "forks", v.Forks)
-				@switchRow("Imports", "This server downloads public repos from other places when people ask.", "imports", v.Imports)
-				@switchRow("New organizations", "Off means that only admins can create them.", "new_orgs", v.NewOrgs)
+				@switchRow("Public repos", "", "public_repos", v.PublicRepos)
+				@switchRow("Forks", "", "forks", v.Forks)
+				@switchRow("Imports", "", "imports", v.Imports)
+				@switchRow("New organizations", "Admins always can.", "new_orgs", v.NewOrgs)
 			</div>
 			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
 		</form>
@@ -28,13 +28,13 @@ templ AdminFeatures(v settings.Values) {
 }
 
 templ AdminBranding(v settings.Values) {
-	@settingsSection("logo", "Logo", "It takes the place of the star in the corner.", "", "") {
+	@settingsSection("logo", "Logo", "", "", "") {
 		<div class="group">
 			<div class="setting-row">
 				<span class="logo-now">
 					@logo()
 				</span>
-				<div><strong>{ logoTitle(v.Logo) }</strong><small>Cut to a square. One with a clear background looks best.</small></div>
+				<div><strong>{ logoTitle(v.Logo) }</strong><small>One with a clear background looks best.</small></div>
 				if v.Logo != "" {
 					@remove("remove-logo", "/-/admin/branding/logo/remove", "Remove", "Remove the logo?", "The star comes back.")
 				}
@@ -48,7 +48,7 @@ templ AdminBranding(v settings.Values) {
 			</form>
 		}
 	}
-	@settingsSection("accent", "Accent colour", "Links and switches wear it, in light and dark.", "", "") {
+	@settingsSection("accent", "Accent colour", "", "", "") {
 		<form class="plain" method="post" action="/-/admin/branding">
 			<fieldset class="group swatches">
 				<legend class="sr">Accent colour</legend>
@@ -71,7 +71,7 @@ templ swatch(name, now string) {
 }
 
 templ AdminJobs(list []dbq.ListJobsRow) {
-	@settingsSection("jobs", "Jobs", "Work that happens in the background. Each is tried again a few times by itself.", "", "") {
+	@settingsSection("jobs", "Jobs", "", "", "") {
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row">
@@ -147,21 +147,21 @@ templ AdminBackups(list []admin.Backup, making bool, dir string, v settings.Valu
 	<section class="setting">
 		<form class="plain" method="post" action="/-/admin/backups/settings">
 			<div class="group">
-				@switchRow("Every day", "The server makes one by itself.", "daily", v.BackupDaily)
+				@switchRow("Every day", "", "daily", v.BackupDaily)
 				@numField("Keep", "The oldest goes when there are more.", "keep", v.BackupKeep, "backups")
 			</div>
 			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
 		</form>
 	</section>
-	@settingsSection("elsewhere", "Keep a copy elsewhere", "A broken disk takes everything on it along.", "", "") {
+	@settingsSection("elsewhere", "Keep a copy elsewhere", "", "", "") {
 		<div class="group">
 			<div class="setting-row">
 				@icon("stack")
-				<div><strong>Backups</strong><small>Copy this folder to another machine. On this disk, files that did not change are shared between backups, so sizes add up to less. Backups hold email addresses and private repos, so keep them safe. They cannot be downloaded here.</small><code>{ dir }</code></div>
+				<div><strong>Backups</strong><small>Copy this folder to another machine. It holds email addresses and private repos, so keep it safe.</small><code>{ dir }</code></div>
 			</div>
 			<div class="setting-row">
 				@icon("clock")
-				<div><strong>Going back to a backup</strong><small>Stop the Cast, run this on the server as the user that the Cast runs as, and start it again. What it had before is kept in a folder beside it.</small><code>cast restore { dir }/cast-…</code></div>
+				<div><strong>Going back to a backup</strong><small>Stop the Cast, run this as the user it runs as, and start it again. What it had before is kept.</small><code>cast restore { dir }/cast-…</code></div>
 			</div>
 		</div>
 	}

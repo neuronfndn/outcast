@@ -187,7 +187,7 @@ func (b *browser) post(path string, kv ...string) page {
 	b.t.Helper()
 	v := url.Values{}
 	for i := 0; i < len(kv); i += 2 {
-		v.Set(kv[i], kv[i+1])
+		v.Add(kv[i], kv[i+1])
 	}
 	return b.do("POST", path, "application/x-www-form-urlencoded", strings.NewReader(v.Encode()))
 }
