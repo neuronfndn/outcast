@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -266,7 +268,31 @@ templ SettingsPage(s Settings) {
 					</form>
 				}
 			}
-			@settingsSection("tokens", "Access tokens", "Stand in for a password when you use Git over HTTPS.", "New token", "add-token") {
+			@settingsSection("machines", "Machines", "Where you signed in with the outcast program.", "", "") {
+				<ul class="group">
+					if len(s.Machines) == 0 {
+						<li class="setting-row">
+							@icon("laptop")
+							<div>
+								<strong>None yet</strong>
+								<small>On a computer with the outcast program, run this to use Git there without keys or tokens.</small>
+								<code>outcast login { s.Host }</code>
+							</div>
+						</li>
+					}
+					for _, m := range s.Machines {
+						<li class="setting-row">
+							@icon("laptop")
+							<div>
+								<strong>{ m.Name }</strong>
+								<small>{ scopeName(m.Scope) } · Signed in on { day(time.Unix(m.CreatedAt, 0)) } · { lastUsedAt(m.LastUsedAt) }</small>
+							</div>
+							@remove("remove-"+m.ID, templ.URL("/-/settings/machines/"+m.ID+"/remove"), "Sign out", "Sign out “"+m.Name+"”?", "Git on that machine can no longer push or pull until someone signs in there again.")
+						</li>
+					}
+				</ul>
+			}
+			@settingsSection("tokens", "Access tokens", "For servers and scripts. They stand in for a password when Git runs over HTTPS.", "New token", "add-token") {
 				<ul class="group">
 					if len(s.Tokens) == 0 {
 						<li class="setting-row"><small>No tokens yet.</small></li>

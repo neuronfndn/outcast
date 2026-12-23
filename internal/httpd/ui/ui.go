@@ -4,6 +4,7 @@ package ui
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
@@ -28,9 +29,11 @@ type Settings struct {
 	Passkeys     []account.Passkey
 	CodesLeft    int64
 	Keys         []dbq.SshKey
+	Machines     []dbq.Machine
 	Tokens       []dbq.AccessToken
 	Emails       []dbq.Email
 	Mail         bool
+	Host         string // of this Cast, as in its address
 	Orgs         []dbq.OrgsOfRow
 	Affiliations []dbq.AffiliationsOfRow
 }
@@ -93,4 +96,9 @@ func inviteState(i dbq.Invite) string {
 
 func inviteOpen(i dbq.Invite, now int64) bool {
 	return i.UsedAt == nil && i.RevokedAt == nil && i.ExpiresAt > now
+}
+
+// HostOf is the address of a Cast as people type it.
+func HostOf(publicURL string) string {
+	return strings.TrimPrefix(publicURL, "https://")
 }

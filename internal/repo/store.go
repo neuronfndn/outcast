@@ -130,8 +130,9 @@ type Push struct {
 	// Before runs when all objects have arrived but no ref has moved. An error
 	// rejects the push; fail.Invalid messages reach the user.
 	Before func(ctx context.Context, updates []RefUpdate, incoming int64) error
-	// After runs once refs have moved, with those that did.
-	After func(ctx context.Context, updates []RefUpdate) error
+	// After runs once refs have moved, with those that did and the options of
+	// git push -o. The note is shown to whoever pushes.
+	After func(ctx context.Context, updates []RefUpdate, options []string) (note string, err error)
 }
 
 type alsoKey struct{}

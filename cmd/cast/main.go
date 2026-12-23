@@ -40,7 +40,7 @@ func run(args []string) error {
 		if len(args) != 1 {
 			return errors.New("hook needs a name")
 		}
-		return hook.Run(args[0], os.Stdin, os.Getenv)
+		return hook.Run(args[0], os.Stdin, os.Stdout, os.Getenv)
 	}
 	fs := flag.NewFlagSet("cast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }

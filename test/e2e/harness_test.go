@@ -23,6 +23,7 @@ import (
 	"github.com/descope/virtualwebauthn"
 
 	"github.com/neuronfndn/outcast/internal/app"
+	"github.com/neuronfndn/outcast/internal/cli"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/hook"
 )
@@ -301,15 +302,19 @@ func (b *browser) userID(name string) string {
 	return ""
 }
 
-// TestMain also plays the outcast binary, because Git hooks call back into the
-// executable of the server, which here is this test.
+// TestMain also plays both programs: Git hooks call back into the executable of
+// the server, and Git asks the outcast program for tokens. Here each of them is
+// this test.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "hook" {
-		if err := hook.Run(os.Args[2], os.Stdin, os.Getenv); err != nil {
-			fmt.Fprintln(os.Stderr, "outcast:", err)
+		if err := hook.Run(os.Args[2], os.Stdin, os.Stdout, os.Getenv); err != nil {
+			fmt.Fprintln(os.Stderr, "cast:", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
+	}
+	if os.Getenv("OUTCAST_TEST_PROGRAM") != "" {
+		os.Exit(cli.Main(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
 }

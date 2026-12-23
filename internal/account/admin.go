@@ -202,6 +202,8 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.DeleteUserEmails(ctx, userID),
 		q.DeleteUserSSHKeys(ctx, userID),
 		q.DeleteUserTokens(ctx, userID),
+		q.DeleteUserMachines(ctx, userID),
+		q.DeleteUserMachineLogins(ctx, &userID),
 		q.SetProfile(ctx, dbq.SetProfileParams{ID: userID}),
 		q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{ID: userID}),
 		q.DeleteAvatar(ctx, userID),

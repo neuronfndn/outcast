@@ -480,7 +480,7 @@ func RepoShell(p Page, n RepoNav, body templ.Component) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<p class=\"caption\">Over HTTPS, use an <a href=\"/-/settings\">access token</a> as the password.</p></div></details>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<p class=\"caption\">Over HTTPS, sign this computer in once with <code>outcast login</code>, or use an <a href=\"/-/settings#tokens\">access token</a> as the password.</p></div></details>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

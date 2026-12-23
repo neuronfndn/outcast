@@ -3,6 +3,9 @@
 A Git forge made of independent servers. One server is a **Cast**. This is an
 early alpha: accounts, repositories, a code browser, push requests and stacks.
 
+There are two programs: `cast` is the server, and `outcast` is for the people
+who use one.
+
 ## Run a Cast
 
 You need Go 1.27 to build it and Git 2.43 or later on the server.
@@ -26,11 +29,41 @@ Settings come from a TOML file (`-config`), and `CAST_*` variables override
 it. [`internal/config`](internal/config/config.go) lists all of them. Git over
 SSH listens on port 2222 unless you change it.
 
+## Use a Cast
+
+Put `outcast` on your computer and sign in once:
+
+    make install                    # to ~/.local/bin; PREFIX=... for elsewhere
+    outcast login cast.example.com
+
+The browser opens and asks for your passkey. From then on `git clone`, `pull`
+and `push` over HTTPS just work. On a machine without a browser, it shows a code
+to type in on another device. Your settings on the Cast list every machine, with
+a button to sign it out.
+
+    outcast push      # push this branch and open a push request
+    outcast status    # where this machine is signed in
+    outcast logout
+
+`make install` also adds the short name `oc`, unless something else has it, such
+as OpenShift. `make clients` builds the program for macOS, Linux and Windows.
+Servers and scripts use an access token from the settings instead.
+
+[How signing in works](docs/sign-in.md)
+
 ## Push requests and stacks
 
 Push a branch, then choose "Push requests" on the repo page. A branch is one
 ordinary push request, or, if each commit is a change of its own, a stack with
 one push request per commit. (Other forges say "pull request".)
+
+Or open it while you push. `outcast push` does this, and so does plain Git:
+
+    git push -o title="Fix the login bug" origin my-branch
+
+The options are `push-request` (title and description from the commit), `title`,
+`description` (once per line), `into` (a branch), `repo` (another repo that this
+one was forked from) and `stack`.
 
 A stack recognises a change after you amend, reorder or rebase it by its change
 ID. Jujutsu adds one by itself. For plain Git, install the hook that every Cast

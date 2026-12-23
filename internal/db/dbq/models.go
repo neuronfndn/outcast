@@ -193,6 +193,43 @@ type Logo struct {
 	Data []byte
 }
 
+type Machine struct {
+	ID           string
+	UserID       string
+	Name         string
+	Client       string
+	Scope        string
+	RefreshHash  string
+	PreviousHash *string
+	RenewedAt    int64
+	InUse        int64
+	CreatedAt    int64
+	LastUsedAt   *int64
+	ExpiresAt    int64
+}
+
+type MachineLogin struct {
+	Hash        string
+	UserCode    *string
+	Client      string
+	Name        string
+	Scope       string
+	Address     string
+	RedirectUri string
+	Challenge   string
+	State       string
+	UserID      *string
+	MachineID   *string
+	CreatedAt   int64
+	ExpiresAt   int64
+}
+
+type MachineToken struct {
+	Hash      string
+	MachineID string
+	ExpiresAt int64
+}
+
 type Member struct {
 	OrgID      string
 	UserID     string

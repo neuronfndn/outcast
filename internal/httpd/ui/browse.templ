@@ -100,7 +100,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 						<div class="menu-body clone">
 							@copyField("SSH", n.Clone.SSH)
 							@copyField("HTTPS", n.Clone.HTTP)
-							<p class="caption">Over HTTPS, use an <a href="/-/settings">access token</a> as the password.</p>
+							<p class="caption">Over HTTPS, sign this computer in once with <code>outcast login</code>, or use an <a href="/-/settings#tokens">access token</a> as the password.</p>
 						</div>
 					</details>
 					@accountMenu(p)

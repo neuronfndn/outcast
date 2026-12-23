@@ -44,6 +44,8 @@ type Manager struct {
 	log      *slog.Logger
 	wake     func()
 
+	onOptions func(ctx context.Context, a Actor, r *Repo, moved []RefUpdate, options []string) string
+
 	mu     sync.Mutex
 	active map[string]bool // IDs of pushes running in this process
 

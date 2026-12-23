@@ -89,8 +89,10 @@ templ Codes(codes []string) {
 	<p><a href="/-/settings">Done</a></p>
 }
 
-templ Login() {
-	@passkeyForm("/-/login", "get", "Sign in with a passkey")
+templ Login(next string) {
+	@passkeyForm("/-/login", "get", "Sign in with a passkey") {
+		<input type="hidden" name="next" value={ next }/>
+	}
 	<p><a href="/-/recover">Lost your passkey?</a></p>
 }
 

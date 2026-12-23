@@ -48,13 +48,24 @@ func (m *Manager) Serve(ctx context.Context, a Actor, r *Repo, svc Service, s St
 		Before: func(ctx context.Context, u []RefUpdate, incoming int64) error {
 			return m.beforePush(ctx, a, r.ID, pushID, u, incoming, "")
 		},
-		After: func(ctx context.Context, u []RefUpdate) error { return m.finishPush(ctx, pushID, u, nil) },
+		After: func(ctx context.Context, u []RefUpdate, options []string) (string, error) {
+			if err := m.finishPush(ctx, pushID, u, nil); err != nil || len(options) == 0 || m.onOptions == nil {
+				return "", err
+			}
+			return m.onOptions(ctx, a, r, u, options), nil
+		},
 	}, s)
 	// Usually After has already closed the intent and this finds nothing.
 	if serr := m.settle(context.WithoutCancel(ctx), pushID, true); serr != nil {
 		m.log.Error("settle push", "push", pushID, "err", serr)
 	}
 	return err
+}
+
+// OnOptions sets what reads the options of git push -o. It runs while the
+// person who pushed still waits, and answers with a note for them.
+func (m *Manager) OnOptions(fn func(ctx context.Context, a Actor, r *Repo, moved []RefUpdate, options []string) string) {
+	m.onOptions = fn
 }
 
 func (m *Manager) setActive(pushID string, on bool) {

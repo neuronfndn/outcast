@@ -60,20 +60,26 @@ func (s *Service) tips(ctx context.Context, repoID, from, source, target string)
 	return sourceTip, targetTip, nil
 }
 
+// following finds the open push request or stack that follows a branch.
+func (s *Service) following(ctx context.Context, repoID, from, source string) ([]dbq.Pull, []dbq.Stack, error) {
+	q := s.db.Read()
+	pulls, err := q.OpenPullsFrom(ctx, dbq.OpenPullsFromParams{RepoID: repoID, SourceRepo: from, Source: source})
+	if err != nil {
+		return nil, nil, err
+	}
+	stacks, err := q.OpenStacksFrom(ctx, dbq.OpenStacksFromParams{RepoID: repoID, SourceRepo: from, Source: source})
+	return pulls, stacks, err
+}
+
 // free fails if an open pull request or stack already follows a branch. One
 // push must never mean two things.
 func (s *Service) free(ctx context.Context, repoID, from, source string) error {
-	q := s.db.Read()
-	pulls, err := q.OpenPullsFrom(ctx, dbq.OpenPullsFromParams{RepoID: repoID, SourceRepo: from, Source: source})
+	pulls, stacks, err := s.following(ctx, repoID, from, source)
 	if err != nil {
 		return err
 	}
 	if len(pulls) > 0 {
 		return fail.Invalidf("#%d is already open for the branch %s. Pushes to the branch update it.", pulls[0].Number, source)
-	}
-	stacks, err := q.OpenStacksFrom(ctx, dbq.OpenStacksFromParams{RepoID: repoID, SourceRepo: from, Source: source})
-	if err != nil {
-		return err
 	}
 	if len(stacks) > 0 {
 		return fail.Invalidf("A stack is already open for the branch %s. Pushes to the branch update it.", source)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,7 @@ const (
 	Post = "post-receive"
 
 	MaxRequest = 8 << 20
+	MaxOptions = 1000 // long descriptions take one for each line
 )
 
 // Script is the body of each hook file.
@@ -37,14 +39,16 @@ type Request struct {
 	Token      string
 	Quarantine string
 	Updates    []Update
+	Options    []string // from git push -o
 }
 
 type Response struct {
 	Error string
+	Note  string // for the person who pushes
 }
 
 // Run is the client side: "cast hook <name>".
-func Run(name string, stdin io.Reader, getenv func(string) string) error {
+func Run(name string, stdin io.Reader, out io.Writer, getenv func(string) string) error {
 	if name != Pre && name != Post {
 		return fmt.Errorf("unknown hook %q", name)
 	}
@@ -63,6 +67,13 @@ func Run(name string, stdin io.Reader, getenv func(string) string) error {
 	if err := sc.Err(); err != nil {
 		return err
 	}
+	if n, _ := strconv.Atoi(getenv("GIT_PUSH_OPTION_COUNT")); n > MaxOptions {
+		return fmt.Errorf("a push can have up to %d options", MaxOptions)
+	} else {
+		for i := range n {
+			req.Options = append(req.Options, getenv("GIT_PUSH_OPTION_"+strconv.Itoa(i)))
+		}
+	}
 	conn, err := net.DialTimeout("unix", getenv(EnvSocket), 10*time.Second)
 	if err != nil {
 		return errors.New("the server is not reachable")
@@ -75,6 +86,9 @@ func Run(name string, stdin io.Reader, getenv func(string) string) error {
 	var res Response
 	if err := json.NewDecoder(conn).Decode(&res); err != nil {
 		return errors.New("the server did not answer")
+	}
+	if res.Note != "" {
+		fmt.Fprintln(out, res.Note)
 	}
 	if res.Error != "" {
 		return errors.New(res.Error)

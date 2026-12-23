@@ -128,10 +128,11 @@ func (s *Server) signupFinish(c *reqCtx) error {
 }
 
 func (s *Server) loginPage(c *reqCtx) error {
+	next := safeNext(c.r.FormValue("next"))
 	if c.sess != nil {
-		return c.redirect("/")
+		return c.redirect(next)
 	}
-	return s.render(c, "Sign in", ui.Login())
+	return s.render(c, "Sign in", ui.Login(next))
 }
 
 func (s *Server) loginBegin(c *reqCtx) error {
@@ -153,7 +154,7 @@ func (s *Server) loginFinish(c *reqCtx) error {
 	}
 	s.setCookie(c.w, ceremonyCookie, "", 0)
 	s.setCookie(c.w, sessionCookie, sess, 30*24*time.Hour)
-	return writeJSON(c.w, 200, map[string]string{"next": "/"})
+	return writeJSON(c.w, 200, map[string]string{"next": safeNext(in.Next)})
 }
 
 func (s *Server) logout(c *reqCtx) error {
@@ -265,7 +266,7 @@ func (s *Server) reauthFinish(c *reqCtx) error {
 
 func (s *Server) settingsPage(c *reqCtx) error {
 	uid := c.sess.User.ID
-	v := ui.Settings{User: c.sess.User, Mail: s.Accounts.MailEnabled()}
+	v := ui.Settings{User: c.sess.User, Mail: s.Accounts.MailEnabled(), Host: ui.HostOf(s.Config.PublicURL)}
 	var err error
 	if v.Passkeys, err = s.Accounts.Passkeys(c.ctx(), uid); err != nil {
 		return err
@@ -277,6 +278,9 @@ func (s *Server) settingsPage(c *reqCtx) error {
 		return err
 	}
 	if v.Tokens, err = s.Accounts.Tokens(c.ctx(), uid); err != nil {
+		return err
+	}
+	if v.Machines, err = s.Accounts.Machines(c.ctx(), uid); err != nil {
 		return err
 	}
 	if v.Emails, err = s.Accounts.Emails(c.ctx(), uid); err != nil {
@@ -333,6 +337,10 @@ func (s *Server) tokenAdd(c *reqCtx) error {
 
 func (s *Server) tokenRemove(c *reqCtx) error {
 	return c.then(s.Accounts.RevokeToken(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#tokens")
+}
+
+func (s *Server) machineRemove(c *reqCtx) error {
+	return c.then(s.Accounts.RemoveMachine(c.ctx(), c.sess, c.r.PathValue("id")), "/-/settings#machines")
 }
 
 func (s *Server) emailAdd(c *reqCtx) error {

@@ -191,6 +191,7 @@ func (s *Service) audit(ctx context.Context, q *dbq.Queries, sess *Session, acti
 func (s *Service) Prune(ctx context.Context) error {
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
 		now := s.unix()
-		return errors.Join(q.PruneSessions(ctx, now), q.PruneCeremonies(ctx, now), q.PruneLinks(ctx, now))
+		return errors.Join(q.PruneSessions(ctx, now), q.PruneCeremonies(ctx, now), q.PruneLinks(ctx, now),
+			q.PruneMachineLogins(ctx, now), q.PruneMachineTokens(ctx, now), q.PruneMachines(ctx, now))
 	})
 }

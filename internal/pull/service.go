@@ -55,6 +55,7 @@ type Service struct {
 	store    repo.Store
 	settings *settings.Store
 	host     string
+	base     string // address of this Cast
 	log      *slog.Logger
 	wake     func()
 	locks    locks
@@ -62,7 +63,7 @@ type Service struct {
 }
 
 func New(d *db.DB, repos *repo.Manager, store repo.Store, st *settings.Store, cfg *config.Config, log *slog.Logger, wake func()) *Service {
-	return &Service{db: d, repos: repos, store: store, settings: st, host: cfg.Host(), log: log, wake: wake,
+	return &Service{db: d, repos: repos, store: store, settings: st, host: cfg.Host(), base: cfg.PublicURL, log: log, wake: wake,
 		locks: locks{m: map[string]*lock{}}, cache: cache.New(32 << 20)}
 }
 

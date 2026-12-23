@@ -1,0 +1,101 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/account"
+	"time"
+)
+
+// machineCard describes a program that wants to sign in. The name comes from the program,
+// so it is shown as a claim, and never decides anything.
+templ machineCard(r account.MachineRequest, username string) {
+	<ul class="group">
+		<li class="setting-row">
+			@icon("laptop")
+			<div>
+				<strong>{ r.Name }</strong>
+				<small>The name that the machine gave itself. It asks through { r.Program() }.</small>
+			</div>
+		</li>
+		if r.Address != "" {
+			<li class="setting-row">
+				@icon("globe")
+				<div>
+					<strong>{ r.Address }</strong>
+					<small>The address it asks from, since { time.Unix(r.CreatedAt, 0).UTC().Format("15:04") } UTC.</small>
+				</div>
+			</li>
+		}
+		<li class="setting-row">
+			@icon("person")
+			<div>
+				<strong>{ username }</strong>
+				<small>The account it gets into. That is you.</small>
+			</div>
+		</li>
+		<li class="setting-row">
+			@icon("push")
+			<div>
+				if r.Scope == account.ScopeWrite {
+					<strong>Read and push</strong>
+					<small>In every repo that you can, private ones too. It cannot change your account or settings.</small>
+				} else {
+					<strong>Read</strong>
+					<small>Every repo that you can, private ones too. It cannot push or change anything.</small>
+				}
+			</div>
+		</li>
+	</ul>
+}
+
+templ answers() {
+	<div class="dialog-actions">
+		<button class="btn" name="answer" value="deny">Refuse</button>
+		<button class="btn btn-active" name="answer" value="allow">Sign it in</button>
+	</div>
+}
+
+templ Authorize(r account.MachineRequest, username, state string) {
+	<div class="narrow">
+		<p>A program on this computer wants to use Git as you. Only continue if you just started it.</p>
+		@machineCard(r, username)
+		<form method="post" action="/-/oauth/authorize">
+			<input type="hidden" name="client_id" value={ r.Client }/>
+			<input type="hidden" name="machine" value={ r.Name }/>
+			<input type="hidden" name="scope" value={ r.Scope }/>
+			<input type="hidden" name="redirect_uri" value={ r.RedirectURI }/>
+			<input type="hidden" name="code_challenge" value={ r.Challenge }/>
+			<input type="hidden" name="state" value={ state }/>
+			@answers()
+		</form>
+	</div>
+}
+
+templ DeviceCode() {
+	<div class="narrow">
+		<p>Type the code that the other machine shows you.</p>
+		<form method="post" action="/-/device">
+			<p><label>Code <input class="field" name="code" required autofocus maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK"/></label></p>
+			<p><button class="btn btn-active">Continue</button></p>
+		</form>
+	</div>
+}
+
+templ DeviceAsk(r account.MachineRequest, username, code string) {
+	<div class="narrow">
+		<p class="is-warning"><strong>Did someone send you this code? Then refuse.</strong> Whoever has the other machine gets into your account.</p>
+		@machineCard(r, username)
+		<form method="post" action="/-/device/answer">
+			<input type="hidden" name="code" value={ code }/>
+			@answers()
+		</form>
+	</div>
+}
+
+templ MachineDone(allowed bool) {
+	if allowed {
+		<p>That machine is signed in. You can close this page and go back to it.</p>
+		<p>Sign it out at any time in <a href="/-/settings#machines">your settings</a>.</p>
+	} else {
+		<p>Refused. That machine did not get into your account.</p>
+	}
+}

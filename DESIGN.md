@@ -187,6 +187,12 @@ Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
 - Choices with consequences are `.option` cards with an explanation, not dropdowns.
 - Times read like "2 hours ago"; after 30 days they are dates.
 - Dialogs are `popover` elements, so they need no script. Scripts only grey out Save until something changed and mark the current menu entry.
+- **Machines** come before access tokens: one row for each computer that is signed in, with a laptop icon and "Sign out".
+
+### Signing a machine in
+
+- `/-/oauth/authorize` and `/-/device` show one card (`machines.templ`): the name of the machine, where it asks from, the account, and what it may do. The name comes from the program, so the text says so.
+- Two equal buttons, "Refuse" and "Sign it in". The page for codes starts with a warning in the warning color.
 
 ## Admin pages
 

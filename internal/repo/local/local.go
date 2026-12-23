@@ -70,6 +70,7 @@ const gitconfig = `# Written by Outcast at every start. Changes are lost.
 	badTimezone = ignore
 [receive]
 	autogc = false
+	advertisePushOptions = true
 [receive "fsck"]
 	zeroPaddedFilemode = ignore
 	missingSpaceBeforeDate = ignore

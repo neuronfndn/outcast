@@ -131,6 +131,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	}
 	a.repos = repo.New(a.db, a.store, st, a.accounts, log, func() { a.bus.Wake() })
 	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
+	a.repos.OnOptions(a.pulls.FromPush)
 	profiles := profile.New(a.db, a.store)
 	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
 	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, a.bus.Wake)

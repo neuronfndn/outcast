@@ -71,6 +71,7 @@ type limits struct {
 	signup, login, recover, address, badToken *ratelimit.Limiter
 	write                                     *ratelimit.Limiter // per user: every form they send
 	mails                                     *ratelimit.Limiter // per user: to addresses they typed in
+	device, token                             *ratelimit.Limiter // programs that sign in
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
 }
 
@@ -83,6 +84,8 @@ func newLimits() limits {
 		badToken: ratelimit.New(30, 5*time.Second),
 		write:    ratelimit.New(60, 2*time.Second),
 		mails:    ratelimit.New(10, 30*time.Minute),
+		device:   ratelimit.New(20, 30*time.Second),
+		token:    ratelimit.New(120, 500*time.Millisecond),
 		compare:  ratelimit.New(120, 500*time.Millisecond),
 	}
 }
@@ -123,7 +126,7 @@ func (s *Server) Handler() http.Handler {
 	s.repoRoutes(repos)
 
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/-/") {
+		if strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == oauthMetadata {
 			sys.ServeHTTP(w, r)
 			return
 		}
@@ -156,6 +159,18 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/passkeys/begin", s.api(s.signedIn(s.passkeyBegin)))
 	m.HandleFunc("POST /-/passkeys/finish", s.api(s.signedIn(s.passkeyFinish)))
 
+	m.HandleFunc("GET "+oauthMetadata, s.oauthMetadata)
+	m.HandleFunc("GET /-/oauth/authorize", s.page(s.authorizePage))
+	m.HandleFunc("POST /-/oauth/authorize", s.user(s.authorize))
+	m.HandleFunc("GET /-/oauth/done", s.page(s.oauthDone))
+	m.HandleFunc("POST /-/oauth/device_authorization", s.oauth(s.limits.device, s.oauthDevice))
+	m.HandleFunc("POST /-/oauth/token", s.oauth(s.limits.token, s.oauthToken))
+	m.HandleFunc("POST /-/oauth/revoke", s.oauth(s.limits.token, s.oauthRevoke))
+	m.HandleFunc("GET /-/oauth/me", s.oauth(s.limits.token, s.oauthMe))
+	m.HandleFunc("GET /-/device", s.user(s.devicePage))
+	m.HandleFunc("POST /-/device", s.user(s.deviceAsk))
+	m.HandleFunc("POST /-/device/answer", s.user(s.deviceAnswer))
+
 	m.HandleFunc("GET /-/reauth", s.user(s.reauthPage))
 	m.HandleFunc("POST /-/reauth/begin", s.api(s.signedIn(s.reauthBegin)))
 	m.HandleFunc("POST /-/reauth/finish", s.api(s.signedIn(s.reauthFinish)))
@@ -186,6 +201,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/settings/keys/{id}/remove", s.user(s.keyRemove))
 	m.HandleFunc("POST /-/settings/tokens", s.user(s.tokenAdd))
 	m.HandleFunc("POST /-/settings/tokens/{id}/remove", s.user(s.tokenRemove))
+	m.HandleFunc("POST /-/settings/machines/{id}/remove", s.user(s.machineRemove))
 	m.HandleFunc("POST /-/settings/emails", s.user(s.emailAdd))
 	m.HandleFunc("POST /-/settings/emails/{id}/remove", s.user(s.emailRemove))
 	m.HandleFunc("GET /-/verify-email/{code}", s.user(s.verifyPage))
@@ -359,8 +375,11 @@ func safeNext(p string) string {
 func (s *Server) recovering(h handler) http.HandlerFunc {
 	return s.page(func(c *reqCtx) error {
 		if c.sess == nil {
-			http.Redirect(c.w, c.r, "/-/login", http.StatusSeeOther)
-			return nil
+			to := "/-/login"
+			if c.r.Method == http.MethodGet {
+				to += "?next=" + url.QueryEscape(c.r.URL.RequestURI())
+			}
+			return c.redirect(to)
 		}
 		return h(c)
 	})
@@ -501,21 +520,21 @@ func (c *reqCtx) redirect(to string) error {
 	return nil
 }
 
-func csp(style string) string {
-	return "default-src 'none'; script-src 'self'; style-src " + style + "; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+func csp(style, form string) string {
+	return "default-src 'none'; script-src 'self'; style-src " + style + "; img-src 'self'; font-src 'self'; connect-src 'self'; form-action " + form + "; frame-ancestors 'none'; base-uri 'none'"
 }
 
 // allowInlineStyles is for pages with the code viewer, which sets its colors
 // that way. Scripts, images and connections stay limited to this Cast, so
 // styles have nowhere to send data.
 func (s *Server) allowInlineStyles(c *reqCtx) {
-	c.w.Header().Set("Content-Security-Policy", csp("'self' 'unsafe-inline'"))
+	c.w.Header().Set("Content-Security-Policy", csp("'self' 'unsafe-inline'", "'self'"))
 }
 
 func secure(https bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", csp("'self'"))
+		h.Set("Content-Security-Policy", csp("'self'", "'self'"))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")

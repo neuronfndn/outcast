@@ -86,7 +86,8 @@ func (s *Store) answer(c net.Conn) {
 		return
 	}
 	var res hook.Response
-	if err := s.hook(req); err != nil {
+	var err error
+	if res.Note, err = s.hook(req); err != nil {
 		var inv fail.Invalid
 		if errors.As(err, &inv) {
 			res.Error = inv.Error()
@@ -98,12 +99,12 @@ func (s *Store) answer(c net.Conn) {
 	json.NewEncoder(c).Encode(res)
 }
 
-func (s *Store) hook(req hook.Request) error {
+func (s *Store) hook(req hook.Request) (note string, err error) {
 	s.mu.Lock()
 	p := s.pushes[req.Token]
 	s.mu.Unlock()
 	if p == nil {
-		return errors.New("unknown hook token")
+		return "", errors.New("unknown hook token")
 	}
 	updates := make([]repo.RefUpdate, len(req.Updates))
 	for i, u := range req.Updates {
@@ -111,17 +112,16 @@ func (s *Store) hook(req hook.Request) error {
 	}
 	if req.Hook == hook.Post {
 		// Refs have moved, so record that even if the client is gone.
-		return p.After(context.WithoutCancel(p.ctx), updates)
+		return p.After(context.WithoutCancel(p.ctx), updates, req.Options)
 	}
 	var incoming int64
 	if req.Quarantine != "" {
 		if !strings.HasPrefix(filepath.Clean(req.Quarantine), p.dir+string(filepath.Separator)) {
-			return errors.New("quarantine outside the repo")
+			return "", errors.New("quarantine outside the repo")
 		}
-		var err error
 		if incoming, err = dirSize(p.ctx, req.Quarantine); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return p.Before(p.ctx, updates, incoming)
+	return "", p.Before(p.ctx, updates, incoming)
 }

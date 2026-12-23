@@ -153,8 +153,13 @@ func (s *Service) RevokeToken(ctx context.Context, sess *Session, tokenID string
 	})
 }
 
-// UserForToken finds the active user a token belongs to, and its scope.
+// UserForToken finds the active user a token belongs to, and its scope. It
+// takes access tokens that people made and those of signed-in machines.
 func (s *Service) UserForToken(ctx context.Context, secret string) (dbq.User, string, error) {
+	if strings.HasPrefix(secret, loginPrefix) {
+		u, m, err := s.MachineForToken(ctx, secret)
+		return u, m.Scope, err
+	}
 	if !strings.HasPrefix(secret, tokenPrefix) {
 		return dbq.User{}, "", fail.ErrNotFound
 	}
