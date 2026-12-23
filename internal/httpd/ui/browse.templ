@@ -177,10 +177,23 @@ templ RepoEmpty(r *repo.Repo, u CloneURLs) {
 	}
 }
 
-templ RepoCode(r *repo.Repo, v *browse.View, view string, blame []browse.Blamed) {
+templ latestCommit(r *repo.Repo, l Latest) {
+	<div class="latest">
+		@face(l.By)
+		if l.Known {
+			<a class="latest-by" href={ templ.URL(profileURL(l.By.Name)) }>{ l.By.Name }</a>
+		} else {
+			<span class="latest-by">{ l.By.Name }</span>
+		}
+		<a class="clip" href={ commitURL(r, l.Commit.OID) } title={ subjectOr(l.Commit) }>{ subjectOr(l.Commit) }</a>
+	</div>
+}
+
+templ RepoCode(r *repo.Repo, v *browse.View, latest Latest, view string, blame []browse.Blamed) {
 	<div class="subbar">
 		@branchPicker(r, v.Branches, v.Branch.Name, func(b string) templ.SafeURL { return fileURL(r, b, "") })
-		<a href={ commitsURL(r, v.Branch.Name, 1) }>
+		@latestCommit(r, latest)
+		<a class="subbar-commits" href={ commitsURL(r, v.Branch.Name, 1) }>
 			@icon("commits")
 			Commits
 		</a>

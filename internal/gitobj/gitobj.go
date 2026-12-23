@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -164,6 +165,12 @@ func (c Commit) Committer() string { return nameIn(c.Get("committer")) }
 func nameIn(ident string) string {
 	n, _, _ := strings.Cut(ident, " <")
 	return strings.ToValidUTF8(n, "\uFFFD")
+}
+
+// Key stays the same when a commit is rebased or merged.
+func (c Commit) Key() string {
+	sum := sha256.Sum256([]byte(c.Get("author") + "\n" + c.Subject()))
+	return hex.EncodeToString(sum[:12])
 }
 
 // When is the commit date, or zero if it makes no sense.

@@ -311,6 +311,29 @@ func (q *Queries) PullByNumber(ctx context.Context, arg PullByNumberParams) (Pul
 	return i, err
 }
 
+const pullMergedAs = `-- name: PullMergedAs :one
+SELECT author_id, merged_by FROM pulls
+WHERE repo_id = ? AND number = ? AND state = 'merged' AND CAST(json_extract(data, '$.MergedAs') AS TEXT) = CAST(?3 AS TEXT)
+`
+
+type PullMergedAsParams struct {
+	RepoID string
+	Number int64
+	Oid    string
+}
+
+type PullMergedAsRow struct {
+	AuthorID string
+	MergedBy string
+}
+
+func (q *Queries) PullMergedAs(ctx context.Context, arg PullMergedAsParams) (PullMergedAsRow, error) {
+	row := q.db.QueryRowContext(ctx, pullMergedAs, arg.RepoID, arg.Number, arg.Oid)
+	var i PullMergedAsRow
+	err := row.Scan(&i.AuthorID, &i.MergedBy)
+	return i, err
+}
+
 const pullProblem = `-- name: PullProblem :one
 SELECT message FROM pull_problems WHERE repo_id = ? AND object_id = ?
 `
@@ -754,4 +777,24 @@ func (q *Queries) UserNames(ctx context.Context, ids []string) ([]UserNamesRow, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const wroteCommit = `-- name: WroteCommit :one
+SELECT x.user_id FROM contributions x JOIN repos r ON r.id = x.repo_id
+WHERE x.key = ?1 AND (x.repo_id = ?2 OR (x.repo_id = ?3 AND r.private = 0 AND r.state = 'active'))
+LIMIT 1
+`
+
+type WroteCommitParams struct {
+	Key      string
+	RepoID   string
+	ParentID string
+}
+
+// The work in a fork is counted in the repo it came from.
+func (q *Queries) WroteCommit(ctx context.Context, arg WroteCommitParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, wroteCommit, arg.Key, arg.RepoID, arg.ParentID)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
 }

@@ -128,6 +128,14 @@ func day(t time.Time) string {
 
 func commitURL(r *repo.Repo, oid string) templ.SafeURL { return repoURL(r, "/commit/"+oid) }
 
+// Latest is the newest commit on a branch. By is an account if it is Known, or
+// else only the name in the commit, which can be anything.
+type Latest struct {
+	Commit gitobj.Commit
+	By     pull.Person
+	Known  bool
+}
+
 // Day is a run of commits from the same day.
 type Day struct {
 	Day     string

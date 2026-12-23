@@ -130,7 +130,12 @@
 /* Code: file list and content */
 .subbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 44px; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .subbar > a, .subbar summary, .page-head .menu > summary { display: flex; align-items: center; gap: 8px; max-width: 60vw; color: var(--on-surface); font-size: 14px; text-decoration: none; }
-.subbar > :first-child + a { margin-left: auto; }
+.subbar > :not(.latest) { flex: none; }
+.latest { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.latest .avatar { width: 22px; height: 22px; font-size: 11px; }
+.latest a { color: var(--quiet); text-decoration: none; }
+.latest a:hover { color: var(--on-surface); text-decoration: underline; }
+.latest .latest-by { overflow: hidden; flex: none; max-width: 12em; color: var(--on-surface); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .subbar .icon { width: 16px; height: 16px; color: var(--quiet); }
 .files { background: var(--side); }
 .files h2 { margin: 0; padding: 14px 20px 8px; color: var(--on-surface); font-size: 15px; font-weight: 600; }
@@ -671,6 +676,10 @@ img.avatar { object-fit: cover; }
 	.filter input { flex-basis: 100%; }
 	.filter select { flex: 1; }
 	.setting-row { flex-wrap: wrap; padding: 14px 16px; }
+	.subbar:has(.latest) { flex-wrap: wrap; justify-content: flex-start; gap: 0 16px; height: auto; }
+	.subbar:has(.latest) > :not(.latest, details), .subbar:has(.latest) summary { min-height: 44px; }
+	.subbar > .latest { flex: 1 0 100%; order: 1; padding: 2px 0 12px; }
+	.subbar > .subbar-commits { margin-left: auto; }
 	.setting-row > :is(div, label):not(.setting-control, .dialog) { flex-basis: 55%; }
 	.setting-control { width: 100%; }
 	.page .setting-row > :is(div.tags, div.amount) { flex-basis: auto; }

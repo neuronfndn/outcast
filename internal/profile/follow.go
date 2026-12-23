@@ -2,9 +2,7 @@ package profile
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path"
@@ -121,8 +119,7 @@ func (s *Service) count(ctx context.Context, repoID, userID string, u repo.RefUp
 			if at.After(now) {
 				at = now
 			}
-			sum := sha256.Sum256([]byte(c.Get("author") + "\n" + c.Subject()))
-			rows = append(rows, dbq.AddContributionParams{RepoID: repoID, Key: hex.EncodeToString(sum[:12]), UserID: userID, AuthoredAt: at.Unix()})
+			rows = append(rows, dbq.AddContributionParams{RepoID: repoID, Key: c.Key(), UserID: userID, AuthoredAt: at.Unix()})
 		}
 	}
 	if len(rows) == 0 {

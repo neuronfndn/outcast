@@ -202,6 +202,11 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 		}
 		return s.renderRepo(c, r, ui.TabCode, r.Path(), ui.RepoEmpty(r, s.clone(r)))
 	}
+	by, known, err := s.Pulls.Wrote(c.ctx(), r, v.Tip)
+	if err != nil {
+		return err
+	}
+	latest := ui.Latest{Commit: v.Tip, By: by, Known: known}
 	title := r.Path()
 	if v.Path != "" {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
@@ -212,13 +217,13 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 		if err != nil {
 			return err
 		}
-		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, "Blame · "+title, ui.RepoCode(r, v, view, lines))
+		return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, "Blame · "+title, ui.RepoCode(r, v, latest, view, lines))
 	}
 	source := view == "code"
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || source) {
 		s.allowInlineStyles(c)
 	}
-	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, view, nil))
+	return s.renderNav(c, ui.RepoNav{Repo: r, Tab: ui.TabCode, Clone: s.clone(r), Fill: true}, title, ui.RepoCode(r, v, latest, view, nil))
 }
 
 func (s *Server) repoCommits(c *reqCtx, r *repo.Repo) error {

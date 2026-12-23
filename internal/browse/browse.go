@@ -142,6 +142,7 @@ func (c *Content) Name() string { return path.Base(c.Path) }
 type View struct {
 	Branches []Branch // empty for a repo without commits
 	Branch   Branch
+	Tip      gitobj.Commit // the newest on Branch
 	Path     string
 	Folder   bool // Path is a folder
 	Rows     []Row
@@ -182,12 +183,16 @@ func (s *Service) open(ctx context.Context, r *repo.Repo, rest string) (*View, e
 	} else {
 		v.Branch = list[0]
 	}
-	root, err := cache.Through(s.cache, r.ID+" root "+v.Branch.OID, func() (string, int, error) {
+	v.Tip, err = cache.Through(s.cache, r.ID+" tip "+v.Branch.OID, func() (gitobj.Commit, int, error) {
 		c, err := s.commits(ctx, r.ID, []string{v.Branch.OID})
 		if err != nil {
-			return "", 0, err
+			return gitobj.Commit{}, 0, err
 		}
-		return c[0].Tree(), 40, nil
+		size := len(c[0].Message) + 200
+		for _, h := range c[0].Headers {
+			size += len(h.Key) + len(h.Value)
+		}
+		return c[0], size, nil
 	})
 	if err != nil {
 		return nil, err
@@ -197,7 +202,7 @@ func (s *Service) open(ctx context.Context, r *repo.Repo, rest string) (*View, e
 	if v.Path != "" {
 		parts = strings.Split(v.Path, "/")
 	}
-	entries, err := s.tree(ctx, r.ID, root)
+	entries, err := s.tree(ctx, r.ID, v.Tip.Tree())
 	if err != nil {
 		return nil, err
 	}
