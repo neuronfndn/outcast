@@ -331,6 +331,7 @@ type Repo struct {
 	Language         string
 	ParentID         string
 	RootID           string
+	BotsMerge        int64
 }
 
 type RepoAccess struct {
@@ -426,8 +427,9 @@ type User struct {
 	Avatar      string
 	ShowPrivate int64
 	VerifiedAt  *int64
-	Kind        string
 	IsModerator int64
+	Kind        string
+	OwnerID     *string
 }
 
 type ValidVouch struct {

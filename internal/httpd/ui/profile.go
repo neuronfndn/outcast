@@ -29,15 +29,18 @@ func OrgURL(name string) string { return "/-/orgs/" + name }
 
 // ownURL is where changes to a profile go.
 func ownURL(u dbq.User) string {
-	if u.Kind == "org" {
+	switch u.Kind {
+	case "org":
 		return OrgURL(u.Username)
+	case "bot":
+		return BotURL(u.Username)
 	}
 	return "/-/settings"
 }
 
 func editProfile(u dbq.User) string {
-	if u.Kind == "org" {
-		return OrgURL(u.Username) + "/settings"
+	if u.Kind != "person" {
+		return ownURL(u) + "/settings"
 	}
 	return "/-/settings#profile"
 }
@@ -244,7 +247,7 @@ func heights(v []int64, most int64) []int {
 func lastOf(m []profile.Month, n int) []profile.Month { return m[max(0, len(m)-n):] }
 
 func bioLabel(u dbq.User) string {
-	if u.Kind == "org" {
+	if u.Kind != "person" {
 		return "Description"
 	}
 	return "Bio"

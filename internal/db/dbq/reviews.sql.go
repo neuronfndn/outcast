@@ -72,7 +72,7 @@ func (q *Queries) SetReviewRule(ctx context.Context, arg SetReviewRuleParams) er
 
 const writersAmong = `-- name: WritersAmong :many
 SELECT DISTINCT a.user_id FROM repo_access a JOIN users u ON u.id = a.user_id
-WHERE a.repo_id = ?1 AND a.level >= 2 AND u.state = 'active' AND a.user_id IN (/*SLICE:users*/?)
+WHERE a.repo_id = ?1 AND a.level >= 2 AND u.state = 'active' AND u.kind = 'person' AND a.user_id IN (/*SLICE:users*/?)
 `
 
 type WritersAmongParams struct {
@@ -80,6 +80,7 @@ type WritersAmongParams struct {
 	Users  []string
 }
 
+// People only: what a bot thinks of a change decides nothing.
 // The slice must stay last: sqlc numbers what follows one wrongly.
 func (q *Queries) WritersAmong(ctx context.Context, arg WritersAmongParams) ([]string, error) {
 	query := writersAmong

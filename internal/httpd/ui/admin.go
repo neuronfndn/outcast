@@ -21,7 +21,7 @@ type pageGroup struct {
 var adminPages = []pageGroup{
 	{"Overview", false, []section{{"", "overview", "Health"}}},
 	{"Moderation", true, []section{{"/reports", "flag", "Reports"}}},
-	{"People", false, []section{{"/users", "person", "Users"}, {"/orgs", "people", "Organizations"}, {"/invites", "mail", "Invites"}, {"/staff", "shield", "Staff"}}},
+	{"People", false, []section{{"/users", "person", "Users"}, {"/orgs", "people", "Organizations"}, {"/bots", "bot", "Bots"}, {"/invites", "mail", "Invites"}, {"/staff", "shield", "Staff"}}},
 	{"Content", false, []section{{"/repos", "repo", "Repos"}, {"/announcements", "horn", "Announcements"}}},
 	{"Settings", false, []section{{"/settings", "settings", "General"}, {"/branding", "pencil", "Branding"}, {"/limits", "stack", "Limits"}, {"/features", "check", "Features"}}},
 	{"System", false, []section{{"/jobs", "clock", "Jobs"}, {"/backups", "folder", "Backups"}, {"/audit", "book", "Audit log"}}},
@@ -31,13 +31,18 @@ type choice struct{ ID, Label string }
 
 var (
 	userChoices  = []choice{{"", "All"}, {"suspended", "Suspended"}, {"verified", "Verified"}, {"limits", "Own limits"}}
+	botChoices   = userChoices[:2]
 	repoChoices  = []choice{{"", "All"}, {"largest", "Largest first"}, {"public", "Public"}, {"private", "Private"}, {"disabled", "Disabled"}}
 	auditChoices = []choice{{"", "Everything"}, {"user", "Users"}, {"repo", "Repos"}, {"report", "Reports"}, {"settings", "Settings"}, {"invite", "Invites"}, {"announcement", "Announcements"}, {"backup", "Backups"}, {"job", "Jobs"}, {"admin", "Admin links"}}
 )
 
-func usersPath(org bool) string {
-	if org {
+// UsersPath is the admin page with every account of a kind.
+func UsersPath(kind string) string {
+	switch kind {
+	case "org":
 		return "/orgs"
+	case "bot":
+		return "/bots"
 	}
 	return "/users"
 }

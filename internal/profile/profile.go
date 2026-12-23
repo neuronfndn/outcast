@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
@@ -41,15 +42,17 @@ type Profile struct {
 	dbq.User
 	Mine   bool // the viewer looks at their own, or owns the organization
 	Org    bool
+	BotOf  string // the owner, if this is a bot
 	Repos  []dbq.Repo
 	Cards  []Card  // the showcase
 	Months []Month // oldest first, ending with this one
 	Badge  badge.Badge
 	// How many people vouch for them, and who, unless the viewer is signed out.
-	Vouches  int
-	Vouchers []dbq.VouchersRow
-	CanVouch bool // the viewer is someone else and signed in
-	Vouched  bool // the viewer vouches for them
+	Vouches   int
+	Vouchers  []dbq.VouchersRow
+	CanVouch  bool // the viewer is someone else and signed in
+	CanReport bool
+	Vouched   bool // the viewer vouches for them
 
 	// Members of an organization, unless the viewer is signed out.
 	Members []dbq.MembersRow
@@ -86,6 +89,13 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	if p.Repos, err = q.ProfileRepos(ctx, dbq.ProfileReposParams{OwnerID: u.ID, Viewer: viewer.UserID}); err != nil {
 		return nil, err
 	}
+	if u.Kind == "bot" {
+		b, mine, err := account.FindBot(ctx, q, viewer.UserID, u.Username)
+		if err != nil {
+			return nil, err // also when the owner is suspended
+		}
+		p.BotOf, p.Mine = b.Owner.Username, mine && !viewer.Anonymous()
+	}
 	if viewer.Anonymous() && len(p.Repos) == 0 {
 		return nil, fail.ErrNotFound
 	}
@@ -95,8 +105,9 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	p.Vouches, p.Badge = len(vouchers), badge.Of(u.Kind, u.VerifiedAt, int64(len(vouchers)))
 	if !viewer.Anonymous() { // who has an account is not for everyone to know
-		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine, slices.ContainsFunc(vouchers, func(v dbq.VouchersRow) bool { return v.ID == viewer.UserID })
+		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine && p.BotOf == "", slices.ContainsFunc(vouchers, func(v dbq.VouchersRow) bool { return v.ID == viewer.UserID })
 	}
+	p.CanReport = !viewer.Anonymous() && !p.Mine
 	member := false
 	if p.Org && !viewer.Anonymous() {
 		all, err := q.Members(ctx, u.ID)
@@ -246,6 +257,9 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 		}
 		if u.ID == by {
 			return fail.Invalid("You cannot vouch for yourself.")
+		}
+		if on && u.Kind == "bot" {
+			return fail.Invalid("People vouch for people and organizations, not for bots.")
 		}
 		if on && u.Kind == "org" {
 			if m, err := q.MemberOf(ctx, dbq.MemberOfParams{OrgID: u.ID, UserID: by}); err == nil && m.AcceptedAt != nil {

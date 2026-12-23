@@ -1,4 +1,5 @@
-// Package badge decides who has a checkmark beside their name.
+// Package badge decides who has a checkmark, or the label of a bot, beside
+// their name.
 package badge
 
 import "strings"
@@ -10,6 +11,7 @@ const (
 	Vouched  Badge = "vouched"  // by enough people on this Cast
 	Verified Badge = "verified" // by an admin
 	Org      Badge = "org"      // an organization verified by an admin
+	Bot      Badge = "bot"      // a program: a label, not a checkmark
 )
 
 // Needed is how many people have to vouch for someone.
@@ -19,6 +21,8 @@ const Needed = 10
 // people vouch for them.
 func Of(kind string, verifiedAt *int64, vouches int64) Badge {
 	switch {
+	case kind == "bot":
+		return Bot
 	case verifiedAt != nil && kind == "org":
 		return Org
 	case verifiedAt != nil:

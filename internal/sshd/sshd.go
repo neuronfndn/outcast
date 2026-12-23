@@ -182,7 +182,7 @@ func (s *Server) serve(ctx context.Context, raw net.Conn) {
 			case busy <- 1:
 			case <-ctx.Done():
 			}
-			s.session(ctx, key, ch, reqs)
+			s.session(ctx, sc.User(), key, ch, reqs)
 			select {
 			case busy <- -1:
 			case <-ctx.Done():
@@ -231,7 +231,7 @@ func watch(ctx context.Context, cancel func(), sc *ssh.ServerConn, busy <-chan i
 	}
 }
 
-func (s *Server) session(ctx context.Context, key ssh.PublicKey, ch ssh.Channel, reqs <-chan *ssh.Request) {
+func (s *Server) session(ctx context.Context, username string, key ssh.PublicKey, ch ssh.Channel, reqs <-chan *ssh.Request) {
 	defer ch.Close()
 	protocol := ""
 	start := time.NewTimer(idleTime)
@@ -270,7 +270,7 @@ func (s *Server) session(ctx context.Context, key ssh.PublicKey, ch ssh.Channel,
 			}
 			req.Reply(true, nil)
 			go ssh.DiscardRequests(reqs)
-			exit(ch, s.exec(ctx, key, cmd.Line, protocol, ch))
+			exit(ch, s.exec(ctx, username, key, cmd.Line, protocol, ch))
 			return
 		default:
 			req.Reply(false, nil)
@@ -303,7 +303,7 @@ func parseCommand(line string) (svc repo.Service, owner, name string, ok bool) {
 	return svc, owner, name, true
 }
 
-func (s *Server) exec(ctx context.Context, key ssh.PublicKey, line, protocol string, ch ssh.Channel) uint32 {
+func (s *Server) exec(ctx context.Context, username string, key ssh.PublicKey, line, protocol string, ch ssh.Channel) uint32 {
 	start := time.Now()
 	svc, owner, name, ok := parseCommand(line)
 	if !ok {
@@ -318,6 +318,9 @@ func (s *Server) exec(ctx context.Context, key ssh.PublicKey, line, protocol str
 		}
 		if !s.limit.Allow(u.ID) {
 			return fail.ErrBusy
+		}
+		if u, err = s.accounts.ActAs(ctx, u, username); err != nil {
+			return err
 		}
 		a := repo.Actor{UserID: u.ID, Username: u.Username}
 		r, err := s.repos.Find(ctx, a, owner, name, svc.Need())

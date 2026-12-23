@@ -57,6 +57,18 @@ Servers and scripts use an access token from the settings instead.
 
 [How signing in works](docs/sign-in.md)
 
+### Bots
+
+Give a coding agent or a script a name of its own: make a bot in your settings,
+then put its name in the address.
+
+    git clone https://amy-bot@cast.example.com/amy/kelp
+
+It uses your sign-in, so there is nothing else to set up. Everyone sees that it
+was the bot, and it cannot approve changes or push to the default branch.
+
+[What bots can do](docs/bots.md)
+
 ## Push requests and stacks
 
 Push a branch, then choose "Push requests" on the repo page. A branch is one

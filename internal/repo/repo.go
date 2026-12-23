@@ -217,6 +217,16 @@ func (m *Manager) SetDescription(ctx context.Context, r *Repo, text string) erro
 	})
 }
 
+// SetBotsMerge lets bots change the default branch, or stops them.
+func (m *Manager) SetBotsMerge(ctx context.Context, r *Repo, on bool) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		return q.SetBotsMerge(ctx, dbq.SetBotsMergeParams{BotsMerge: flag(on), ID: r.ID})
+	})
+}
+
 func (m *Manager) Delete(ctx context.Context, a Actor, r *Repo) error {
 	if r.Access < Own {
 		return fail.ErrForbidden

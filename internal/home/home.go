@@ -70,6 +70,7 @@ type Entry struct {
 
 	Actor, Avatar string
 	Org           bool // the actor is an organization
+	Bot           bool // the actor is a bot
 	Repo          string
 	Private       bool
 	Number        int64 // of the push request, if it is one
@@ -114,21 +115,21 @@ func (s *Service) activity(ctx context.Context, user string, since int64) ([]Ent
 		return nil, err
 	}
 	for _, r := range opened {
-		out = append(out, Entry{Kind: "opened", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Number: r.Number, Title: r.Title, N: 1})
+		out = append(out, Entry{Kind: "opened", Bot: r.Kind == "bot", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Number: r.Number, Title: r.Title, N: 1})
 	}
 	merged, err := q.MergedLately(ctx, dbq.MergedLatelyParams{UserID: user, Since: since})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range merged {
-		out = append(out, Entry{Kind: "merged", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Number: r.Number, Title: r.Title, N: 1})
+		out = append(out, Entry{Kind: "merged", Bot: r.Kind == "bot", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Number: r.Number, Title: r.Title, N: 1})
 	}
 	commits, err := q.CommitsLately(ctx, dbq.CommitsLatelyParams{UserID: user, Since: since})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range commits {
-		out = append(out, Entry{Kind: "commits", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, N: int(r.N)})
+		out = append(out, Entry{Kind: "commits", Bot: r.Kind == "bot", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, N: int(r.N)})
 	}
 	repos, err := q.ReposLately(ctx, dbq.ReposLatelyParams{UserID: user, Since: since})
 	if err != nil {

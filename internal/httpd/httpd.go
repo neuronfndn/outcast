@@ -191,6 +191,13 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/orgs/{org}/showcase/{id}", s.user(s.self(s.showcaseChange)))
 	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.orgAction))
 
+	m.HandleFunc("POST /-/bots", s.user(s.botCreate))
+	m.HandleFunc("GET /-/bots/{bot}/settings", s.user(s.botSettings))
+	m.HandleFunc("POST /-/bots/{bot}/profile", s.user(s.self(s.profileSave)))
+	m.HandleFunc(botAvatarRoute, s.user(s.self(s.avatarSave)))
+	m.HandleFunc("POST /-/bots/{bot}/avatar/remove", s.user(s.self(s.avatarRemove)))
+	m.HandleFunc("POST /-/bots/{bot}/delete", s.user(s.botDelete))
+
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
@@ -226,8 +233,9 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/admin/reports/{id}/{action}", s.staff(s.adminReportAction))
 	m.HandleFunc("GET /-/admin/staff", s.admin(s.adminStaff))
 	m.HandleFunc("POST /-/admin/staff", s.admin(s.adminStaffAdd))
-	m.HandleFunc("GET /-/admin/orgs", s.admin(s.adminOrgs))
-	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
+	m.HandleFunc("GET /-/admin/orgs", s.admin(s.adminAccounts("org", "Organizations")))
+	m.HandleFunc("GET /-/admin/bots", s.admin(s.adminAccounts("bot", "Bots")))
+	m.HandleFunc("GET /-/admin/users", s.admin(s.adminAccounts("person", "Users")))
 	m.HandleFunc("GET /-/admin/users/{id}", s.admin(s.adminUser))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
 	m.HandleFunc("GET /-/admin/invites", s.admin(s.adminInvites))
@@ -303,7 +311,7 @@ func readForm(c *reqCtx) error {
 		return nil
 	}
 	limit, big := int64(maxForm), fail.Invalidf("This is too much text. All of it together can be up to %d KB.", maxForm>>10)
-	if p := c.r.Pattern; c.sess != nil && (p == avatarRoute || p == orgAvatarRoute || p == logoRoute) {
+	if p := c.r.Pattern; c.sess != nil && (p == avatarRoute || p == orgAvatarRoute || p == botAvatarRoute || p == logoRoute) {
 		limit, big = limit+profile.MaxPicture, errBigPicture
 	}
 	rc := http.NewResponseController(c.w)

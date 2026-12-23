@@ -313,6 +313,8 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 		return c.then(s.Repos.SetDescription(c.ctx(), r, v("description")), back)
 	case "visibility":
 		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
+	case "bots":
+		return c.then(s.Repos.SetBotsMerge(c.ctx(), r, v("merge") != ""), back+"#bots")
 	case "collaborators":
 		return c.then(s.Repos.SetCollaborator(c.ctx(), r, v("username"), v("access") == "write"), back+"#collaborators")
 	case "remove-collaborator":

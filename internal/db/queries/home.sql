@@ -17,12 +17,14 @@ ORDER BY u.username LIMIT 500;
 -- same as in repo.Find.
 
 -- name: PullsFor :many
--- Open pull requests that wait for someone or name them, and their own.
+-- Open pull requests that wait for someone or name them, their own, and those of their bots.
 SELECT p.repo_id, p.id, p.number, p.title, p.stack_id, p.data, r.name AS repo, r.private, r.pushed_at, o.username AS owner, CAST(MIN(w.reason) AS INTEGER) AS why
 FROM (
     SELECT x.repo_id AS repo_id, x.pull_id AS pull_id, x.reason AS reason FROM pull_people x WHERE x.user_id = sqlc.arg(user_id)
     UNION ALL
     SELECT y.repo_id, y.id, 4 FROM pulls y WHERE y.author_id = sqlc.arg(user_id) AND y.state = 'open'
+    UNION ALL
+    SELECT z.repo_id, z.id, 4 FROM users b JOIN pulls z ON z.author_id = b.id WHERE b.owner_id = sqlc.arg(user_id) AND z.state = 'open'
 ) w JOIN pulls p ON p.repo_id = w.repo_id AND p.id = w.pull_id JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id
 WHERE p.state = 'open' AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
@@ -41,7 +43,7 @@ ORDER BY active_at DESC, r.name LIMIT sqlc.arg(most);
 -- vouch for did elsewhere.
 
 -- name: OpenedLately :many
-SELECT w.username AS actor, w.avatar, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.created_at AS at
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.created_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.author_id
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id)) AND p.updated_at >= sqlc.arg(since))
     OR (p.author_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)) AND p.created_at >= sqlc.arg(since)))
@@ -50,7 +52,7 @@ AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id
 ORDER BY p.created_at DESC LIMIT 200;
 
 -- name: MergedLately :many
-SELECT w.username AS actor, w.avatar, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.merged_at AS at
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.merged_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.merged_by
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id)) AND p.updated_at >= sqlc.arg(since))
     OR (p.merged_by IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)) AND p.merged_by <> '' AND p.merged_at >= sqlc.arg(since))
@@ -60,7 +62,7 @@ AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id
 ORDER BY p.merged_at DESC LIMIT 200;
 
 -- name: CommitsLately :many
-SELECT w.username AS actor, w.avatar, r.name AS repo, o.username AS owner, r.private, COUNT(*) AS n, CAST(MAX(x.authored_at) AS INTEGER) AS at
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, COUNT(*) AS n, CAST(MAX(x.authored_at) AS INTEGER) AS at
 FROM contributions x JOIN repos r ON r.id = x.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = x.user_id
 WHERE (x.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
     OR x.user_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)))

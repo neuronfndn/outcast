@@ -2294,7 +2294,7 @@ func composer(pg PullPage, v *pull.View) templ.Component {
 }
 
 func (pg PullPage) canReview(v *pull.View) bool {
-	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Author != pg.Actor.UserID
+	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Keeper != pg.Actor.UserID
 }
 
 func verdictOption(value, title, about string) templ.Component {

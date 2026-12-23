@@ -473,7 +473,7 @@ templ composer(pg PullPage, v *pull.View) {
 }
 
 func (pg PullPage) canReview(v *pull.View) bool {
-	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Author != pg.Actor.UserID
+	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Keeper != pg.Actor.UserID
 }
 
 templ verdictOption(value, title, about string) {

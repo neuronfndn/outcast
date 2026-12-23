@@ -100,6 +100,16 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 	if err != nil {
 		return err
 	}
+	who, err := m.db.Read().UserByID(ctx, a.UserID)
+	if err != nil {
+		return err
+	}
+	guarded := false
+	if who.Kind == "bot" {
+		if guarded, err = m.movesDefault(ctx, repoID, updates); err != nil {
+			return err
+		}
+	}
 	return m.db.Tx(ctx, func(q *dbq.Queries) error {
 		// Look again: access or limits may have changed during a long upload.
 		row, err := q.RepoByID(ctx, repoID)
@@ -119,6 +129,13 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 		}
 		if a.Anonymous() || Access(got.Level) < Write {
 			return fail.Invalid("You no longer have write access to this repo.")
+		}
+		if guarded {
+			if may, err := q.BotsMayMerge(ctx, repoID); err != nil {
+				return err
+			} else if may == 0 {
+				return errBotDefault
+			}
 		}
 		if f, err := q.FillOf(ctx, repoID); err == nil && f.State != "failed" {
 			return fail.Invalid("This repo is still being filled. Try again when that is done.")
@@ -140,6 +157,38 @@ func (m *Manager) beforePush(ctx context.Context, a Actor, repoID, pushID string
 		})
 	})
 }
+
+// movesDefault reports whether updates change the default branch, or make
+// another one the default. The first branch of an empty repo does not count.
+func (m *Manager) movesDefault(ctx context.Context, repoID string, updates []RefUpdate) (bool, error) {
+	refs, err := m.store.Refs(ctx, repoID, heads)
+	if err != nil || len(refs) == 0 {
+		return false, err
+	}
+	find := func(refs []Ref) (name, oid string) {
+		if len(refs) == 0 {
+			return "", ""
+		}
+		name = defaultBranch(refs)
+		return name, refs[slices.IndexFunc(refs, func(r Ref) bool { return r.Name == heads+name })].OID
+	}
+	name, oid := find(refs)
+	after := slices.Clone(refs)
+	for _, u := range updates {
+		if !strings.HasPrefix(u.Ref, heads) {
+			continue
+		}
+		after = slices.DeleteFunc(after, func(r Ref) bool { return r.Name == u.Ref })
+		if u.New != ZeroOID {
+			after = append(after, Ref{Name: u.Ref, OID: u.New})
+		}
+	}
+	slices.SortFunc(after, func(a, b Ref) int { return strings.Compare(a.Name, b.Name) }) // as Git lists them
+	newName, newOID := find(after)
+	return newName != name || newOID != oid, nil
+}
+
+const errBotDefault = fail.Invalid("Bots cannot change the default branch here. Push to another branch and open a push request, or have an owner of the repo allow it.")
 
 func (m *Manager) checkQuota(ctx context.Context, q *dbq.Queries, r dbq.Repo, owner dbq.User, incoming int64) error {
 	if incoming == 0 {

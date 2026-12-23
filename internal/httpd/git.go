@@ -21,17 +21,23 @@ const (
 	maxFetchInput = 32 << 20        // wants and haves of one round
 )
 
-// gitActor identifies a Git client by an access token sent as the password.
-func (s *Server) gitActor(r *http.Request) (repo.Actor, error) {
-	_, secret, ok := r.BasicAuth()
+// gitActor identifies a Git client by an access token sent as the password. The
+// username may name one of their bots. key is whose rate limit counts.
+func (s *Server) gitActor(r *http.Request) (a repo.Actor, key string, err error) {
+	key = s.clientKey(r)
+	username, secret, ok := r.BasicAuth()
 	if !ok {
-		return repo.Actor{}, nil
+		return a, key, nil
 	}
 	u, scope, err := s.Accounts.UserForToken(r.Context(), secret)
 	if err != nil {
-		return repo.Actor{}, err
+		return a, key, err
 	}
-	return repo.Actor{UserID: u.ID, Username: u.Username, ReadOnly: scope != account.ScopeWrite}, nil
+	key = u.ID
+	if u, err = s.Accounts.ActAs(r.Context(), u, username); err != nil {
+		return a, key, err
+	}
+	return repo.Actor{UserID: u.ID, Username: u.Username, ReadOnly: scope != account.ScopeWrite}, key, nil
 }
 
 // git wraps the Git endpoints. Anonymous clients get the same challenge for
@@ -44,7 +50,7 @@ func (s *Server) git(service func(r *http.Request) string, h func(w http.Respons
 			http.Error(w, "This server needs a Git client with smart HTTP.", http.StatusForbidden)
 			return
 		}
-		a, err := s.gitActor(r)
+		a, key, err := s.gitActor(r)
 		if errors.Is(err, fail.ErrNotFound) {
 			if !s.limits.badToken.Allow(s.clientKey(r)) {
 				tooMany(w)
@@ -52,10 +58,6 @@ func (s *Server) git(service func(r *http.Request) string, h func(w http.Respons
 			}
 			challenge(w)
 			return
-		}
-		key := a.UserID
-		if a.Anonymous() {
-			key = s.clientKey(r)
 		}
 		if !s.GitLimit.Allow(key) {
 			tooMany(w)

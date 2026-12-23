@@ -26,6 +26,7 @@ type Pull struct {
 	ID, Tip    string
 	Number     int64
 	Author     string // user IDs, here and in items
+	Keeper     string `json:"-"` // the author, or the person who owns that bot; only byNumber sets it
 	Title      string
 	Body       string
 	Target     string

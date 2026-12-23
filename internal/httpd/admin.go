@@ -45,14 +45,11 @@ func adminFilter(c *reqCtx) ui.Filter {
 	return ui.Filter{Search: strings.TrimSpace(q.Get("q")), Only: q.Get("only")}
 }
 
-func (s *Server) adminUsers(c *reqCtx) error { return s.adminAccounts(c, false) }
-func (s *Server) adminOrgs(c *reqCtx) error  { return s.adminAccounts(c, true) }
+func (s *Server) adminAccounts(kind, title string) handler {
+	return func(c *reqCtx) error { return s.adminList(c, kind, title) }
+}
 
-func (s *Server) adminAccounts(c *reqCtx, org bool) error {
-	kind, here, title := "person", "/users", "Users"
-	if org {
-		kind, here, title = "org", "/orgs", "Organizations"
-	}
+func (s *Server) adminList(c *reqCtx, kind, title string) error {
 	f := adminFilter(c)
 	list, err := s.Accounts.AdminUsers(c.ctx(), kind, f.Search, f.Only, c.r.URL.Query().Get("after"), pageSize)
 	if err != nil {
@@ -61,7 +58,7 @@ func (s *Server) adminAccounts(c *reqCtx, org bool) error {
 	if len(list) == pageSize {
 		f.Next = list[len(list)-1].Username
 	}
-	return s.renderAdmin(c, here, title, ui.AdminUsers(list, org, f))
+	return s.renderAdmin(c, ui.UsersPath(kind), title, ui.AdminUsers(list, kind, f))
 }
 
 func (s *Server) adminUser(c *reqCtx) error {
@@ -73,11 +70,15 @@ func (s *Server) adminUser(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	here := "/users"
-	if u.Kind == "org" {
-		here = "/orgs"
+	owner := ""
+	if u.OwnerID != nil {
+		o, err := s.Accounts.AdminUser(c.ctx(), *u.OwnerID)
+		if err != nil {
+			return err
+		}
+		owner = o.Username
 	}
-	return s.renderAdmin(c, here, u.Username, ui.AdminUser(u, repos, size, s.Settings.Get()))
+	return s.renderAdmin(c, ui.UsersPath(u.Kind), u.Username, ui.AdminUser(u, owner, repos, size, s.Settings.Get()))
 }
 
 func (s *Server) adminUserAction(c *reqCtx) error {

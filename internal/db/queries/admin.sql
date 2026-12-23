@@ -34,6 +34,7 @@ ORDER BY r.size_bytes DESC, r.id LIMIT sqlc.arg(n);
 -- name: CastTotals :one
 SELECT (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'person') AS people,
        (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'org') AS orgs,
+       (SELECT COUNT(*) FROM users WHERE state <> 'deleted' AND kind = 'bot') AS bots,
        (SELECT COUNT(*) FROM repos WHERE state <> 'deleting') AS repos,
        (SELECT CAST(COALESCE(SUM(size_bytes), 0) AS INTEGER) FROM repos WHERE state <> 'deleting') AS bytes;
 

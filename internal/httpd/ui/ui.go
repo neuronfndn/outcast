@@ -35,6 +35,7 @@ type Settings struct {
 	Mail         bool
 	Host         string // of this Cast, as in its address
 	Orgs         []dbq.OrgsOfRow
+	Bots         []dbq.User
 	Affiliations []dbq.AffiliationsOfRow
 }
 

@@ -24,26 +24,28 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 						@icon("overview")
 						Overview
 					</a>
-					<a
-						href={ templ.URL(profileURL(who.Username) + "?tab=repos") }
-						if tab == "repos" {
-							aria-current="page"
-						}
-					>
-						@icon("repo")
-						Repos
-						<span class="count">{ repoCount(len(who.Repos)) }</span>
-					</a>
-					<a
-						href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
-						if tab == "vouches" {
-							aria-current="page"
-						}
-					>
-						@icon("shield")
-						Vouches
-						<span class="count">{ num(int64(who.Vouches)) }</span>
-					</a>
+					if who.BotOf == "" {
+						<a
+							href={ templ.URL(profileURL(who.Username) + "?tab=repos") }
+							if tab == "repos" {
+								aria-current="page"
+							}
+						>
+							@icon("repo")
+							Repos
+							<span class="count">{ repoCount(len(who.Repos)) }</span>
+						</a>
+						<a
+							href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
+							if tab == "vouches" {
+								aria-current="page"
+							}
+						>
+							@icon("shield")
+							Vouches
+							<span class="count">{ num(int64(who.Vouches)) }</span>
+						</a>
+					}
 				</nav>
 				<div class="bar-end">
 					@accountMenu(p)
@@ -77,7 +79,9 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				<p>{ p.Bio }</p>
 			} else if p.Mine {
 				<p class="quiet">
-					if p.Org {
+					if p.BotOf != "" {
+						Add a description so people know what it does.
+					} else if p.Org {
 						Add a description so people know what this is.
 					} else {
 						Add a bio so people know who you are.
@@ -85,6 +89,12 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				</p>
 			}
 			<ul class="facts">
+				if p.BotOf != "" {
+					<li>
+						@icon("person")
+						<span>Run by <a href={ templ.URL(profileURL(p.BotOf)) }>{ p.BotOf }</a></span>
+					</li>
+				}
 				if p.Location != "" {
 					<li>
 						@icon("place")
@@ -110,7 +120,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				}
 				<li>
 					@icon("calendar")
-					if p.Org {
+					if p.Org || p.BotOf != "" {
 						Since { unixDay(p.CreatedAt) }
 					} else {
 						Joined { unixDay(p.CreatedAt) }
@@ -120,7 +130,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 		</div>
 		if p.Mine {
 			<a class="btn btn-small" href={ templ.URL(editProfile(p.User)) }>
-				if p.Org {
+				if p.Org || p.BotOf != "" {
 					@icon("settings")
 					Settings
 				} else {
@@ -128,47 +138,51 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 					Edit profile
 				}
 			</a>
-		} else if p.CanVouch {
+		} else if p.CanVouch || p.CanReport {
 			<div class="person-actions">
-				@vouchButton(p)
+				if p.CanVouch {
+					@vouchButton(p)
+				}
 				@flatButton("report", "Report")
 				@reportDialog("report", "Report "+p.Username, templ.URL("/-/report/"+p.Username))
 			</div>
 		}
 	</header>
-	<section id="showcase">
-		<div class="section-head">
-			<h2>{ showcaseTitle(p, editing) }</h2>
-			if editing {
-				<a class="btn btn-small btn-active" href={ templ.URL(profileURL(p.Username)) }>Done</a>
-			} else if p.Mine {
-				<a class="btn btn-small" href={ templ.URL(editShowcase(p.Username)) }>
-					@icon("pencil")
-					Edit showcase
-				</a>
-			}
-		</div>
-		if editing {
-			@showcaseEditor(p, add)
-		} else if list := shownCards(p); len(list) > 0 {
-			<ul class="cards">
-				for _, c := range list {
-					<li class="repo-card">
-						@cardBody(p, c)
-					</li>
+	if p.BotOf == "" {
+		<section id="showcase">
+			<div class="section-head">
+				<h2>{ showcaseTitle(p, editing) }</h2>
+				if editing {
+					<a class="btn btn-small btn-active" href={ templ.URL(profileURL(p.Username)) }>Done</a>
+				} else if p.Mine {
+					<a class="btn btn-small" href={ templ.URL(editShowcase(p.Username)) }>
+						@icon("pencil")
+						Edit showcase
+					</a>
 				}
-			</ul>
-		} else if p.Mine {
-			<div class="nothing">
-				<p>There are no repos here yet.</p>
-				<a class="btn btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
 			</div>
-		} else {
-			<div class="nothing">
-				<p>{ p.Username } has no repos you can see.</p>
-			</div>
-		}
-	</section>
+			if editing {
+				@showcaseEditor(p, add)
+			} else if list := shownCards(p); len(list) > 0 {
+				<ul class="cards">
+					for _, c := range list {
+						<li class="repo-card">
+							@cardBody(p, c)
+						</li>
+					}
+				</ul>
+			} else if p.Mine {
+				<div class="nothing">
+					<p>There are no repos here yet.</p>
+					<a class="btn btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
+				</div>
+			} else {
+				<div class="nothing">
+					<p>{ p.Username } has no repos you can see.</p>
+				</div>
+			}
+		</section>
+	}
 	if !p.Org {
 		<section>
 			<h2>Activity</h2>
@@ -280,8 +294,12 @@ templ affiliation(a badge.Affiliation) {
 
 // checkmark stands right after a name: an outline for people that many vouch
 // for, a filled one for people an admin verified.
+// Bots have a label there instead.
 templ checkmark(b badge.Badge) {
-	if b != badge.None {
+	if b == badge.Bot {
+		{ " " }
+		<span class="bot-tag">Bot</span>
+	} else if b != badge.None {
 		<span class={ "checkmark", "is-" + string(b) } title={ badgeText(b) }>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ sealPath }></path><path class="tick" d="m8 12.300 2.800 2.700 5.200-5.700"></path></svg>
 			<span class="sr">({ badgeText(b) })</span>

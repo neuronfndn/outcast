@@ -1,6 +1,7 @@
 package pull
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -393,6 +394,11 @@ func (s *Service) byNumber(ctx context.Context, repoID string, n int64) (*Pull, 
 		return nil, "", err
 	}
 	p, err := loadPull(row)
+	if err != nil {
+		return nil, "", err
+	}
+	behind, err := s.behind(ctx, p.Author)
+	p.Keeper = behind(p.Author)
 	return p, row.StackID, err
 }
 
@@ -574,6 +580,19 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 	return nil
 }
 
+// behind tells who answers for the work of some users: the person who owns a
+// bot, and everyone else for themselves. That includes bots of organizations,
+// which reach only the repos of their organization: whoever runs one there
+// could change the rules of the repo too.
+func (s *Service) behind(ctx context.Context, ids ...string) (func(string) string, error) {
+	rows, err := s.db.Read().PeopleBehind(ctx, ids)
+	owners := map[string]string{}
+	for _, r := range rows {
+		owners[r.ID] = r.OwnerID
+	}
+	return func(id string) string { return cmp.Or(owners[id], id) }, err
+}
+
 // Person is someone who did something here.
 type Person struct {
 	Name   string
@@ -599,7 +618,7 @@ func People(ctx context.Context, q *dbq.Queries, ids []string) (map[string]Perso
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.ID] = Person{Name: r.Username, Avatar: r.Avatar, Badge: badge.Of("person", r.VerifiedAt, r.Vouches)}
+		out[r.ID] = Person{Name: r.Username, Avatar: r.Avatar, Badge: badge.Of(r.Kind, r.VerifiedAt, r.Vouches)}
 	}
 	for _, a := range at {
 		if p, ok := out[a.UserID]; ok {
