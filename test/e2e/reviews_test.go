@@ -119,3 +119,43 @@ func TestRequiredReviews(t *testing.T) {
 	amy.post(set+"review-rule", "branch", "guarded", "approvals", "1").want(t, 200)
 	amy.merge(r, 6, "rebase").want(t, 422, "guarded only changes")
 }
+
+// A rule must not lock out people who have nobody to ask.
+func TestReviewsWithFewWriters(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy, bob, eve := root.invite("amy").machine("amy"), root.invite("bob").machine("bob"), root.invite("eve").machine("eve")
+	r := amy.project("kelp", "public")
+	set, pulls := "/"+r+"/settings/", "/"+r+"/pulls"
+	amy.post(set+"review-rule", "branch", "main", "approvals", "2").want(t, 200)
+	open := func(n int) string {
+		t.Helper()
+		name := fmt.Sprintf("b%d", n)
+		amy.git("kelp", "fetch", "-q", "origin", "main")
+		amy.git("kelp", "checkout", "-q", "-b", name, "FETCH_HEAD")
+		head := amy.commit("kelp", name, "x\n", "Add "+name)
+		amy.git("kelp", "push", "-q", "origin", name)
+		amy.post(pulls, "source", name, "target", "main", "title", "Add "+name).want(t, 200)
+		return head
+	}
+	do := func(u *gitUser, n int, what string, kv ...string) page {
+		return u.post(fmt.Sprintf("%s/%d/%s", pulls, n, what), kv...)
+	}
+
+	// Alone: through a push request, but without an approval.
+	head := open(1)
+	amy.fails("only changes through push requests", "kelp", "push", "origin", "b1:main")
+	amy.get(pulls+"/1").want(t, 200, "No approval needed")
+	eve.post(pulls+"/1/merge", "method", "rebase", "head", head).want(t, 403)
+	do(amy, 1, "merge", "method", "rebase", "head", head).want(t, 200, "Merged")
+
+	// With one more writer, that one has to agree. Readers do not count.
+	head = open(2)
+	amy.post(set+"collaborators", "username", "bob", "access", "write").want(t, 200)
+	amy.post(set+"collaborators", "username", "eve", "access", "read").want(t, 200)
+	amy.get(pulls+"/2").want(t, 200, "needs 1 approval")
+	do(eve, 2, "review", "verdict", "approve", "head", head).want(t, 200)
+	do(amy, 2, "merge", "method", "rebase", "head", head).want(t, 422, "needs one more approval")
+	do(bob, 2, "review", "verdict", "approve", "head", head).want(t, 200)
+	do(amy, 2, "merge", "method", "rebase", "head", head).want(t, 200, "Merged")
+}

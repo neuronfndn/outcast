@@ -1266,7 +1266,7 @@ func RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "\"><label class=\"stacked\">Branch <input class=\"field\" name=\"branch\" required maxlength=\"200\" value=\"main\" autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Approvals <input class=\"field\" name=\"approvals\" type=\"number\" min=\"1\" max=\"10\" value=\"1\" required></label><p class=\"caption\">If you are the only one who can write here, nothing can reach this branch until someone else joins.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "\"><label class=\"stacked\">Branch <input class=\"field\" name=\"branch\" required maxlength=\"200\" value=\"main\" autofocus autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\"></label> <label class=\"stacked\">Approvals <input class=\"field\" name=\"approvals\" type=\"number\" min=\"1\" max=\"10\" value=\"1\" required></label><p class=\"caption\">If fewer other people can write here, their number is enough. While you are the only one, you can merge your own push requests.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

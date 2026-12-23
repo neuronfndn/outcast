@@ -531,7 +531,11 @@ templ mergeButton() {
 
 templ mergeBox(pg PullPage, v *pull.View) {
 	<section class="checks" aria-label="Merge">
-		if v.Approval.Need > 0 {
+		if v.Approval.Rule > 0 && v.Approval.Need == 0 {
+			@check("ok", "No approval needed") {
+				<small>{ v.Target } asks for reviews, but nobody else can write to this repo yet.</small>
+			}
+		} else if v.Approval.Need > 0 {
 			@check(approvalState(v.Approval), v.Target+" needs "+plural(v.Approval.Need, "approval")) {
 				<small>This has { num(int64(v.Approval.Have)) }. They count from people who can write to this repo, other than the author and whoever pushed last.</small>
 				for _, m := range v.Missing {

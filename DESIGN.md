@@ -244,7 +244,7 @@ An organization has the same page as a person, with these differences (`internal
 ## Required reviews
 
 - Set per branch in the repo settings. Nobody can push to such a branch directly, owners included; an owner can take the rule away.
-- Approvals count from people who can write, for the current code only. The author's and the last pusher's do not. One open "request changes" from someone who can write blocks the merge.
+- Approvals count from people who can write, for the current code only. The author's and the last pusher's do not. The rule never asks for more approvals than there are other people who can write, so someone who works alone can merge their own push requests. One open "request changes" from someone who can write blocks the merge.
 - The push request page says how many approvals it has and needs. The merge buttons are gone until it has them. In a stack, everything below needs them too.
 
 ## Security advisories
