@@ -18,9 +18,11 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/events"
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/id"
 	"github.com/neuronfndn/outcast/internal/plain"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/starter"
 )
 
 const (
@@ -96,17 +98,49 @@ func (m *Manager) Space(u dbq.User) int64 {
 
 // Create makes a repo for owner, which is the actor or an organization that the
 // actor is an owner of.
-func (m *Manager) Create(ctx context.Context, actorID string, owner dbq.User, name string, private bool) error {
-	return m.create(ctx, actorID, owner, name, private, nil)
-}
-
-// create also takes what a worker should fill the new repo with, if anything.
-func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, name string, private bool, f *filling) error {
-	if err := checkName(name); err != nil {
+func (m *Manager) Create(ctx context.Context, a Actor, owner dbq.User, n NewRepo) error {
+	about, err := plain.Line(n.About, "A description", maxAbout)
+	if err != nil {
 		return err
 	}
+	if err := n.Start.Check(); err != nil {
+		return err
+	}
+	rid, err := m.create(ctx, a.UserID, owner, n.Name, n.Private, about, nil)
+	if err != nil || n.Start.Empty() {
+		return err
+	}
+	now := time.Now()
+	first, objs, err := n.Start.Commit(n.Name, about, owner.Username, gitobj.Ident(a.Username, a.Username+"@users.noreply."+n.Host, now), now)
+	if err == nil {
+		err = m.store.WriteObjects(ctx, rid, objs)
+	}
+	if err == nil {
+		err = m.MoveRefs(ctx, a.UserID, rid, Move{Branches: []RefUpdate{{Ref: heads + "main", Old: ZeroOID, New: first}}})
+	}
+	if err != nil { // so that the name is free for another try
+		return errors.Join(err, m.remove(context.WithoutCancel(ctx), rid, a.UserID))
+	}
+	return nil
+}
+
+// NewRepo is what someone chose for a repo.
+type NewRepo struct {
+	Name, About string
+	Private     bool
+	Start       starter.Options
+	Host        string // of this Cast, for the address in the first commit
+}
+
+const maxAbout = 200
+
+// create returns the ID of the repo. It also takes what a worker should fill the new repo with, if anything.
+func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, name string, private bool, about string, f *filling) (string, error) {
+	if err := checkName(name); err != nil {
+		return "", err
+	}
 	if !private && !m.settings.Get().PublicRepos {
-		return errNoPublic
+		return "", errNoPublic
 	}
 	rid := id.New()
 	err := m.db.Tx(ctx, func(q *dbq.Queries) error {
@@ -139,18 +173,21 @@ func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, na
 		if db.IsUnique(err) {
 			return errNameTaken
 		}
+		if err == nil && about != "" {
+			err = q.SetRepoDescription(ctx, dbq.SetRepoDescriptionParams{Description: about, ID: rid})
+		}
 		if err != nil || f == nil {
 			return err
 		}
 		return f.save(ctx, q, rid, actorID)
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	// From here a crash leaves a row in state "creating", which Reconcile removes.
 	if err := m.store.Create(ctx, rid); err != nil {
 		ctx := context.WithoutCancel(ctx)
-		return errors.Join(err, m.remove(ctx, rid, actorID))
+		return "", errors.Join(err, m.remove(ctx, rid, actorID))
 	}
 	err = m.db.Tx(ctx, func(q *dbq.Queries) error {
 		if n, err := q.SetRepoState(ctx, dbq.SetRepoStateParams{State: "active", ID: rid, FromState: "creating"}); err != nil {
@@ -161,7 +198,7 @@ func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, na
 		return events.Emit(ctx, q, EventCreated, rid, actorID, nil)
 	})
 	m.wake()
-	return err
+	return rid, err
 }
 
 func or(v *int64, def int64) int64 {
@@ -215,7 +252,7 @@ func (m *Manager) SetDescription(ctx context.Context, r *Repo, text string) erro
 	if r.Access < Own {
 		return fail.ErrForbidden
 	}
-	text, err := plain.Line(text, "A description", 200)
+	text, err := plain.Line(text, "A description", maxAbout)
 	if err != nil {
 		return err
 	}

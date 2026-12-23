@@ -1,0 +1,17 @@
+# Packages
+/.bundle/
+/vendor/bundle/
+*.gem
+
+# Tests and docs
+/coverage/
+/doc/
+/.yardoc/
+
+# Logs and temporary files
+/log/
+/tmp/
+
+# Settings with secrets
+.env
+/config/master.key

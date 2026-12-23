@@ -741,6 +741,17 @@ img.avatar { object-fit: cover; }
 .page:has(> :is(.column, .outport)) { max-width: 808px; }
 .column > .page-head p { margin: 0; }
 
+.new-repo { display: grid; gap: 20px; }
+.new-repo :is(p, h2) { margin: 0; }
+.new-repo h2 { margin: 12px 0 2px; }
+.new-name { display: grid; width: 100%; gap: 10px; }
+.new-name.has-owner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 2fr); align-items: end; }
+.new-name > span { padding-bottom: 10px; color: var(--quiet); font-size: 20px; }
+@media (max-width: 720px) {
+	.new-repo .setting-row:has(select) { flex-wrap: wrap; }
+	.new-repo .setting-row:has(select) > :is(label, .setting-control) { flex: 1 0 100%; }
+}
+
 /* The front page for visitors: one centred welcome, then what is public. */
 .welcome { display: grid; justify-items: center; gap: 14px; padding: clamp(40px, 11vh, 112px) 0 56px; text-align: center; }
 .front.is-quiet { display: grid; align-content: center; min-height: 100vh; min-height: 100svh; }

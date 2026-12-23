@@ -314,6 +314,34 @@ func TestRenameAndDelete(t *testing.T) {
 	c.eventually("data to be deleted", func() bool { _, err := os.Stat(dir); return os.IsNotExist(err) })
 }
 
+// A new repo can start with files, in a commit that Git takes like any other.
+func TestNewRepoStartsWithFiles(t *testing.T) {
+	c := startCast(t, nil)
+	amy := c.admin().invite("amy").machine("amy")
+	form := []string{"visibility", "public", "description", "Holds on tight", "readme", "on", "ignore", "go"}
+	for _, bad := range []string{"../ignore/go", "MIT", "/etc/passwd"} {
+		amy.post("/-/repos", append(form, "name", "kelp", "license", bad)...).want(t, 422, "from the lists")
+	}
+	amy.get("/amy/kelp").want(t, 404) // and no half of it stays
+	amy.post("/-/repos", append(form, "name", "kelp", "license", "mit")...).want(t, 200, "README.md", "LICENSE", ".gitignore")
+	amy.get("/amy?tab=repos").want(t, 200, "Holds on tight")
+
+	amy.git("", "clone", "-q", c.sshURL("amy/kelp"), "kelp")
+	amy.git("kelp", "fsck", "--strict")
+	if got := amy.git("kelp", "log", "--format=%an %s %D"); !strings.Contains(got, "amy First commit") || !strings.Contains(got, "origin/main") {
+		t.Errorf("the log says %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(amy.home, "kelp/README.md")); string(b) != "# kelp\n\nHolds on tight\n" {
+		t.Errorf("the README says %q", b)
+	}
+	amy.commit("kelp", "main.go", "package main\n", "More")
+	amy.git("kelp", "push", "-q")
+
+	// Without any files it is empty, and takes a repo that exists already.
+	amy.post("/-/repos", "name", "moss", "visibility", "private").want(t, 200, "Nothing here yet")
+	amy.git("kelp", "push", "-q", c.sshURL("amy/moss"), "main")
+}
+
 func TestQuotas(t *testing.T) {
 	c := startCast(t, nil)
 	root := c.admin()

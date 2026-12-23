@@ -1,0 +1,28 @@
+# Compiled files
+__pycache__/
+*.py[cod]
+
+# Environments
+.venv/
+venv/
+env/
+
+# Packages
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Tests and tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Settings with secrets
+.env

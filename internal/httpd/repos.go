@@ -11,6 +11,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/starter"
 )
 
 func (s *Server) repoRoutes(m *http.ServeMux) {
@@ -126,11 +127,12 @@ func (s *Server) repoCreate(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	name := c.r.PostFormValue("name")
-	if err := s.Repos.Create(c.ctx(), c.sess.User.ID, owner, name, c.r.PostFormValue("visibility") != "public"); err != nil {
-		return err
-	}
-	return c.redirect("/" + owner.Username + "/" + name)
+	v := c.r.PostFormValue
+	err = s.Repos.Create(c.ctx(), c.actor(), owner, repo.NewRepo{
+		Name: v("name"), About: v("description"), Private: v("visibility") != "public", Host: s.Config.Host(),
+		Start: starter.Options{README: v("readme") != "", Ignore: v("ignore"), License: v("license")},
+	})
+	return c.then(err, "/"+owner.Username+"/"+v("name"))
 }
 
 func (s *Server) importNew(c *reqCtx) error {

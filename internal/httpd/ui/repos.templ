@@ -5,6 +5,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/starter"
 )
 
 type CloneURLs struct{ HTTP, SSH string }
@@ -76,26 +77,85 @@ templ RepoFork(r *repo.Repo, owners []string) {
 	</form>
 }
 
+// newRepoName is an owner and a name, side by side like in the address.
+templ newRepoName(label string, owners []string, owner string) {
+	<div class={ "new-name", templ.KV("has-owner", len(owners) > 1) }>
+		if len(owners) > 1 {
+			<label class="stacked">
+				Owner
+				<select class="field" name="owner">
+					for _, o := range owners {
+						<option value={ o } selected?={ o == owner }>{ o }</option>
+					}
+				</select>
+			</label>
+			<span aria-hidden="true">/</span>
+		}
+		<label class="stacked">{ label } <input class="field" name="name" required maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+	</div>
+}
+
 templ RepoImport(owners []string, owner string) {
-	<p>Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p>
-	<form method="post" action="/-/repos/import">
-		<p><label class="stacked">Address <input class="field" name="address" type="url" required maxlength="500" size="50" placeholder="https://example.com/kelp/tide.git" autocapitalize="none" spellcheck="false"/></label></p>
-		@ownerField(owners, owner)
-		<p><label class="stacked">Name here <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
-		@visibilityField(true)
-		<p><button class="btn btn-active">Import repo</button></p>
+	<form class="column new-repo" method="post" action="/-/repos/import">
+		<p class="quiet">Copies the branches and tags of a public Git repo from anywhere on the internet. Issues, pull requests, wikis and large files kept outside Git do not come along.</p>
+		<div class="group">
+			<div class="setting-block">
+				<label class="stacked">Address <input class="field" name="address" type="url" required maxlength="500" placeholder="https://example.com/kelp/tide.git" autocapitalize="none" spellcheck="false"/></label>
+				@newRepoName("Name here", owners, owner)
+			</div>
+			<div class="setting-block">
+				@visibilityField(true)
+			</div>
+		</div>
+		<div class="actions is-end">
+			<button class="btn btn-active">Import repo</button>
+		</div>
+		<p class="caption">Is it private? Clone it and push it to an empty repo here. That way this Cast never needs your password for the other place.</p>
 	</form>
-	<p class="caption">Is it private? Clone it and push it to an empty repo here. That way this Cast never needs your password for the other place.</p>
 }
 
 templ RepoNew(owners []string, owner string) {
-	<form method="post" action="/-/repos">
-		@ownerField(owners, owner)
-		<p><label class="stacked">Name <input class="field" name="name" required maxlength="100" autocapitalize="none" spellcheck="false"/></label></p>
-		@visibilityField(true)
-		<p><button class="btn btn-active">Create repo</button></p>
+	<form class="column new-repo" method="post" action="/-/repos">
+		<p class="quiet">
+			A place for your files and everything that ever changed in them.
+			if site(ctx).Imports {
+				Does it exist somewhere else? <a href={ importURL(owner) }>Import it</a>.
+			}
+		</p>
+		<div class="group">
+			<div class="setting-block">
+				@newRepoName("Name", owners, owner)
+				<label class="stacked">Description <input class="field" name="description" maxlength="200" placeholder="Optional. One line about what this is."/></label>
+			</div>
+			<div class="setting-block">
+				@visibilityField(true)
+			</div>
+		</div>
+		<div>
+			<h2 class="h3">Start with</h2>
+			<p class="quiet">Leave these empty if you are about to push a repo you already have.</p>
+		</div>
+		<div class="group">
+			@switchRow("README", "The page people see first. It starts with the name and description.", "readme", false)
+			@starterRow("ignore", ".gitignore", "Keeps built files, packages and secrets out of Git.", starter.Ignores)
+			@starterRow("license", "License", "Says what others may do with it. Without one, they may not reuse it.", starter.Licenses)
+		</div>
+		<div class="actions is-end">
+			<button class="btn btn-active">Create repo</button>
+		</div>
 	</form>
-	if site(ctx).Imports {
-		<p>Does it exist somewhere else? <a href={ importURL(owner) }>Import it</a>.</p>
-	}
+}
+
+templ starterRow(name, title, about string, list []starter.Choice) {
+	<div class="setting-row">
+		<label for={ "start-" + name }><strong>{ title }</strong><small>{ about }</small></label>
+		<div class="setting-control">
+			<select class="field" id={ "start-" + name } name={ name }>
+				<option value="">None</option>
+				for _, c := range list {
+					<option value={ c.ID }>{ c.Name }</option>
+				}
+			</select>
+		</div>
+	</div>
 }

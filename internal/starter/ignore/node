@@ -1,0 +1,21 @@
+# Packages
+node_modules/
+
+# Built files
+dist/
+build/
+.next/
+.nuxt/
+.svelte-kit/
+*.tsbuildinfo
+
+# Logs and caches
+*.log
+.cache/
+.eslintcache
+coverage/
+
+# Settings with secrets
+.env
+.env.*
+!.env.example

@@ -1,0 +1,15 @@
+# Built files
+.build/
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+
+# Packages
+.swiftpm/
+Pods/

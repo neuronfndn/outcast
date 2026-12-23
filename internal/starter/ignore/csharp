@@ -1,0 +1,16 @@
+# Built files
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+*.nupkg
+
+# Editors
+.vs/
+*.user
+*.suo
+
+# Tests
+TestResults/
+*.trx

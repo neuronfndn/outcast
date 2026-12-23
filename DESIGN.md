@@ -210,6 +210,8 @@ A centred welcome without a bar: the logo large in a soft glow, the name of the 
 
 The + beside the account picture is on every page: new repo, import, new organization, and an invite for people who may make them. Only what someone may do is listed. Its dialogs, `new-org` and `add-invite`, are part of the bar, so any button can open them.
 
+New repo and import share one layout, `.new-repo` in a `.column`: a group for owner, name and description, then who can see it. The owner is only there when there is a choice. New repo has a second group, "Start with", for the README, .gitignore and license. All three are off, since many people push something they already have; picking any makes the first commit, on `main`. The lists and their texts are in `internal/starter`.
+
 ### Going back
 
 A page below another one starts with a small button with an arrow and the name of the page above, `goBack`. Never a bare link.

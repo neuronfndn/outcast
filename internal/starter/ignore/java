@@ -1,0 +1,21 @@
+# Built files
+*.class
+*.jar
+*.war
+/target/
+/build/
+/out/
+
+# Gradle needs its wrapper
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Editors
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+
+# Crashes
+hs_err_pid*

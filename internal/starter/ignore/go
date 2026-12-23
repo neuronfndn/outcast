@@ -1,0 +1,16 @@
+# Built programs
+/bin/
+*.exe
+*.test
+
+# Tests
+*.out
+*.prof
+coverage.*
+
+# Local workspace
+go.work
+go.work.sum
+
+# Settings with secrets
+.env
