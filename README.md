@@ -8,13 +8,17 @@ who use one.
 
 ## Run a Cast
 
-You need Go 1.27 to build it and Git 2.43 or later on the server.
+The server needs Git 2.43 or later.
+
+    sudo npx @outcasts/cast setup
+
+Without Node, take a download from the releases page and run `sudo ./cast setup`.
+Or build it with Go 1.27, and run `sudo bin/cast setup`:
 
     make build
-    sudo bin/cast setup
 
 On a Linux server with systemd, this asks three questions and starts your Cast.
-Elsewhere, `bin/cast setup` starts one to try out on your own computer.
+Elsewhere, and without `sudo`, it starts one to try out on your own computer.
 
 It ends with a one-time link for creating the admin. Admins invite
 others from the admin panel; no mail server is needed. If you lose access,

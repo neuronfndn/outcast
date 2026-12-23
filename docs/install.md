@@ -16,6 +16,9 @@ for ARM servers, and copy it to the server. Any 64-bit processor will do. Then:
 
     tar xzf cast-linux-amd64.tar.gz && cd cast-linux-amd64
 
+With Node on the server, `sudo npx @outcasts/cast setup` does this and the next
+step. If `sudo` cannot find `npx`, leave out `sudo` and run the command it shows.
+
 Or build it, on any machine with Go 1.27, in this repo, and copy `bin/cast` and
 `deploy/cast.service` to the server:
 

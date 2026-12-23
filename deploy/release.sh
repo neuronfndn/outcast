@@ -42,16 +42,63 @@ notices() { # program, os, file
 	cat "$root/LICENSE" >>"$3" 2>/dev/null || cat "$root/../LICENSE" >>"$3" # Homebrew keeps it one up
 }
 
-for arch in amd64 arm64; do
-	d=$tmp/cast-linux-$arch
-	mkdir "$d"
-	build cast linux $arch "$d/cast"
-	cp deploy/cast.service docs/install.md LICENSE "$d"
-	notices cast linux "$d/THIRD-PARTY-LICENSES"
-	tar -C "$tmp" -czf "$out/cast-linux-$arch.tar.gz" "cast-linux-$arch"
-done
+# npm has its own names for systems, and installs only the package that fits.
+npm_for() { # package, program, os, arch, folder with the files
+	nos=$3 ncpu=$4 exe=$2
+	[ "$3" = windows ] && nos=win32 exe=$2.exe
+	[ "$4" = amd64 ] && ncpu=x64
+	cp -R "$5" "$out/npm/$1-$nos-$ncpu"
+	cat >"$out/npm/$1-$nos-$ncpu/package.json" <<EOF
+{
+  "name": "@outcasts/$1-$nos-$ncpu",
+  "version": "$version",
+  "description": "The $2 program for $nos on $ncpu. Install @outcasts/$1 instead.",
+  "license": "SEE LICENSE IN LICENSE",
+  "os": ["$nos"],
+  "cpu": ["$ncpu"],
+  "files": ["$exe", "install.md", "THIRD-PARTY-LICENSES"],
+  "publishConfig": { "access": "public" }
+}
+EOF
+	optional="$optional${optional:+,}
+    \"@outcasts/$1-$nos-$ncpu\": \"$version\""
+}
+
+npm_main() { # package, program, description
+	mkdir "$out/npm/$1"
+	cp npm/launch.js "npm/$1/README.md" LICENSE "$out/npm/$1"
+	cat >"$out/npm/$1/package.json" <<EOF
+{
+  "name": "@outcasts/$1",
+  "version": "$version",
+  "description": "$3",
+  "keywords": ["outcast", "git", "forge"],
+  "license": "SEE LICENSE IN LICENSE",
+  "bin": { "$2": "launch.js" },
+  "files": ["launch.js"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" },
+  "optionalDependencies": {$optional
+  }
+}
+EOF
+	optional=
+}
 
 optional=
+for t in linux/arm64 linux/amd64 darwin/arm64 darwin/amd64; do # on a Mac only to try it
+	os=${t%/*} arch=${t#*/}
+	d=$tmp/cast-$os-$arch
+	mkdir "$d"
+	build cast "$os" "$arch" "$d/cast"
+	cp docs/install.md LICENSE "$d"
+	[ "$os" = linux ] && cp deploy/cast.service "$d"
+	notices cast "$os" "$d/THIRD-PARTY-LICENSES"
+	tar -C "$tmp" -czf "$out/cast-$os-$arch.tar.gz" "cast-$os-$arch"
+	npm_for cast cast "$os" "$arch" "$d"
+done
+npm_main cast cast "Run a Cast, an Outcast server for Git"
+
 for t in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64; do
 	os=${t%/*} arch=${t#*/} exe=outcast
 	[ "$os" = windows ] && exe=outcast.exe
@@ -65,46 +112,9 @@ for t in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows
 	else
 		tar -C "$tmp" -czf "$out/outcast-$os-$arch.tar.gz" "outcast-$os-$arch"
 	fi
-
-	# npm has its own names for these, and installs only the one that fits.
-	nos=$os ncpu=$arch
-	[ "$os" = windows ] && nos=win32
-	[ "$arch" = amd64 ] && ncpu=x64
-	name=@outcasts/cli-$nos-$ncpu
-	cp -R "$d" "$out/npm/cli-$nos-$ncpu"
-	cat >"$out/npm/cli-$nos-$ncpu/package.json" <<EOF
-{
-  "name": "$name",
-  "version": "$version",
-  "description": "The outcast program for $nos on $ncpu. Install @outcasts/cli instead.",
-  "license": "SEE LICENSE IN LICENSE",
-  "os": ["$nos"],
-  "cpu": ["$ncpu"],
-  "files": ["$exe", "THIRD-PARTY-LICENSES"],
-  "publishConfig": { "access": "public" }
-}
-EOF
-	optional="$optional${optional:+,}
-    \"$name\": \"$version\""
+	npm_for cli outcast "$os" "$arch" "$d"
 done
-
-mkdir "$out/npm/cli"
-cp npm/outcast.js npm/README.md LICENSE "$out/npm/cli"
-cat >"$out/npm/cli/package.json" <<EOF
-{
-  "name": "@outcasts/cli",
-  "version": "$version",
-  "description": "Sign in to a Cast, an Outcast server for Git, and open push requests",
-  "keywords": ["outcast", "git", "forge"],
-  "license": "SEE LICENSE IN LICENSE",
-  "bin": { "outcast": "outcast.js" },
-  "files": ["outcast.js"],
-  "engines": { "node": ">=18" },
-  "publishConfig": { "access": "public" },
-  "optionalDependencies": {$optional
-  }
-}
-EOF
+npm_main cli outcast "Sign in to a Cast, an Outcast server for Git, and open push requests"
 
 # The programs take their own version from Git.
 built=$(go version -m "$tmp/cast-linux-amd64/cast" | awk '$1 == "mod" { print $3 }')
