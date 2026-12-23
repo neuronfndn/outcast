@@ -55,8 +55,8 @@ templ answers() {
 }
 
 templ Authorize(r account.MachineRequest, username, state string) {
-	<div class="narrow">
-		<p>A program on this computer wants to use Git as you. Only continue if you just started it.</p>
+	<div class="door">
+		<p class="lead">A program on this computer wants to use Git as you. Only continue if you just started it.</p>
 		@machineCard(r, username)
 		<form method="post" action="/-/oauth/authorize">
 			<input type="hidden" name="client_id" value={ r.Client }/>
@@ -71,17 +71,17 @@ templ Authorize(r account.MachineRequest, username, state string) {
 }
 
 templ DeviceCode() {
-	<div class="narrow">
-		<p>Type the code that the other machine shows you.</p>
+	<div class="door">
+		<p class="lead">Type the code that the other machine shows you.</p>
 		<form method="post" action="/-/device">
-			<p><label>Code <input class="field" name="code" required autofocus maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK"/></label></p>
-			<p><button class="btn btn-active">Continue</button></p>
+			<label class="stacked">Code <input class="field" name="code" required autofocus maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK"/></label>
+			<button class="btn btn-active btn-block">Continue</button>
 		</form>
 	</div>
 }
 
 templ DeviceAsk(r account.MachineRequest, username, code string) {
-	<div class="narrow">
+	<div class="door">
 		<p class="is-warning"><strong>Did someone send you this code? Then refuse.</strong> Whoever has the other machine gets into your account.</p>
 		@machineCard(r, username)
 		<form method="post" action="/-/device/answer">
@@ -92,10 +92,12 @@ templ DeviceAsk(r account.MachineRequest, username, code string) {
 }
 
 templ MachineDone(allowed bool) {
-	if allowed {
-		<p>That machine is signed in. You can close this page and go back to it.</p>
-		<p>Sign it out at any time in <a href="/-/settings#machines">your settings</a>.</p>
-	} else {
-		<p>Refused. That machine did not get into your account.</p>
+	@door() {
+		if allowed {
+			<p class="lead">That machine is signed in. You can close this page and go back to it.</p>
+			<p class="foot">Sign it out at any time in <a href="/-/settings#machines">your settings</a>.</p>
+		} else {
+			<p class="lead">Refused. That machine did not get into your account.</p>
+		}
 	}
 }

@@ -21,6 +21,7 @@
 :where(.shell) a { color: inherit; }
 .shell :is(a, summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn-small { min-height: 34px; padding: 6px 12px; gap: 6px; border-radius: 12px; font-size: 14px; white-space: nowrap; }
@@ -44,7 +45,7 @@
 .tabs [aria-current]::after { content: ""; position: absolute; inset: auto 10px 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--on-surface); }
 .tabs a:focus-visible { outline-offset: -4px; }
 .bar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.bar-end form { display: flex; margin: 0; }
+.bar-end > form { display: flex; margin: 0; }
 .bar-end .narrow { display: none; }
 .bookmark.is-on .icon { fill: currentColor; }
 .me { display: block; margin-left: 4px; border-radius: 50%; }
@@ -77,7 +78,6 @@
 .front > section { margin-top: 44px; }
 .front > section > h2:not([class]) { margin: 0 0 14px; }
 .about { max-width: 60ch; margin: 0 0 12px; font-size: 18px; }
-.about + .actions { margin-top: 24px; }
 .pull-card { position: relative; display: grid; align-content: start; gap: 6px; padding: 14px 18px 16px; border-radius: 18px; background: light-dark(#fff, #1a1a1a); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04); }
 .pull-card:hover { background: light-dark(#fafafa, #1e1e1e); }
 .pull-card p { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--quiet); font-size: 14px; white-space: nowrap; }
@@ -109,10 +109,16 @@
 	box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .16);
 }
 .menu-left .menu-body { right: auto; left: 0; }
-.menu-body > a, .menu-body > span, .menu-body form button { box-sizing: border-box; display: block; width: 100%; padding: 8px 12px; border-radius: 10px; font-size: 15px; text-align: left; text-decoration: none; }
+.menu-body > a, .menu-body > span, .menu-body > button, .menu-body form button { box-sizing: border-box; display: block; width: 100%; padding: 8px 12px; border-radius: 10px; font-size: 15px; text-align: left; text-decoration: none; }
 .menu-body form { margin: 0; }
-.menu-body form button { border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
-.menu-body > a:hover, .menu-body form button:hover { background: var(--hover); }
+.menu-body hr { width: calc(100% - 24px); height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
+.menu-body > button, .menu-body form button { border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
+.menu-body > a:hover, .menu-body > button:hover, .menu-body form button:hover { background: var(--hover); }
+.menu-body > :is(a, button):has(> .icon) { display: flex; align-items: center; gap: 10px; }
+.menu-body > :is(a, button) > .icon { flex: none; width: 18px; height: 18px; color: var(--quiet); }
+.add { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--on-surface); }
+.add:hover, .menu[open] > .add { background: var(--hover); }
+.add .icon { width: 20px; height: 20px; }
 .menu-body [aria-current] { color: var(--on-surface); font-weight: 600; }
 .clone { width: 380px; gap: 8px; padding: 16px; }
 .clone label { font-size: 14px; font-weight: 500; color: var(--on-surface); }
@@ -204,6 +210,7 @@
 .list strong { color: var(--on-surface); font-weight: 500; }
 .list strong a { text-decoration: none; }
 .list strong a:hover { text-decoration: underline; }
+.list strong + .tag { margin-left: 8px; }
 .list .caption { display: block; }
 .quiet { color: var(--quiet); font-size: 14px; }
 .pager { display: flex; gap: 8px; }
@@ -231,6 +238,18 @@
 .dialog .field, .setting-control .field { width: 100%; }
 .dialog textarea.field { min-height: 96px; font: 13px/1.5 var(--mono); }
 .dialog .dialog-actions { margin-top: 4px; }
+/* The real file input lies over the whole area, so clicking, dropping and the keyboard work as they do anywhere. */
+.drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 24px 16px; border: 1.5px dashed light-dark(rgb(0 0 0 / .2), rgb(255 255 255 / .2)); border-radius: 18px; text-align: center; }
+.drop:hover, .drop.is-over { border-color: var(--quiet); background: var(--hover); }
+.drop:focus-within:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop strong { max-width: 100%; color: var(--on-surface); font-size: 15px; font-weight: 500; }
+.drop small { color: var(--quiet); font-size: 13px; }
+.drop-preview { display: grid; place-items: center; width: 112px; height: 112px; margin-bottom: 10px; border-radius: 20%; overflow: hidden; background: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .07)); color: var(--quiet); }
+.drop-preview.is-round { border-radius: 50%; }
+.drop-preview .icon { width: 32px; height: 32px; }
+.drop-preview canvas { width: 100%; height: 100%; }
+.drop-preview:has(canvas:not([hidden])) .icon { display: none; }
 .stacked { display: grid; gap: 6px; color: var(--on-surface); font-size: 15px; font-weight: 500; }
 .page .stacked > .field { margin: 0; }
 select.field {
@@ -332,7 +351,6 @@ select.field {
 .page .person-head h2 { margin: 0; }
 .page .person-head p { margin: 2px 0 0; color: var(--quiet); font-size: 15px; }
 .person-head > .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.page .crumb { margin: 0 0 16px; font-size: 14px; }
 .narrow { max-width: 700px; }
 .page form.plain { margin: 0; }
 .group.is-danger { box-shadow: inset 0 0 0 1px light-dark(rgb(255 0 55 / .28), rgb(255 58 88 / .35)); }
@@ -435,6 +453,7 @@ img.avatar { object-fit: cover; }
 .chart-now { fill: var(--hover); }
 .chart-rule, .chart-line { fill: none; stroke: var(--line); }
 .chart-line { stroke: light-dark(rgb(0 0 0 / .2), rgb(255 255 255 / .24)); stroke-width: 1.5; }
+.setting-block > .drop { box-sizing: border-box; width: 100%; }
 .setting-block .stacked { width: 100%; }
 .setting-block .stacked > .field { box-sizing: border-box; width: 100%; }
 .setting-control.picture-buttons { display: flex; flex: none; gap: 10px; width: auto; }
@@ -591,10 +610,8 @@ img.avatar { object-fit: cover; }
 .revisions .caption { font-size: 13px; }
 
 /* Commits and diffs */
-.back { margin: 0 0 12px; font-size: 14px; }
-.shell .page .back a { display: inline-flex; align-items: center; gap: 6px; color: var(--quiet); text-decoration: none; }
-.shell .page .back a:hover { color: var(--on-surface); }
-.back .icon { width: 16px; height: 16px; }
+.back { margin: 0 0 20px; }
+.back .btn { max-width: 100%; box-sizing: border-box; }
 .page .message { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font: 14px/1.6 var(--mono); white-space: pre-wrap; }
 .commit-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding: 12px 16px; }
 .commit-facts strong { color: var(--on-surface); font-weight: 500; }
@@ -677,6 +694,7 @@ img.avatar { object-fit: cover; }
 	.commit-facts .whole { font-size: 11px; }
 	.bar-end .wide { display: none; }
 	.bar-end .narrow { display: flex; }
+	.bar-end:has(> form) > .menu:has(> .add) { display: none; } /* the name of the repo needs the room */
 	.bar-end { gap: 6px; }
 	.repo-name .checkmark { display: none; }
 	.bar-end > form .btn, .bar-end > a.btn, .bar-end summary.btn { padding: 6px 8px; }
@@ -701,6 +719,44 @@ img.avatar { object-fit: cover; }
 	.land-as select.field { flex: 1; }
 }
 
+/* The pages around signing in: one narrow column in the middle */
+.page:has(> .door) { max-width: 448px; padding-top: clamp(32px, 14vh, 140px); }
+.page:has(> .door) > h1 { margin-bottom: 12px; text-align: center; text-wrap: balance; }
+.door, .door form, .door section:not([hidden]) { display: grid; gap: 16px; }
+.page .door form { margin: 12px 0 0; }
+.door p, .door pre { margin: 0; }
+.page .door .field { width: 100%; min-height: 48px; }
+.door .lead, .door .foot { color: var(--quiet); text-align: center; text-wrap: balance; }
+.door .foot { font-size: 14px; }
+.door h2:not([class]) { margin-bottom: -8px; }
+.door .btn .icon { width: 18px; height: 18px; }
+.door [role=status] { text-align: center; }
+.door [role=status]:empty { margin-top: -16px; }
+.secret { display: grid; justify-items: center; gap: 14px; padding: 20px 16px 16px; border-radius: 18px; background: light-dark(#fff, #1a1a1a); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04); }
+.secret pre { max-width: 100%; font: 14px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.secret .codes { columns: 2; column-gap: 32px; white-space: pre; }
+.secret .is-done { color: var(--green); }
+
+/* Pages with one short list or form stand in the middle, too. */
+.page:has(> :is(.column, .outport)) { max-width: 808px; }
+.column > .page-head p { margin: 0; }
+
+/* The front page for visitors: one centred welcome, then what is public. */
+.welcome { display: grid; justify-items: center; gap: 14px; padding: clamp(40px, 11vh, 112px) 0 56px; text-align: center; }
+.front.is-quiet { display: grid; align-content: center; min-height: 100vh; min-height: 100svh; }
+.front.is-quiet .welcome { padding: 24px 0 12vh; }
+.welcome-mark { position: relative; display: grid; place-items: center; width: 168px; height: 112px; color: var(--on-surface); }
+.welcome-mark::before { content: ""; position: absolute; inset: -90px; border-radius: 50%; background: radial-gradient(closest-side, light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .1)), transparent); pointer-events: none; }
+.welcome-mark > * { position: relative; }
+.welcome-mark svg { width: 100%; height: auto; fill: currentColor; }
+.welcome-mark img { width: 104px; height: 104px; object-fit: contain; }
+.welcome h1 { position: relative; margin: 0; color: var(--on-surface); font-size: clamp(40px, 9vw, 60px); line-height: 1.05; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.welcome p { position: relative; max-width: 34rem; margin: 0; text-wrap: balance; }
+.welcome .about { font-size: 18px; }
+.welcome .btn { min-width: min(280px, 100%); margin-top: 18px; }
+.welcome .btn .icon { width: 18px; height: 18px; }
+.welcome .caption { max-width: 20rem; }
+
 /* Motion: short, and only as an answer to what someone does. Without it
    everything works the same, so whoever asks for less gets none. */
 @media (prefers-reduced-motion: no-preference) {
@@ -716,7 +772,7 @@ img.avatar { object-fit: cover; }
 	.split .btn:active { transform: none; } /* its halves would come apart */
 	.tabs a, .settings-nav a, .menu-body > a, .menu-body form button, .pick label, .field { transition: background-color .15s, color .15s; }
 	.check:checked, .radio:checked { animation: pop .25s var(--ease); }
-	.copy .is-done { animation: pop .3s var(--ease); }
+	.is-done { animation: pop .3s var(--ease); }
 
 	.home svg { transition: transform .6s var(--ease); }
 	.home:hover svg { transform: rotate(180deg); }

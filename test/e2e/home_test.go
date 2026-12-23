@@ -32,10 +32,16 @@ func TestHome(t *testing.T) {
 	for name, b := range map[string]*browser{"eve": eve.browser, "bob": bob.browser, "root": root, "a visitor": c.browser()} {
 		lacks(t, name+"'s home", b.get("/").want(t, 200), "secretkelp", "Hidden waves")
 	}
+	// The menu for making things offers invites only to people who may make them.
+	root.get("/").want(t, 200, `popovertarget="add-invite"`, `id="add-invite"`, `id="new-org"`)
+	lacks(t, "eve's menu", eve.get("/").want(t, 200, `href="/-/repos/new"`, `id="new-org"`), "add-invite")
+	lacks(t, "a visitor's bar", c.browser().get("/-/login").want(t, 200), "add-invite", "new-org")
 	lacks(t, "eve's repo list", eve.get("/-/repos").want(t, 200), "secretkelp")
 
 	// With access, the mention counts.
 	amy.post("/"+r+"/settings/collaborators", "username", "bob", "access", "read").want(t, 200)
+	bob.get("/-/repos").want(t, 200, "Shared with you", `href="/`+r+`"`)
+	lacks(t, "bob's repos for eve", eve.get("/bob?tab=repos").want(t, 200), "Shared with you", "secretkelp")
 	bob.get("/").want(t, 200, "Mentioned in", "Hidden waves", "opened #1")
 	lacks(t, "eve's home", eve.get("/").want(t, 200), "secretkelp", "Hidden waves")
 	amy.get(pulls+"/1").want(t, 200, `<a href="/bob" rel="nofollow noreferrer">@bob</a>`, "Ask for a review")
@@ -134,7 +140,7 @@ func TestAnnouncements(t *testing.T) {
 func TestGreetingCookie(t *testing.T) {
 	c := startCast(t, nil)
 	amy := c.admin().invite("amy")
-	amy.get("/").want(t, 200, "Hello, amy", "New repo", "All repos")
+	amy.get("/").want(t, 200, "Hello, amy", "New repo", `aria-label="Create"`)
 	u, _ := url.Parse(c.url)
 	set := func(v string) { amy.http.Jar.SetCookies(u, []*http.Cookie{{Name: "tz", Value: v, Path: "/"}}) }
 	set("<b>1</b>")

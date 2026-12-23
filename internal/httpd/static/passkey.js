@@ -15,6 +15,8 @@ async function post(url, body) {
 function showCodes(codes) {
   document.querySelector("[data-codes-list]").textContent = codes.join("\n");
   document.querySelector("[data-codes]").hidden = false;
+  document.querySelector("h1").textContent = "Save your recovery codes";
+  document.querySelector(".bar-end").remove(); // it still offers to sign in
 }
 
 for (const form of document.querySelectorAll("form[data-passkey]")) {

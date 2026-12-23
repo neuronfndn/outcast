@@ -512,6 +512,7 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	v := s.Settings.Get()
 	p := ui.Page{Title: title, Cast: v.Name}
 	if c.sess != nil && !c.sess.Recovery {
+		p.Mail = s.Accounts.MailEnabled()
 		p.User, p.Avatar, p.Admin, p.Staff, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), c.sess.IsStaff(), s.Accounts.CanInvite(c.sess)
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page

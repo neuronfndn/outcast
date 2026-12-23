@@ -43,7 +43,14 @@ templ OutportUpload() {
 		@settingsSection("upload", "Your pod", "Bring your repos and profile from another Cast.", "", "") {
 			<div class="group">
 				<form class="setting-block" method="post" action="/-/outport/upload" enctype="multipart/form-data">
-					<label class="stacked">Your .pod file <input class="field" type="file" name="pod" accept=".pod" required/></label>
+					<label class="drop">
+						<span class="drop-preview">
+							@icon("pod")
+						</span>
+						<strong data-drop-name>Click to choose, or drop it here</strong>
+						<small>The .pod file from your other Cast</small>
+						<input type="file" name="pod" accept=".pod" aria-label="Pod" required/>
+					</label>
 					<p class="caption">You choose what to keep on the next page. Large pods can take a while to upload, so leave this page open.</p>
 					<button class="btn btn-active">Upload</button>
 				</form>

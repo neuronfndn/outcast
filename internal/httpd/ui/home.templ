@@ -15,10 +15,52 @@ templ homeLink(p Page) {
 	</a>
 }
 
+// createMenu makes new things from any page. Its dialogs stand beside it, as a
+// closed menu would hide them; other buttons open them, too.
+templ createMenu(p Page) {
+	<details class="menu">
+		<summary class="add" aria-label="Create" title="Create">
+			@icon("plus")
+		</summary>
+		<div class="menu-body">
+			<a href="/-/repos/new">
+				@icon("repo")
+				New repo
+			</a>
+			if site(ctx).Imports {
+				<a href="/-/repos/import">
+					@icon("download")
+					Import a repo
+				</a>
+			}
+			if newOrgLabel(ctx) != "" {
+				<button type="button" popovertarget="new-org">
+					@icon("org")
+					New organization
+				</button>
+			}
+			if p.Invite {
+				<hr/>
+				<button type="button" popovertarget="add-invite">
+					@icon("mail")
+					Invite someone
+				</button>
+			}
+		</div>
+	</details>
+	if newOrgLabel(ctx) != "" {
+		@newOrgDialog()
+	}
+	if p.Invite {
+		@inviteDialog(p.Mail)
+	}
+}
+
 templ accountMenu(p Page) {
 	if p.User == "" {
 		<a class="btn btn-small" href="/-/login">Sign in</a>
 	} else {
+		@createMenu(p)
 		<details class="menu">
 			<summary class="me" aria-label={ "Account of " + p.User } title={ p.User }>
 				@avatar(p.User, p.Avatar, false)
@@ -26,9 +68,10 @@ templ accountMenu(p Page) {
 			<div class="menu-body">
 				<span class="caption">{ p.User }</span>
 				<a href={ templ.URL("/" + p.User) }>Your profile</a>
-				<a href="/-/repos">Your repos</a>
+				<a href={ templ.URL(profileURL(p.User) + "?tab=repos") }>Your repos</a>
 				<a href="/-/bookmarks">Bookmarks</a>
 				<a href="/-/settings">Account settings</a>
+				<hr/>
 				if p.Invite {
 					<a href="/-/invites">Invites</a>
 				}
@@ -77,6 +120,7 @@ templ Home(p Page, h HomeView) {
 		@plainBar(p)
 		<main class="page front" id="main">
 			<h1 class="greeting">{ h.Greeting }</h1>
+			if len(h.Active) > 0 {
 			<nav class="active" aria-label="Active repos">
 				for _, r := range h.Active {
 					<a href={ templ.URL("/" + r.Owner + "/" + r.Name) }>
@@ -91,11 +135,9 @@ templ Home(p Page, h HomeView) {
 						}
 					</a>
 				}
-				if len(h.Active) == 0 {
-					<a href="/-/repos/new">New repo</a>
-				}
 				<a class="all" href="/-/repos">All repos</a>
 			</nav>
+			}
 			if len(h.Bookmarks) > 0 {
 				<nav class="active" aria-label="Bookmarks">
 					<span class="sign" title="Bookmarks">
@@ -311,18 +353,26 @@ func did(e home.Entry) string {
 // Front is the front page for visitors without an account.
 templ Front(p Page, about string, pub home.Public) {
 	@shell(p, false) {
-		@plainBar(p)
-		<main class="page front" id="main">
-			<h1 class="greeting">{ p.Cast }</h1>
-			for _, line := range strings.Split(about, "\n") {
-				if line != "" {
-					<p class="about">{ line }</p>
+		<main class={ "page", "front", templ.KV("is-quiet", len(pub.Repos) == 0 && len(pub.Orgs) == 0) } id="main">
+			<header class="welcome">
+				<span class="welcome-mark">
+					@logo()
+				</span>
+				<h1>{ p.Cast }</h1>
+				if strings.TrimSpace(about) == "" {
+					<p class="about">A small home for code and the people who write it.</p>
 				}
-			}
-			<p class="actions">
-				<a class="btn btn-active" href="/-/login">Sign in</a>
-				<span class="caption">This Cast is invite-only. To join, open the invite link you were given.</span>
-			</p>
+				for _, line := range strings.Split(about, "\n") {
+					if strings.TrimSpace(line) != "" {
+						<p class="about">{ line }</p>
+					}
+				}
+				<a class="btn btn-active" href="/-/login">
+					@icon("key")
+					Sign in
+				</a>
+				<p class="caption">This Cast is invite-only. To join, open the invite link you were given.</p>
+			</header>
 			if len(pub.Repos) > 0 {
 				<section>
 					<h2>Public repos</h2>

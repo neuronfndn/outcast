@@ -36,6 +36,8 @@ var icons = map[string]string{
 	"ticket":   `<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v2M14 11v2M14 16v2"/>`,
 	"mail":     `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>`,
 	"door":     `<path d="M14 4H7a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h7M11 12h10M18 9l3 3-3 3"/>`,
+	"download": `<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14"/>`,
+	"picture":  `<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m4 18 5.500-5 3.500 3 3-2.500 4.500 4"/>`,
 	"overview": `<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/>`,
 	"repo":     `<path d="M7 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 18a2 2 0 0 1 2-2h12M10 3v6l2-1.500L14 9V3"/>`,
 	"commit":   `<circle cx="12" cy="12" r="3.500"/><path d="M2 12h6.500M15.500 12H22"/>`,

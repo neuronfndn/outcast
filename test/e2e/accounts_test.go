@@ -14,7 +14,7 @@ func TestSetupInviteAndLogin(t *testing.T) {
 	c := startCast(t, nil)
 	code := c.setupCode()
 	root := c.browser()
-	root.get("/-/setup/"+code).want(t, 200, "creates an admin")
+	root.get("/-/setup/"+code).want(t, 200, "You will be the admin")
 	root.signup("setup", code, "root")
 	root.get("/-/admin").want(t, 200, "Disk")
 

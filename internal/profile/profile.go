@@ -44,8 +44,9 @@ type Profile struct {
 	Org    bool
 	BotOf  string // the owner, if this is a bot
 	Repos  []dbq.Repo
-	Cards  []Card  // the showcase
-	Months []Month // oldest first, ending with this one
+	Shared []dbq.ListReposForRow // of others, for the owner of the profile only
+	Cards  []Card                // the showcase
+	Months []Month               // oldest first, ending with this one
 	Badge  badge.Badge
 	// How many people vouch for them, and who, unless the viewer is signed out.
 	Vouches   int

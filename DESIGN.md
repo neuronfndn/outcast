@@ -197,6 +197,27 @@ Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
 - Dialogs are `popover` elements, so they need no script. Scripts only grey out Save until something changed and mark the current menu entry.
 - **Machines** come before access tokens: one row for each computer that is signed in, with a laptop icon and "Sign out".
 
+### The front page for visitors
+
+A centred welcome without a bar: the logo large in a soft glow, the name of the Cast, what its admin wrote about it (or one plain line), one Sign in button and how to join. Public repos and organizations follow below. With nothing public, the welcome stands in the middle of the window.
+
+### Around signing in
+
+- Signing in, signing up, recovery, codes, secrets shown once, machines and problems are one narrow column in the middle (`.door`): title, one line of explanation, fields over the full width, one black button.
+- Codes and links stand in a card with a copy button. The way on is "I saved them", never a small link.
+
+### Making things
+
+The + beside the account picture is on every page: new repo, import, new organization, and an invite for people who may make them. Only what someone may do is listed. Its dialogs, `new-org` and `add-invite`, are part of the bar, so any button can open them.
+
+### Going back
+
+A page below another one starts with a small button with an arrow and the name of the page above, `goBack`. Never a bare link.
+
+### Choosing a file
+
+Never the browser's own file button. `.drop` is one dashed area to click or drop on, with the real input lying over it. It shows the name of the file, and a picture the way it will be cut: round for people and bots, square for organizations and the logo.
+
 ### Signing a machine in
 
 - `/-/oauth/authorize` and `/-/device` show one card (`machines.templ`): the name of the machine, where it asks from, the account, and what it may do. The name comes from the program, so the text says so.
@@ -223,7 +244,7 @@ They look like Settings: a menu on the left (a row that scrolls sideways on phon
 
 The content follows Tangled's profile page, in the frame of the repo pages: the same top bar and flat tabs, no tab joined to a card (`internal/httpd/ui/profile.templ`).
 
-- **Tabs:** Overview and Repos. Stars, followers and the like get no place until Outcast has them.
+- **Tabs:** Overview, Repos and Vouches. "Your repos" in the menu leads to the Repos tab, which shows its owner a second list, "Shared with you". Stars, followers and the like get no place until Outcast has them.
 - **Top:** round picture (128), name, pronouns, bio, then a grey row with place, links and join date. Without a picture, the first letter of the name.
 - **Showcase**, two cards in a row and up to 6: repos, merged push requests, CVEs and links. All use `.repo-card`; only the icon and the last line differ. Outcast can prove the first two. The others always show the address they lead to, and never a severity score or a checkmark. Without a showcase, the 4 newest repos stand there as "Recent repos".
 - **Edit showcase** is one button on the right of the heading. It opens `?edit=showcase`, where cards get arrows and a cross, a dashed card adds things, and "Done" goes back. Outside of it, cards have no buttons. Changes save at once and need no script.

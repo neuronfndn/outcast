@@ -311,12 +311,48 @@ templ profileRepos(p *profile.Profile) {
 	<div class="page-head">
 		<h1 class="h3">Repos</h1>
 		if p.Mine {
+			if site(ctx).Imports && p.Org {
+				<a class="btn btn-small" href={ importURL(p.Username) }>Import one</a>
+			} else if site(ctx).Imports {
+				<a class="btn btn-small" href={ importURL("") }>Import one</a>
+			}
 			<a class="btn btn-small btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
 		}
 	</div>
 	if len(p.Repos) == 0 {
-		<p>{ p.Username } has no repos you can see.</p>
+		<div class="nothing">
+			if p.Mine {
+				<p>There are no repos here yet.</p>
+			} else {
+				<p>{ p.Username } has no repos you can see.</p>
+			}
+		</div>
+	} else {
+		@repoList(p)
 	}
+	if len(p.Shared) > 0 {
+		<section>
+			<h2>Shared with you</h2>
+			<ul class="list">
+				for _, r := range p.Shared {
+					<li>
+						<div>
+							<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
+							@repoTags(r.Repo)
+							if r.Repo.Description != "" {
+								<p>{ r.Repo.Description }</p>
+							}
+							@repoFacts(r.Repo)
+						</div>
+					</li>
+				}
+			</ul>
+			<p class="caption">Repos of other people and organizations that you can get into. Only you see this list.</p>
+		</section>
+	}
+}
+
+templ repoList(p *profile.Profile) {
 	<ul class="list">
 		for _, r := range p.Repos {
 			<li>
@@ -572,6 +608,19 @@ templ chartSVG(class string, c chart) {
 	</svg>
 }
 
+// picturePicker shows the picture the way it will be cut.
+templ picturePicker(round bool) {
+	<label class="drop">
+		<span class={ "drop-preview", templ.KV("is-round", round) }>
+			@icon("picture")
+			<canvas width="224" height="224" hidden></canvas>
+		</span>
+		<strong data-drop-name>Click to choose, or drop it here</strong>
+		<small>PNG, JPEG or GIF, up to 8 MB</small>
+		<input type="file" name="picture" accept="image/png,image/jpeg,image/gif" aria-label="Picture" required data-shrink/>
+	</label>
+}
+
 templ profileSettings(u dbq.User) {
 	@settingsSection("profile", "Profile", "What people see on the page.", "", "") {
 		<div class="group">
@@ -619,7 +668,7 @@ templ profileSettings(u dbq.User) {
 		</div>
 		@dialog("new-picture", "Choose a picture") {
 			<form method="post" action={ templ.URL(ownURL(u) + "/avatar") } enctype="multipart/form-data">
-				<label class="stacked">PNG, JPEG or GIF, up to 8 MB <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/gif" required data-shrink/></label>
+				@picturePicker(u.Kind != "org")
 				@dialogActions("new-picture", "Save", "btn-active")
 			</form>
 		}

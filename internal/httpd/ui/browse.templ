@@ -359,12 +359,7 @@ templ RepoCommits(r *repo.Repo, l *browse.Log) {
 templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View) {
 	<script src={ asset("diff/diff.js") } type="module"></script>
 	if v != nil {
-		<p class="back">
-			<a href={ repoURL(r, "/pulls/"+num(v.Number)) }>
-				@icon("earlier")
-				#{ num(v.Number) } { v.Title }
-			</a>
-		</p>
+		@goBack(repoURL(r, "/pulls/"+num(v.Number)), "#"+num(v.Number)+" "+v.Title)
 	}
 	<div class="page-head">
 		<h2 class="h3">{ subjectOr(x.Commit) }</h2>

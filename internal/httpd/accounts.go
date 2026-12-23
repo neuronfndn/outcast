@@ -383,7 +383,7 @@ func (s *Server) invitesPage(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "Invites", ui.Invites(list, s.Accounts.MailEnabled(), time.Now().Unix()))
+	return s.render(c, "Invites", ui.Invites(list, time.Now().Unix()))
 }
 
 func (s *Server) inviteCreate(c *reqCtx) error {

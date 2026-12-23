@@ -65,13 +65,9 @@ func (s *Server) clone(r *repo.Repo) ui.CloneURLs {
 	return u
 }
 
-// allRepos lists everything someone was given access to, busy or not.
+// allRepos leads to the list, which is a tab of the profile.
 func (s *Server) allRepos(c *reqCtx) error {
-	list, err := s.Repos.ListFor(c.ctx(), c.sess.User.ID)
-	if err != nil {
-		return err
-	}
-	return s.render(c, "Your repos", ui.RepoList(list))
+	return c.redirect("/" + c.sess.User.Username + "?tab=repos")
 }
 
 func (s *Server) bookmarks(c *reqCtx) error {

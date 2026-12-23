@@ -142,7 +142,7 @@ func (s *Server) adminInvites(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.renderAdmin(c, "/invites", "Invites", ui.AdminInvites(list, s.Accounts.MailEnabled(), time.Now().Unix()))
+	return s.renderAdmin(c, "/invites", "Invites", ui.AdminInvites(list, time.Now().Unix()))
 }
 
 func (s *Server) adminGeneral(c *reqCtx) error {

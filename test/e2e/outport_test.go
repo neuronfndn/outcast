@@ -197,7 +197,7 @@ func TestOutport(t *testing.T) {
 	c.eventually("the same index", func() bool {
 		return c.row("SELECT json_group_array(data) FROM (SELECT data FROM pulls ORDER BY number)") == before
 	})
-	mel.post("/-/outport/discard").want(t, 200, "Your .pod file")
+	mel.post("/-/outport/discard").want(t, 200, "The .pod file from your other Cast")
 	if left, _ := filepath.Glob(filepath.Join(c.env["CAST_DATA_DIR"], "pods", "*")); len(left) > 0 {
 		t.Errorf("left behind: %v", left)
 	}

@@ -49,114 +49,177 @@ templ Layout(p Page, body templ.Component) {
 	}
 }
 
+// door is the narrow column of the pages around signing in.
+templ door() {
+	<div class="door">
+		{ children... }
+	</div>
+}
+
+// goBack leads to the page above this one.
+templ goBack(to templ.SafeURL, label string) {
+	<p class="back">
+		<a class="btn btn-small" href={ to }>
+			@icon("earlier")
+			<span class="clip">{ label }</span>
+		</a>
+	</p>
+}
+
 templ Problem(msg string) {
-	<p>{ msg }</p>
+	@door() {
+		<p class="lead">{ msg }</p>
+		<a class="btn btn-block" href="/">Go to the start page</a>
+	}
 }
 
 templ passkeyForm(base, mode, button string) {
 	<form data-passkey={ base } data-mode={ mode }>
 		{ children... }
-		<p><button class="btn">{ button }</button></p>
-		<p role="status"></p>
+		<button class="btn btn-active btn-block">
+			@icon("key")
+			{ button }
+		</button>
+		<p class="is-warning" role="status"></p>
 	</form>
-	<noscript>Passkeys need JavaScript.</noscript>
+	<noscript><p class="is-warning">Passkeys need JavaScript.</p></noscript>
 }
 
 templ Signup(kind, code string) {
-	if kind == "setup" {
-		<p>This creates an admin of this Cast.</p>
+	@door() {
+		@passkeyForm("/-/signup", "create", "Create account with a passkey") {
+			if kind == "setup" {
+				<p class="lead">You will be the admin of this Cast.</p>
+			} else {
+				<p class="lead">You are invited to this Cast.</p>
+			}
+			<input type="hidden" name="kind" value={ kind }/>
+			<input type="hidden" name="code" value={ code }/>
+			<label class="stacked">Username <input class="field" name="username" required autofocus maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label>
+			<small>There is no password. Your device asks for your fingerprint, face or PIN instead.</small>
+		}
+		<section data-codes hidden>
+			<p class="lead">Each code gets you in once if you lose your passkey. They will not be shown again.</p>
+			<div class="secret">
+				<pre class="codes" data-codes-list></pre>
+				@copySecret("Copy all")
+			</div>
+			<a class="btn btn-active btn-block" href="/">I saved them</a>
+			<a class="btn btn-block" href="/-/passkeys/new">Add a second passkey</a>
+		</section>
 	}
-	@passkeyForm("/-/signup", "create", "Create account with a passkey") {
-		<input type="hidden" name="kind" value={ kind }/>
-		<input type="hidden" name="code" value={ code }/>
-		<p><label>Username <input class="field" name="username" required maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label></p>
-	}
-	<section data-codes hidden>
-		<h2>Save your recovery codes</h2>
-		<p>Each code works once if you lose your passkey. They will not be shown again.</p>
-		<pre data-codes-list></pre>
-		<p><a href="/-/passkeys/new">Add a second passkey</a> or <a href="/">continue</a>.</p>
-	</section>
+}
+
+templ copySecret(label string) {
+	<button type="button" class="btn btn-small" data-copy hidden>
+		@icon("copy")
+		{ label }
+	</button>
 }
 
 templ Codes(codes []string) {
-	<p>Each code works once if you lose your passkey. Earlier codes no longer work, and these will not be shown again.</p>
-	<pre>
-		for _, c := range codes {
-			{ c + "\n" }
-		}
-	</pre>
-	<p><a href="/-/settings">Done</a></p>
+	@door() {
+		<p class="lead">Each code gets you in once if you lose your passkey. Your earlier codes no longer work, and these will not be shown again.</p>
+		<div class="secret">
+			<pre class="codes">
+				for _, c := range codes {
+					{ c + "\n" }
+				}
+			</pre>
+			@copySecret("Copy all")
+		</div>
+		<a class="btn btn-active btn-block" href="/-/settings">I saved them</a>
+	}
 }
 
 templ Login(next string) {
-	@passkeyForm("/-/login", "get", "Sign in with a passkey") {
-		<input type="hidden" name="next" value={ next }/>
+	@door() {
+		@passkeyForm("/-/login", "get", "Sign in with a passkey") {
+			<input type="hidden" name="next" value={ next }/>
+		}
+		<p class="foot"><a href="/-/recover">Lost your passkey?</a></p>
 	}
-	<p><a href="/-/recover">Lost your passkey?</a></p>
 }
 
 templ Reauth(next string) {
-	<p>This action needs a recent passkey check. You will go back to the page you came from.</p>
-	@passkeyForm("/-/reauth", "get", "Use passkey") {
-		<input type="hidden" name="next" value={ next }/>
+	@door() {
+		<p class="lead">This needs a fresh passkey check. Then you go back to where you were.</p>
+		@passkeyForm("/-/reauth", "get", "Use passkey") {
+			<input type="hidden" name="next" value={ next }/>
+		}
 	}
 }
 
 templ NewPasskey(recovery bool) {
-	if recovery {
-		<p>Add a new passkey to finish recovering your account.</p>
-	}
-	@passkeyForm("/-/passkeys", "create", "Add passkey") {
-		<p><label>Name <input class="field" name="name" maxlength="100" placeholder="Laptop"/></label></p>
+	@door() {
+		if recovery {
+			<p class="lead">Add a new passkey to finish recovering your account.</p>
+		}
+		@passkeyForm("/-/passkeys", "create", "Add passkey") {
+			<label class="stacked">Name <input class="field" name="name" autofocus maxlength="100" placeholder="Laptop"/></label>
+		}
 	}
 }
 
 templ Recover(mail bool) {
-	<h2>Use a recovery code</h2>
-	<form method="post" action="/-/recover/code">
-		<p><label>Username <input class="field" name="username" required autocapitalize="none"/></label></p>
-		<p><label>Recovery code <input class="field" name="code" required autocomplete="off" autocapitalize="none"/></label></p>
-		<p><button class="btn">Continue</button></p>
-	</form>
-	if mail {
-		<h2>Use a confirmed email address</h2>
-		<form method="post" action="/-/recover/email">
-			<p><label>Email <input class="field" type="email" name="email" required/></label></p>
-			<p><button class="btn">Send link</button></p>
+	@door() {
+		<form method="post" action="/-/recover/code">
+			<label class="stacked">Username <input class="field" name="username" required autofocus autocapitalize="none" spellcheck="false"/></label>
+			<label class="stacked">Recovery code <input class="field" name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+			<button class="btn btn-active btn-block">Continue</button>
 		</form>
+		if mail {
+			<h2>No codes left?</h2>
+			<form method="post" action="/-/recover/email">
+				<label class="stacked">Email address that you confirmed <input class="field" type="email" name="email" required/></label>
+				<button class="btn btn-block">Send me a link</button>
+			</form>
+		}
+		<p class="foot">If nothing works, ask an admin of this Cast for a recovery link.</p>
 	}
-	<h2>Neither works?</h2>
-	<p>Ask an admin of this Cast for a recovery link.</p>
 }
 
 templ RecoverLink(code string) {
-	<p>This signs you out everywhere and lets you add a new passkey.</p>
-	<form method="post" action={ templ.URL("/-/recover/" + code) }><button class="btn">Continue</button></form>
+	@door() {
+		<p class="lead">This signs you out everywhere and lets you add a new passkey.</p>
+		<form method="post" action={ templ.URL("/-/recover/" + code) }><button class="btn btn-active btn-block">Continue</button></form>
+	}
 }
 
 templ VerifyEmail(code string) {
-	<form method="post" action={ templ.URL("/-/verify-email/" + code) }><button class="btn">Confirm this address</button></form>
+	@door() {
+		<form method="post" action={ templ.URL("/-/verify-email/" + code) }><button class="btn btn-active btn-block">Confirm this address</button></form>
+	}
 }
 
 templ Secret(msg, secret, back string) {
-	<p>{ msg }</p>
-	<pre data-secret>{ secret }</pre>
-	<p><a href={ templ.URL(back) }>Done</a></p>
+	@door() {
+		<p class="lead">{ msg }</p>
+		<div class="secret">
+			<pre data-secret>{ secret }</pre>
+			@copySecret("Copy")
+		</div>
+		<a class="btn btn-active btn-block" href={ templ.URL(back) }>Done</a>
+	}
 }
 
-templ Invites(list []dbq.Invite, mail bool, now int64) {
-	<div class="narrow">
-		@settingsSection("invites", "Your invites", "Each link makes one account.", "Invite someone", "add-invite") {
+templ Invites(list []dbq.Invite, now int64) {
+	<div class="column">
+		<div class="page-head">
+			<p class="quiet">Each link makes one account.</p>
+			<button type="button" class="btn btn-small btn-active" popovertarget="add-invite">Invite someone</button>
+		</div>
+		if len(list) == 0 {
+			<div class="nothing">
+				@icon("mail")
+				<p>No invites yet.</p>
+			</div>
+		} else {
 			<ul class="group">
-				if len(list) == 0 {
-					<li class="setting-row"><small>No invites yet.</small></li>
-				}
 				for _, i := range list {
 					@inviteRow(i, "", nil, now)
 				}
 			</ul>
 		}
-		@inviteDialog(mail)
 	</div>
 }

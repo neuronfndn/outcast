@@ -228,7 +228,11 @@ func AdminBranding(v settings.Values) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<form method=\"post\" action=\"/-/admin/branding/logo\" enctype=\"multipart/form-data\"><label class=\"stacked\">PNG, JPEG or GIF, up to 8 MB <input class=\"field\" type=\"file\" name=\"picture\" accept=\"image/png,image/jpeg,image/gif\" required data-shrink></label>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<form method=\"post\" action=\"/-/admin/branding/logo\" enctype=\"multipart/form-data\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = picturePicker(false).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

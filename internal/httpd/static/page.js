@@ -10,6 +10,9 @@ for (const label of document.querySelectorAll(".menu-body label")) {
     if (e.detail > 0) label.closest("details").open = false;
   });
 }
+for (const button of document.querySelectorAll(".menu-body [popovertarget]")) {
+  button.addEventListener("click", () => (button.closest("details").open = false));
+}
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   for (const menu of document.querySelectorAll("details.menu[open]")) {
@@ -22,7 +25,8 @@ if (navigator.clipboard) {
   for (const button of document.querySelectorAll("[data-copy]")) {
     button.hidden = false;
     button.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(button.parentElement.querySelector("input").value);
+      const from = button.parentElement.querySelector("input, pre");
+      await navigator.clipboard.writeText(from.value ?? from.textContent.trim());
       button.classList.add("is-done");
       setTimeout(() => button.classList.remove("is-done"), 1200);
     });
@@ -85,6 +89,35 @@ if (tab) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth 
 
 // The greeting fits the time of day where the visitor is.
 document.cookie = `tz=${-new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
+
+// Says which file was chosen, and shows a picture cut the way the server will.
+for (const input of document.querySelectorAll(".drop input")) {
+  const drop = input.closest(".drop");
+  const name = drop.querySelector("[data-drop-name]");
+  const canvas = drop.querySelector("canvas");
+  const ask = name.textContent;
+  for (const type of ["dragenter", "dragleave", "drop"]) {
+    input.addEventListener(type, () => drop.classList.toggle("is-over", type === "dragenter"));
+  }
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    name.textContent = file ? file.name : ask;
+    if (!canvas) return;
+    canvas.hidden = true;
+    if (!file) return;
+    const image = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+    if (name.textContent !== file.name) return; // another one was chosen meanwhile
+    if (!image) {
+      name.textContent = "This file does not look like a picture";
+      return;
+    }
+    const side = Math.min(image.width, image.height);
+    const to = canvas.getContext("2d");
+    to.clearRect(0, 0, canvas.width, canvas.height);
+    to.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+    canvas.hidden = false;
+  });
+}
 
 // Phone photos are large, so scale a chosen picture down before sending it.
 for (const input of document.querySelectorAll("[data-shrink]")) {

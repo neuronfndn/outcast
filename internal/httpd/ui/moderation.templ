@@ -16,7 +16,7 @@ templ reportDialog(id, title string, action templ.SafeURL) {
 
 templ Reported(back string) {
 	<p>The staff of this Cast will look at it. You get a note on Home once they have.</p>
-	<p><a class="btn btn-small" href={ templ.URL(back) }>Go back</a></p>
+	@goBack(templ.URL(back), "Go back")
 }
 
 func reportURL(id, action string) templ.SafeURL {

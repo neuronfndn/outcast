@@ -71,13 +71,16 @@ templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
 				}
 			</ul>
 		}
-		@dialog("new-org", "New organization") {
-			<form method="post" action="/-/orgs">
-				<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
-				<small>Lowercase letters, digits and hyphens. It can't be changed later.</small>
-				@dialogActions("new-org", "Create", "btn-active")
-			</form>
-		}
+	}
+}
+
+templ newOrgDialog() {
+	@dialog("new-org", "New organization") {
+		<form method="post" action="/-/orgs">
+			<label class="stacked">Name <input class="field" name="name" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+			<small>Lowercase letters, digits and hyphens. It can't be changed later.</small>
+			@dialogActions("new-org", "Create", "btn-active")
+		</form>
 	}
 }
 

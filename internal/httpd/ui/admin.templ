@@ -214,15 +214,13 @@ templ userAsk(id, action, title, about, button, question, warning string) {
 }
 
 templ AdminUser(u dbq.User, owner string, repos, bytes int64, v settings.Values) {
-	<p class="crumb">
-		if u.Kind == "org" {
-			<a href="/-/admin/orgs">All organizations</a>
-		} else if u.Kind == "bot" {
-			<a href="/-/admin/bots">All bots</a>
-		} else {
-			<a href="/-/admin/users">All users</a>
-		}
-	</p>
+	if u.Kind == "org" {
+		@goBack("/-/admin/orgs", "All organizations")
+	} else if u.Kind == "bot" {
+		@goBack("/-/admin/bots", "All bots")
+	} else {
+		@goBack("/-/admin/users", "All users")
+	}
 	<section class="setting person-head">
 		@avatar(u.Username, u.Avatar, u.Kind == "org")
 		<div>
@@ -391,7 +389,7 @@ templ inviteRow(i dbq.Invite, by string, usedBy *string, now int64) {
 	</li>
 }
 
-templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
+templ AdminInvites(list []dbq.ListInvitesRow, now int64) {
 	@settingsSection("invites", "Invites", "The way in. Each link makes one account.", "Invite someone", "add-invite") {
 		<ul class="group">
 			if len(list) == 0 {
@@ -402,7 +400,6 @@ templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
 			}
 		</ul>
 	}
-	@inviteDialog(mail)
 }
 
 templ numField(title, about, name string, v int64, unit string) {

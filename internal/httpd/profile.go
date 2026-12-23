@@ -4,11 +4,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/profile"
@@ -71,6 +73,13 @@ func (s *Server) profilePage(c *reqCtx) error {
 	switch q := c.r.URL.Query(); {
 	case q.Get("tab") == "repos":
 		tab = "repos"
+		if c.sess != nil && c.sess.User.ID == p.ID {
+			list, err := s.Repos.ListFor(c.ctx(), p.ID)
+			if err != nil {
+				return err
+			}
+			p.Shared = slices.DeleteFunc(list, func(r dbq.ListReposForRow) bool { return r.Repo.OwnerID == p.ID })
+		}
 	case q.Get("tab") == "vouches":
 		tab = "vouches"
 	case q.Get("edit") == "showcase" && p.Mine && p.BotOf == "":

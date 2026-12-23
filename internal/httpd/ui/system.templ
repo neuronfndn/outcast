@@ -43,7 +43,7 @@ templ AdminBranding(v settings.Values) {
 		</div>
 		@dialog("new-logo", "Choose a logo") {
 			<form method="post" action="/-/admin/branding/logo" enctype="multipart/form-data">
-				<label class="stacked">PNG, JPEG or GIF, up to 8 MB <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/gif" required data-shrink/></label>
+				@picturePicker(false)
 				@dialogActions("new-logo", "Save", "btn-active")
 			</form>
 		}

@@ -21,6 +21,7 @@ type Page struct {
 	User, Avatar  string
 	Admin, Invite bool
 	Staff         bool  // admins and moderators
+	Mail          bool  // this Cast can send email
 	Reports       int64 // waiting; only on admin pages
 }
 
