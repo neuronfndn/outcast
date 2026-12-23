@@ -55,7 +55,7 @@ A change commit looks like this:
 | `comment` | revision, body, reply to, location |
 | `comment.edit`, `comment.delete` | comment, body |
 | `review` | revision, `approve` or `request-changes`, body |
-| `assign`, `request` | the IDs of everyone who is assigned, or still asked for a review, from now on |
+| `assign`, `request` | the IDs of everyone who is assigned, or still asked for a review, from now on. `request` has the reason `owners` if CODEOWNERS asked |
 | `state` | `open` or `closed`, reason |
 | `merge` | revision, method, resulting commit |
 

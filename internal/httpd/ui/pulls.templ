@@ -671,8 +671,12 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 			}
 		case "request":
 			@event("eye", "") {
-				@person(v.Person(it.Actor))
-				<span>{ requestText(v, it) }</span>
+				if it.Reason == pull.ReasonOwners {
+					<span>{ ownersText(v, it) }</span>
+				} else {
+					@person(v.Person(it.Actor))
+					<span>{ requestText(v, it) }</span>
+				}
 				@when(it.At)
 			}
 		case "edit":

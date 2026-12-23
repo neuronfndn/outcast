@@ -154,6 +154,7 @@ type batch struct {
 	reviewed string            // the branch that approvals were checked for
 	credit   *repo.Credit      // for the branches that move
 	news     []News
+	pushed   map[string]*Pull // that have new code
 }
 
 func (b *batch) add(objs ...gitobj.Object) {
@@ -213,6 +214,14 @@ func (b *batch) pull(p *Pull, actions ...Action) error {
 		return err
 	}
 	p.apply(c)
+	for _, a := range actions {
+		if a.Type == "revision" && a.Match != "restack" {
+			if b.pushed == nil {
+				b.pushed = map[string]*Pull{}
+			}
+			b.pushed[p.ID] = p
+		}
+	}
 	b.news = append(b.news, newsOf(p, items, names, old == "")...)
 	b.touch(kindPull, p.ID, old)
 	b.pulls[p.ID] = p
@@ -245,6 +254,7 @@ func (b *batch) commit(ctx context.Context, branches ...repo.RefUpdate) error {
 	if len(b.order) == 0 {
 		return b.saveProblems(ctx)
 	}
+	b.owners(ctx)
 	if b.repo.SizeBytes > s.settings.Get().MaxBytesPerRepo {
 		return fail.Invalid("This repo is over its storage limit.")
 	}
@@ -287,6 +297,23 @@ func (b *batch) commit(ctx context.Context, branches ...repo.RefUpdate) error {
 	})
 	s.wake()
 	return err
+}
+
+// owners asks for reviews where there is new code. A push counts even if this
+// does not work.
+func (b *batch) owners(ctx context.Context) {
+	if len(b.pushed) == 0 {
+		return
+	}
+	branches, err := b.s.branches(ctx, b.repo.ID)
+	for _, p := range b.pushed {
+		if err == nil && p.State == Open {
+			err = b.s.askOwners(ctx, b, p, branches)
+		}
+	}
+	if err != nil && ctx.Err() == nil {
+		b.s.log.Warn("ask code owners", "repo", b.repo.ID, "err", err)
+	}
 }
 
 func (b *batch) index(ctx context.Context, q *dbq.Queries) error {

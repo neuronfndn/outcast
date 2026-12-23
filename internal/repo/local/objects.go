@@ -76,6 +76,45 @@ func (s *Store) ReadObjects(ctx context.Context, rid string, oids []string, max 
 	return objs, nil
 }
 
+func (s *Store) ReadFiles(ctx context.Context, rid, commit string, paths []string, max int) (map[string][]byte, error) {
+	dir, err := s.in(rid, commit)
+	if err != nil || len(paths) == 0 {
+		return nil, err
+	}
+	var in strings.Builder
+	for _, p := range paths {
+		if p == "" || strings.ContainsAny(p, "\n\x00") {
+			return nil, fmt.Errorf("invalid path %q", p)
+		}
+		in.WriteString(commit + ":" + p + "\n")
+	}
+	out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Light, Dir: dir, Stdin: strings.NewReader(in.String()), Args: []string{"cat-file", "--batch"}})
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, p := range paths {
+		head, rest, _ := bytes.Cut(out, []byte("\n"))
+		if string(head) == commit+":"+p+" missing" {
+			out = rest
+			continue
+		}
+		f := strings.Fields(string(head))
+		if len(f) != 3 {
+			return nil, fmt.Errorf("file %q: got %q", p, head)
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil || n < 0 || len(rest) < n+1 {
+			return nil, errors.New("git cat-file: short output")
+		}
+		if f[1] == "blob" {
+			files[p] = rest[:n:n]
+		}
+		out = rest[n+1:]
+	}
+	return files, nil
+}
+
 func (s *Store) RevList(ctx context.Context, rid string, q repo.RevQuery) ([]string, error) {
 	oids := []string{q.To}
 	args := []string{"rev-list", "--max-count=" + strconv.Itoa(q.Max), "--skip=" + strconv.Itoa(q.Skip)}

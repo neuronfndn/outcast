@@ -193,6 +193,10 @@ A sunken field 55 high with the button beside it, then the results in cards. The
 
 A bell in the bar with a blue count, up to 9+. The page is one list of sentences, "bob approved Waves (#1)", with Unread and All. One row stands for one push request, however much happens in it, and opening it reads it. Watch is beside the branch picker, Mute at the end of the column of a push request. Mails say what happened and where, never what someone wrote.
 
+### Code owners
+
+Nothing to set up on a page: the file is the setting. The timeline says "bob owns some of this code and was asked for a review", without a name in front, because nobody did the asking.
+
 ### Releases and tags
 
 One page with two segments, reached from beside the branch picker and not from a tab. Making a release has two buttons: Publish, and one that saves a draft, because files go onto a release that exists. A draft opens its form instead of a page. Source code comes last in the downloads, after what people attached. Attached files only ever download, whatever they are.

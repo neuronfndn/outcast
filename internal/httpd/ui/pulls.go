@@ -71,6 +71,13 @@ func requestText(v *pull.View, it *pull.Item) string {
 		func(ids []string) string { return "no longer asks " + names(v, ids) + " for a review" })
 }
 
+func ownersText(v *pull.View, it *pull.Item) string {
+	if len(it.Added) == 1 {
+		return names(v, it.Added) + " owns some of this code and was asked for a review"
+	}
+	return names(v, it.Added) + " own some of this code and were asked for a review"
+}
+
 func both(it *pull.Item, added, removed func([]string) string) string {
 	switch {
 	case len(it.Removed) == 0:

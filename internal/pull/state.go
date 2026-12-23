@@ -187,6 +187,7 @@ func (p *Pull) apply(c change) {
 			if a.Type == "request" {
 				list = &p.Requested
 			}
+			it.Reason = a.Reason
 			it.Added, it.Removed = without(a.Users, *list), without(*list, a.Users)
 			*list = slices.Clone(a.Users)
 		case "comment.edit":

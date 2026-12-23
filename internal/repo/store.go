@@ -53,6 +53,9 @@ type Store interface {
 	SaveFile(ctx context.Context, id, file string, r io.Reader, max int64) (size int64, sha256 string, err error)
 	OpenFile(ctx context.Context, id, file string) (io.ReadSeekCloser, error)
 	DeleteFile(ctx context.Context, id, file string) error
+	// ReadFiles returns those of the files that a commit has, up to max bytes in
+	// all.
+	ReadFiles(ctx context.Context, id, commit string, paths []string, max int) (map[string][]byte, error)
 	// Files lists the paths of all files in a commit, or fails with ErrTooLarge.
 	Files(ctx context.Context, id, commit string, max int) ([]string, error)
 	// Grep finds text in the files of a commit, whatever its case. more means
