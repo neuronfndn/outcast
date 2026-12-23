@@ -25,7 +25,7 @@ func (q *Queries) AddBookmark(ctx context.Context, arg AddBookmarkParams) error 
 }
 
 const bookmarks = `-- name: Bookmarks :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, o.username AS owner FROM bookmarks b JOIN repos r ON r.id = b.repo_id JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM bookmarks b JOIN repos r ON r.id = b.repo_id JOIN users o ON o.id = r.owner_id
 WHERE b.user_id = ?1 AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
 ORDER BY b.created_at DESC, o.username, r.name LIMIT ?2
@@ -70,6 +70,7 @@ func (q *Queries) Bookmarks(ctx context.Context, arg BookmarksParams) ([]Bookmar
 			&i.Repo.ParentID,
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
+			&i.Repo.Secrets,
 			&i.Owner,
 		); err != nil {
 			return nil, err

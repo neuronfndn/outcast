@@ -89,3 +89,6 @@ UPDATE repos SET size_bytes = sqlc.arg(size_bytes), maintained_at = sqlc.arg(mai
 
 -- name: DelayMaintenance :exec
 UPDATE repos SET maintain_after = ? WHERE id = ?;
+
+-- name: SetRepoSecrets :exec
+UPDATE repos SET secrets = ? WHERE id = ?;

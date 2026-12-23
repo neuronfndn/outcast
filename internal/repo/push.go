@@ -45,8 +45,20 @@ func (m *Manager) Serve(ctx context.Context, a Actor, r *Repo, svc Service, s St
 	err := m.store.ReceivePack(ctx, r.ID, Push{
 		ID:       pushID,
 		MaxBytes: m.settings.Get().MaxPushBytes,
-		Before: func(ctx context.Context, u []RefUpdate, incoming int64) error {
-			return m.beforePush(ctx, a, r.ID, pushID, u, incoming, "")
+		Before: func(ctx context.Context, u []RefUpdate, in Incoming) (string, error) {
+			for _, x := range u { // before anything that takes longer
+				if err := checkPushRef(x.Ref); err != nil {
+					return "", err
+				}
+			}
+			note, err := m.checkSecrets(ctx, a, r.ID, u, in)
+			if err != nil {
+				return "", err
+			}
+			if err := m.beforePush(ctx, a, r.ID, pushID, u, in.Bytes, ""); err != nil {
+				return "", err
+			}
+			return note, nil
 		},
 		After: func(ctx context.Context, u []RefUpdate, options []string) (string, error) {
 			if err := m.finishPush(ctx, pushID, u, nil); err != nil || len(options) == 0 || m.onOptions == nil {

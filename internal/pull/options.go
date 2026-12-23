@@ -27,6 +27,8 @@ func parseOptions(list []string) (o options) {
 	for _, x := range list {
 		key, v, _ := strings.Cut(x, "=")
 		switch key {
+		case repo.AllowOption: // read before the push went through
+			continue
 		case "push-request":
 		case "title":
 			o.title = v

@@ -94,7 +94,7 @@ templ visibilityField(private bool) {
 
 templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule) {
 	<div class="settings">
-		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"reviews", "check", "Required reviews"}, {"danger", "trash", "Delete repo"}})
+		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"reviews", "check", "Required reviews"}, {"secrets", "key", "Passwords and keys"}, {"danger", "trash", "Delete repo"}})
 		<div>
 			@settingsSection("general", "General", "", "", "") {
 				<div class="group">
@@ -192,6 +192,17 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 						@dialogActions("add-rule", "Require reviews", "btn-active")
 					</form>
 				}
+			}
+			@settingsSection("secrets", "Passwords and keys", "", "", "") {
+				<form method="post" action={ repoURL(r, "/settings/secrets") } data-dirty>
+					<fieldset class="options">
+						<legend class="sr">When a push has one in it</legend>
+						@option("secrets", repo.SecretsWarn, "bell", "Warn", "Whoever pushes is told where it is.", r.Secrets == repo.SecretsWarn)
+						@option("secrets", repo.SecretsBlock, "shield", "Block", "The push is refused if it is surely a key.", r.Secrets == repo.SecretsBlock)
+						@option("secrets", repo.SecretsOff, "close", "Off", "Pushes are not checked.", r.Secrets == repo.SecretsOff)
+					</fieldset>
+					<button class="btn">Save</button>
+				</form>
 			}
 			@settingsSection("danger", "Delete repo", "There is no way back from this.", "", "") {
 				<div class="group is-danger">

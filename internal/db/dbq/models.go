@@ -389,6 +389,7 @@ type Repo struct {
 	ParentID         string
 	RootID           string
 	BotsMerge        int64
+	Secrets          string
 }
 
 type RepoAccess struct {

@@ -314,7 +314,7 @@ func (q *Queries) MoveShowcase(ctx context.Context, arg MoveShowcaseParams) erro
 
 const profileRepos = `-- name: ProfileRepos :many
 
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge FROM repos r
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge, secrets FROM repos r
 WHERE r.owner_id = ?1 AND (r.state = 'active' OR (r.state = 'disabled' AND EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?2 AND a.level = 3)))
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?2))
 ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.name
@@ -354,6 +354,7 @@ func (q *Queries) ProfileRepos(ctx context.Context, arg ProfileReposParams) ([]R
 			&i.ParentID,
 			&i.RootID,
 			&i.BotsMerge,
+			&i.Secrets,
 		); err != nil {
 			return nil, err
 		}

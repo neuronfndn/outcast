@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/hook"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -123,5 +124,13 @@ func (s *Store) hook(req hook.Request) (note string, err error) {
 			return "", err
 		}
 	}
-	return "", p.Before(p.ctx, updates, incoming)
+	return p.Before(p.ctx, updates, repo.Incoming{Bytes: incoming, Options: req.Options, Patch: func(ctx context.Context, oids []string, w io.Writer) error {
+		var env []string
+		if req.Quarantine != "" {
+			env = []string{"GIT_ALTERNATE_OBJECT_DIRECTORIES=" + quoteConfig(filepath.Clean(req.Quarantine))}
+		}
+		return s.run.Run(ctx, gitproc.Cmd{Repo: p.ID, Class: gitproc.Page, Dir: p.dir, Env: env, Stdout: w, Stdin: strings.NewReader(strings.Join(oids, "\n") + "\n"),
+			Args: []string{"-c", "core.quotePath=false", "log", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-notes", "--no-show-signature",
+				"--src-prefix=a/", "--dst-prefix=b/", "--format=%x01%H", "--stdin", "--not", "--all"}})
+	}})
 }

@@ -264,7 +264,7 @@ func (q *Queries) HideComment(ctx context.Context, arg HideCommentParams) error 
 }
 
 const largestRepos = `-- name: LargestRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND instr(lower(o.username || '/' || r.name), lower(CAST(?1 AS TEXT))) > 0
 ORDER BY r.size_bytes DESC, r.id LIMIT ?2
 `
@@ -306,6 +306,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 			&i.Repo.ParentID,
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
+			&i.Repo.Secrets,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -322,7 +323,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 }
 
 const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND r.id > ?1
 AND instr(lower(o.username || '/' || r.name), lower(CAST(?2 AS TEXT))) > 0
 AND CASE CAST(?3 AS TEXT)
@@ -377,6 +378,7 @@ func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]L
 			&i.Repo.ParentID,
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
+			&i.Repo.Secrets,
 			&i.Owner,
 		); err != nil {
 			return nil, err
