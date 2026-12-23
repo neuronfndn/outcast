@@ -41,6 +41,9 @@ func (p *program) login(ctx context.Context, args []string) error {
 	if _, err := exec.LookPath("git"); err != nil {
 		return errors.New("this machine does not have Git yet")
 	}
+	if exe, err := os.Executable(); err == nil && strings.Contains(filepath.ToSlash(exe), "/_npx/") {
+		return errors.New("npx does not keep this program, and Git needs it later too. Install it first: npm install -g @outcasts/cli")
+	}
 	e, err := discover(ctx, base)
 	if err != nil {
 		return err
@@ -114,8 +117,7 @@ func setHelper(ctx context.Context, base string) error {
 	if err != nil {
 		return err
 	}
-	// Git hands this to a shell.
-	cmd := "!'" + strings.ReplaceAll(filepath.ToSlash(exe), "'", `'\''`) + "' credential"
+	cmd := helperCommand(exe)
 	if _, err := git(ctx, "config", "--global", "--replace-all", helperKey(base), ""); err != nil {
 		return fmt.Errorf("could not change the settings of Git: %w", err)
 	}
@@ -123,6 +125,13 @@ func setHelper(ctx context.Context, base string) error {
 		return fmt.Errorf("could not change the settings of Git: %w", err)
 	}
 	return nil
+}
+
+// helperCommand is what Git hands to a shell, followed by get, store or erase.
+// The program can move, for example with npm when the version of Node changes,
+// so the one on the PATH stands in for it.
+func helperCommand(exe string) string {
+	return "!p='" + strings.ReplaceAll(filepath.ToSlash(exe), "'", `'\''`) + `'; [ -x "$p" ] || p=outcast; "$p" credential`
 }
 
 // hasBrowser reports whether a browser on this machine can reach this program.

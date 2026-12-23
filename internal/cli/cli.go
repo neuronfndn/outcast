@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/neuronfndn/outcast/internal/version"
 )
 
 const usage = `Usage: outcast <command>
@@ -20,6 +22,7 @@ Commands:
   logout [address]   Sign it out again
   status             Show where this machine is signed in
   push               Push this branch and open a push request for it
+  version            Show which version this is
 
 "outcast <command> -h" shows the options of a command. Git itself works as
 always: after a login, clone, pull and push need no password.
@@ -60,6 +63,10 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		fmt.Fprint(out, usage)
+		return nil
+	}
+	if cmd == "version" || cmd == "--version" {
+		fmt.Fprintln(out, "outcast", version.String())
 		return nil
 	}
 	cmds := map[string]func(*program, context.Context, []string) error{

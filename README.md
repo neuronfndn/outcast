@@ -33,7 +33,7 @@ SSH listens on port 2222 unless you change it.
 
 Put `outcast` on your computer and sign in once:
 
-    make install                    # to ~/.local/bin; PREFIX=... for elsewhere
+    npm install -g @outcasts/cli    # or: make install, for ~/.local/bin
     outcast login cast.example.com
 
 The browser opens and asks for your passkey. From then on `git clone`, `pull`
@@ -46,7 +46,8 @@ a button to sign it out.
     outcast logout
 
 `make install` also adds the short name `oc`, unless something else has it, such
-as OpenShift. `make clients` builds the program for macOS, Linux and Windows.
+as OpenShift; npm does not. `make clients` builds the program for macOS, Linux
+and Windows.
 Servers and scripts use an access token from the settings instead.
 
 [How signing in works](docs/sign-in.md)
@@ -80,4 +81,5 @@ Push the branch again to submit a new revision. Stacks merge from the bottom up.
 
     make check      # everything CI runs
     make web        # rebuild the diff view, code view and file tree; needs Node 22 or later
+    make release VERSION=0.1.0  # downloads and npm packages, see docs/release.md
     test/load/run.sh  # load test with 1 CPU and 1 GB of RAM; needs Docker

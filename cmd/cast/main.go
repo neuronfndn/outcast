@@ -14,6 +14,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/app"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/hook"
+	"github.com/neuronfndn/outcast/internal/version"
 )
 
 const usage = `Usage: cast [command] [-config file]
@@ -22,6 +23,7 @@ Commands:
   serve        Run the Cast (default)
   admin-link   Print a new one-time link for creating an admin
   restore      Go back to a backup: cast restore [-config file] <folder>
+  version      Show which version this is
 `
 
 func main() {
@@ -41,6 +43,10 @@ func run(args []string) error {
 			return errors.New("hook needs a name")
 		}
 		return hook.Run(args[0], os.Stdin, os.Stdout, os.Getenv)
+	}
+	if cmd == "version" {
+		fmt.Println("cast", version.String())
+		return nil
 	}
 	fs := flag.NewFlagSet("cast "+cmd, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }

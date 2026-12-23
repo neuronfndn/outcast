@@ -1,6 +1,6 @@
 TOOL = go tool -modfile=tools/go.mod
 
-.PHONY: check generate fmt vet lint test build install clients stale web
+.PHONY: check generate fmt vet lint test build install clients release stale web
 
 # Everything CI runs. Works the same on Linux and macOS.
 check: generate fmt vet lint test build
@@ -40,6 +40,10 @@ clients:
 		o=$${t%/*}; a=$${t#*/}; x=; [ $$o = windows ] && x=.exe; \
 		CGO_ENABLED=0 GOOS=$$o GOARCH=$$a go build -trimpath -ldflags=-s -o bin/clients/outcast-$$o-$$a$$x ./cmd/outcast || exit 1; \
 	done; ls -l bin/clients
+
+# Downloads and npm packages in bin/release. Publishes nothing.
+release:
+	deploy/release.sh "$(VERSION)"
 
 # Bundles the diff view. Needs Node 22 or later; the result is committed.
 web:

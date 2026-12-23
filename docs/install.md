@@ -9,13 +9,19 @@ can sign in with the ones they have.
 
 Run the commands on the server as root, except where it says otherwise.
 
-## 1. Build it
+## 1. Get it
 
-On any machine with Go 1.27, in this repo:
+Take `cast-linux-amd64.tar.gz` from the releases page, or `cast-linux-arm64.tar.gz`
+for ARM servers, and copy it to the server. Any 64-bit processor will do. Then:
 
-    GOOS=linux GOARCH=amd64 make build      # arm64 for ARM servers
+    tar xzf cast-linux-amd64.tar.gz && cd cast-linux-amd64
 
-Copy `bin/cast` and `deploy/cast.service` to the server, then on it:
+Or build it, on any machine with Go 1.27, in this repo, and copy `bin/cast` and
+`deploy/cast.service` to the server:
+
+    GOOS=linux GOARCH=amd64 make build
+
+On the server:
 
     apt install git
     install -m 755 cast /usr/local/bin/cast
@@ -121,7 +127,7 @@ before you need it.
 
 1. In the admin panel, open **Backups** and choose **Make one now**. Wait until
    it is in the list.
-2. Build the new version as above and copy it to the server.
+2. Get the new version as above and copy it to the server.
 3. Keep the old one, and switch:
 
        cp /usr/local/bin/cast /usr/local/bin/cast.old
