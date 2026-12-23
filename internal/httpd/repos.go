@@ -7,6 +7,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
@@ -25,6 +26,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/tree/{rest...}", s.gitPage(repo.Read, s.repoPage))
 	m.HandleFunc("GET /{owner}/{repo}/commits/{branch...}", s.gitPage(repo.Read, s.repoCommits))
 	m.HandleFunc("GET /{owner}/{repo}/commit/{oid}", s.gitPage(repo.Read, s.repoCommit))
+	m.HandleFunc("GET /{owner}/{repo}/search", s.gitPage(repo.Read, s.repoSearch))
 	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
 	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
 	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
@@ -212,6 +214,9 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
 	}
 	view := c.r.URL.Query().Get("view")
+	if v.Line, err = count(c.r.URL.Query().Get("line")); err != nil {
+		return err
+	}
 	if view == "blame" {
 		lines, err := s.Browse.Blame(c.ctx(), r, v)
 		if err != nil {
@@ -261,6 +266,34 @@ func (s *Server) repoBranches(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	return s.renderRepo(c, r, ui.TabBranches, r.Path()+" branches", ui.RepoBranches(r, ui.BranchRows(tips, rules, open), total, !c.actor().Anonymous()))
+}
+
+func (s *Server) repoSearch(c *reqCtx, r *repo.Repo) error {
+	q := c.r.URL.Query()
+	f, err := s.Browse.Search(c.ctx(), r, q.Get("branch"), q.Get("q"))
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabCode, "Search · "+r.Path(), ui.RepoSearch(r, f))
+}
+
+// search finds repos and people. It is for people with an account, because who
+// else has one is not for everyone to know.
+func (s *Server) search(c *reqCtx) error {
+	words, err := browse.Words(c.r.URL.Query().Get("q"))
+	if err != nil {
+		return err
+	}
+	res := ui.SearchView{Words: words, People: c.r.URL.Query().Get("in") == "people"}
+	if words != "" {
+		if res.Repos, err = s.Repos.Search(c.ctx(), c.actor(), words); err != nil {
+			return err
+		}
+		if res.Users, err = s.Profiles.Search(c.ctx(), words); err != nil {
+			return err
+		}
+	}
+	return s.render(c, "Search", ui.Search(res))
 }
 
 // gitPage wraps repo pages that can start Git processes.

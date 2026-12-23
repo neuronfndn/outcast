@@ -60,6 +60,9 @@ templ accountMenu(p Page) {
 	if p.User == "" {
 		<a class="btn btn-small" href="/-/login">Sign in</a>
 	} else {
+		<a class="add" href="/-/search" aria-label="Search" title="Search">
+			@icon("search")
+		</a>
 		@createMenu(p)
 		<details class="menu">
 			<summary class="me" aria-label={ "Account of " + p.User } title={ p.User }>

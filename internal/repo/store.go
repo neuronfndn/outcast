@@ -44,6 +44,11 @@ type Store interface {
 	// Blame tells which commit last changed each line of a file, in order. path
 	// must be one that Git listed for the commit.
 	Blame(ctx context.Context, id, commit, path string, max int) ([]BlameHunk, error)
+	// Files lists the paths of all files in a commit, or fails with ErrTooLarge.
+	Files(ctx context.Context, id, commit string, max int) ([]string, error)
+	// Grep finds text in the files of a commit, whatever its case. more means
+	// that it stopped early because there was too much.
+	Grep(ctx context.Context, id, commit, text string, max int) (hits []GrepHit, more bool, err error)
 	// MergeTree applies base..theirs to ours. The tree has conflict markers in
 	// the files it lists as conflicts.
 	MergeTree(ctx context.Context, id, base, ours, theirs string) (tree string, conflicts []string, err error)
@@ -106,6 +111,13 @@ type BlameHunk struct {
 	Start, Lines    int
 	Author, Subject string // as written in the commit, for display only
 	When            time.Time
+}
+
+// GrepHit is a line that has what someone searched for.
+type GrepHit struct {
+	Path string
+	Line int
+	Text string // long lines are cut
 }
 
 type Service string

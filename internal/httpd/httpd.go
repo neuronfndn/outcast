@@ -225,6 +225,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/invites/{id}/revoke", s.user(s.inviteRevoke))
 
 	m.HandleFunc("GET /-/repos", s.user(s.allRepos))
+	m.HandleFunc("GET /-/search", s.user(s.search))
 	m.HandleFunc("GET /-/bookmarks", s.user(s.bookmarks))
 	m.HandleFunc("GET /-/repos/new", s.user(s.repoNew))
 	m.HandleFunc("POST /-/repos", s.user(s.repoCreate))

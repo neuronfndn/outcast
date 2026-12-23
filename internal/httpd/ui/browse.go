@@ -108,8 +108,6 @@ func blameLine(h browse.Blamed) string {
 	return h.Author
 }
 
-func lineNumbers(n int) string { return numbersFrom(1, n) }
-
 func numbersFrom(start, n int) string {
 	var b strings.Builder
 	for i := start; i < start+n; i++ {

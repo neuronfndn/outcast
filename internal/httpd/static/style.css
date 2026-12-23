@@ -830,3 +830,21 @@ small:empty, .setting > header p:empty { display: none; }
 }
 @keyframes open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
 @keyframes pop { 40% { transform: scale(1.15); } }
+
+/* Search */
+.search { position: relative; display: flex; gap: 8px; margin: 0 0 24px; }
+.search > .icon { position: absolute; z-index: 1; top: 18px; left: 18px; color: var(--quiet); pointer-events: none; }
+.page .search .field { flex: 1; min-width: 0; min-height: 55px; box-sizing: border-box; padding-left: 48px; font-size: 16px; }
+.search .btn { min-height: 55px; }
+.search + .segments { width: max-content; margin-bottom: 16px; }
+.hits { overflow: hidden; margin-bottom: 14px; }
+.hits h4 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); font: 500 14px var(--sans); }
+.hits h4 .icon { width: 16px; height: 16px; color: var(--quiet); }
+.hits ol { margin: 0; padding: 6px 0; list-style: none; }
+.shell .page .hits a { color: var(--on-surface); text-decoration: none; }
+.shell .page .hits h4 a:hover { text-decoration: underline; }
+.hits li a { display: flex; gap: 16px; padding: 2px 16px; font: 13px/20px var(--mono); }
+.hits li a:hover { background: var(--hover); }
+.hits li span { flex: none; min-width: 32px; color: var(--quiet); text-align: right; }
+.hits code { overflow: hidden; padding: 0; background: none; font: inherit; text-overflow: ellipsis; white-space: pre; }
+.numbers mark { background: light-dark(#ffe58a, #5c4a00); color: inherit; }

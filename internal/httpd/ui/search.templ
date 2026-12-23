@@ -1,0 +1,148 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/repo"
+)
+
+type SearchView struct {
+	Words  string
+	People bool // show those instead of repos
+	Repos  []dbq.SearchReposRow
+	Users  []dbq.SearchPeopleRow
+}
+
+func searchURL(r *repo.Repo, branch, words string) templ.SafeURL {
+	kv := []string{"branch", branch}
+	if words != "" {
+		kv = append(kv, "q", words)
+	}
+	return repoURL(r, "/search?"+query(kv...))
+}
+
+func lineURL(r *repo.Repo, branch, file string, line int) templ.SafeURL {
+	n := num(int64(line))
+	return fileURL(r, branch, file) + templ.SafeURL("?view=code&line="+n+"#L"+n)
+}
+
+templ searchField(action templ.SafeURL, words, label string) {
+	<form class="search" action={ action } role="search">
+		{ children... }
+		@icon("search")
+		<input class="field" type="search" name="q" value={ words } maxlength="200" aria-label={ label } placeholder={ label } autocapitalize="none" spellcheck="false" autofocus?={ words == "" }/>
+		<button class="btn">Search</button>
+	</form>
+}
+
+templ Search(v SearchView) {
+	@searchField("/-/search", v.Words, "Search repos and people") {
+		if v.People {
+			<input type="hidden" name="in" value="people"/>
+		}
+	}
+	if v.Words != "" {
+		<nav class="segments" aria-label="Show">
+			<a
+				href={ templ.URL("/-/search?" + query("q", v.Words)) }
+				if !v.People {
+					aria-current="true"
+				}
+			>Repos { num(int64(len(v.Repos))) }</a>
+			<a
+				href={ templ.URL("/-/search?" + query("q", v.Words, "in", "people")) }
+				if v.People {
+					aria-current="true"
+				}
+			>People { num(int64(len(v.Users))) }</a>
+		</nav>
+		if v.People && len(v.Users) == 0 || !v.People && len(v.Repos) == 0 {
+			<div class="nothing"><p>Nothing found.</p></div>
+		} else if v.People {
+			<ul class="group rows">
+				for _, u := range v.Users {
+					<li>
+						@avatar(u.Username, u.Avatar, u.Kind == "org")
+						<div>
+							<strong><a href={ templ.URL("/" + u.Username) }>{ u.Username }</a></strong>
+							<small>{ u.Bio }</small>
+						</div>
+						if u.Kind == "org" {
+							<span class="tag">Organization</span>
+						} else if u.Kind == "bot" {
+							<span class="tag">Bot</span>
+						}
+					</li>
+				}
+			</ul>
+		} else {
+			<ul class="group rows">
+				for _, r := range v.Repos {
+					<li>
+						@icon("repo")
+						<div>
+							<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
+							<small>{ r.Repo.Description }</small>
+							<small>{ pushedAt(r.Repo) }</small>
+						</div>
+						if r.Repo.Private == 1 {
+							<span class="tag">Private</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	}
+}
+
+templ RepoSearch(r *repo.Repo, f *browse.Found) {
+	<div class="page-head">
+		<h2 class="h3">Search</h2>
+		if len(f.Branches) > 0 {
+			@branchPicker(r, f.Branches, f.Branch.Name, func(b string) templ.SafeURL { return searchURL(r, b, f.Words) })
+		}
+	</div>
+	@searchField(repoURL(r, "/search"), f.Words, "Search files and code") {
+		<input type="hidden" name="branch" value={ f.Branch.Name }/>
+	}
+	if f.Words != "" {
+		if f.Slow {
+			<p class="warn">This repo is too large to search all of its code here. Clone it and run git grep.</p>
+		}
+		if len(f.Files) == 0 && len(f.Code) == 0 && !f.Slow {
+			<div class="nothing"><p>Nothing found.</p></div>
+		}
+		if len(f.Files) > 0 {
+			<h3 class="group-title">Files</h3>
+			<ul class="group rows">
+				for _, p := range f.Files {
+					<li>
+						@icon("file")
+						<div><a href={ fileURL(r, f.Branch.Name, p) }>{ text(p) }</a></div>
+					</li>
+				}
+			</ul>
+		}
+		if len(f.Code) > 0 {
+			<h3 class="group-title">Code</h3>
+			for _, h := range f.Code {
+				<section class="hits group">
+					<h4>
+						@icon("file")
+						<a href={ fileURL(r, f.Branch.Name, h.Path) }>{ text(h.Path) }</a>
+					</h4>
+					<ol>
+						for _, l := range h.Lines {
+							<li>
+								<a href={ lineURL(r, f.Branch.Name, h.Path, l.Line) }><span>{ num(int64(l.Line)) }</span><code>{ l.Text }</code></a>
+							</li>
+						}
+					</ol>
+				</section>
+			}
+		}
+		if f.More {
+			<p class="caption">There is more than fits here. Search for something longer.</p>
+		}
+	}
+}

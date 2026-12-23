@@ -42,6 +42,7 @@ var icons = map[string]string{
 	"repo":     `<path d="M7 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 18a2 2 0 0 1 2-2h12M10 3v6l2-1.500L14 9V3"/>`,
 	"commit":   `<circle cx="12" cy="12" r="3.500"/><path d="M2 12h6.500M15.500 12H22"/>`,
 	"earlier":  `<path d="M19 12H5M11 6l-6 6 6 6"/>`,
+	"search":   `<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>`,
 	"later":    `<path d="M5 12h14M13 6l6 6-6 6"/>`,
 	"close":    `<path d="m6 6 12 12M18 6 6 18"/>`,
 	"plus":     `<path d="M12 5v14M5 12h14"/>`,

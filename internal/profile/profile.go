@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
@@ -274,4 +275,9 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 		}
 		return q.Vouch(ctx, dbq.VouchParams{UserID: u.ID, ByID: by, CreatedAt: time.Now().Unix()})
 	})
+}
+
+// Search finds people, organizations and bots by name, the best fit first.
+func (s *Service) Search(ctx context.Context, words string) ([]dbq.SearchPeopleRow, error) {
+	return s.db.Read().SearchPeople(ctx, dbq.SearchPeopleParams{Words: strings.ToLower(words), Most: 50})
 }

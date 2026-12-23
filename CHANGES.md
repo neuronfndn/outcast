@@ -5,6 +5,7 @@ admin panel of Casts that can update to it.
 
 ## 0.1.2
 
+- Search for repos and people from every page, and for files and code inside a repo.
 - Security advisories name what is affected: the kind of package, its name, and the affected and patched versions. Scanners can read it.
 - The newest commit of a branch stands above its files.
 - Much less explaining text.

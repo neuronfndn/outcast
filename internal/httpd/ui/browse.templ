@@ -197,6 +197,10 @@ templ RepoCode(r *repo.Repo, v *browse.View, latest Latest, view string, blame [
 			@icon("commits")
 			Commits
 		</a>
+		<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
+			@icon("search")
+			<span class="wide">Search</span>
+		</a>
 		if site(ctx).User != "" && r.Access < repo.Own {
 			<button type="button" class="btn-flat subbar-end" popovertarget="report" title="Report this repo">
 				@icon("flag")
@@ -330,10 +334,19 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, 
 		</article>
 	} else {
 		<div class="source" data-source={ text(f.Name()) }>
-			<pre class="numbers" aria-hidden="true">{ lineNumbers(f.Lines) }</pre>
+			<pre class="numbers" aria-hidden="true">@lineNumbers(f.Lines, v.Line)</pre>
 			<pre class="text" tabindex="0">{ "\n" + f.Text }</pre>
 		</div>
 		<script src={ asset("diff/file.js") } type="module"></script>
+	}
+}
+
+// lineNumbers marks the line that a link leads to, if there is one.
+templ lineNumbers(n, marked int) {
+	if marked > 0 && marked <= n {
+		{ numbersFrom(1, marked-1) }<mark id={ "L" + num(int64(marked)) }>{ num(int64(marked)) }</mark>{ "\n" + numbersFrom(marked+1, n-marked) }
+	} else {
+		{ numbersFrom(1, n) }
 	}
 }
 

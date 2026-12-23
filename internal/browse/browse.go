@@ -148,6 +148,7 @@ type View struct {
 	Rows     []Row
 	Entries  []Row    // of the folder at Path
 	File     *Content // the file at Path, or the README of the folder
+	Line     int      // to point at, or 0
 }
 
 // Open shows what is at rest: a branch name, and a path after it. An empty
