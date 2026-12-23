@@ -19,6 +19,7 @@ import (
 
 type Config struct {
 	DataDir        string   `toml:"data_dir"`
+	BackupDir      string   `toml:"backup_dir"` // "backups" in DataDir if empty
 	PublicURL      string   `toml:"public_url"`
 	HTTPAddr       string   `toml:"http_addr"`
 	SSHAddr        string   `toml:"ssh_addr"`
@@ -91,6 +92,7 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 func (c *Config) applyEnv(getenv func(string) string) error {
 	str := map[string]*string{
 		"OUTCAST_DATA_DIR":      &c.DataDir,
+		"OUTCAST_BACKUP_DIR":    &c.BackupDir,
 		"OUTCAST_PUBLIC_URL":    &c.PublicURL,
 		"OUTCAST_HTTP_ADDR":     &c.HTTPAddr,
 		"OUTCAST_SSH_ADDR":      &c.SSHAddr,
@@ -140,6 +142,11 @@ func (c *Config) validate() error {
 		return fmt.Errorf("data_dir: %w", err)
 	}
 	c.DataDir = dir
+	if c.BackupDir == "" {
+		c.BackupDir = filepath.Join(dir, "backups")
+	} else if c.BackupDir, err = filepath.Abs(c.BackupDir); err != nil {
+		return fmt.Errorf("backup_dir: %w", err)
+	}
 
 	u, err := url.Parse(strings.TrimSuffix(c.PublicURL, "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||

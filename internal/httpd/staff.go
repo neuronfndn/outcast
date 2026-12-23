@@ -2,7 +2,6 @@ package httpd
 
 import (
 	"errors"
-	"path/filepath"
 	"strconv"
 
 	"github.com/neuronfndn/outcast/internal/admin"
@@ -211,7 +210,7 @@ func (s *Server) adminBackups(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.renderAdmin(c, "/backups", "Backups", ui.AdminBackups(list, s.Admin.BackupDir(), filepath.Join(s.Config.DataDir, "repos"), s.Settings.Get()))
+	return s.renderAdmin(c, "/backups", "Backups", ui.AdminBackups(list, s.Admin.BackingUp(), s.Admin.BackupDir(), s.Settings.Get()))
 }
 
 func (s *Server) adminBackupNow(c *reqCtx) error {

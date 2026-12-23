@@ -203,7 +203,7 @@ They look like Settings: a menu on the left (a row that scrolls sideways on phon
 - **Lists have one line for search and a filter,** which work without a script.
 - **Branding** is one logo and one of seven accents. Each accent has a colour for fills and a darker or lighter one for links, which keeps at least 5:1 on the page. Buttons stay black and white.
 - **Features** turned off disappear from the pages. What was made before stays.
-- **Backups** cover the database, not the repos, and the page says so. They cannot be downloaded, as they hold email addresses.
+- **Backups** hold everything: the database, all repos and the SSH host key. The page says where they are, that they belong on another machine too, and how to go back to one. They cannot be downloaded, as they hold email addresses and private repos.
 
 ## Profiles
 

@@ -47,10 +47,13 @@ type Server struct {
 	slots    chan struct{}
 }
 
+// KeyFile is the name of the host key in the data directory.
+const KeyFile = "ssh_host_ed25519_key"
+
 // New loads or creates the host key in dir. limit applies to Git commands per
 // user and is shared with HTTP.
 func New(dir string, acc *account.Service, repos *repo.Manager, log *slog.Logger, limit *ratelimit.Limiter) (*Server, error) {
-	key, err := hostKey(filepath.Join(dir, "ssh_host_ed25519_key"))
+	key, err := hostKey(filepath.Join(dir, KeyFile))
 	if err != nil {
 		return nil, fmt.Errorf("SSH host key: %w", err)
 	}

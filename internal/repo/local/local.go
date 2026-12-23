@@ -38,6 +38,8 @@ type Store struct {
 	reach     func(netip.AddrPort) bool
 	importEnv []string
 
+	upkeep sync.Mutex // held while packs are replaced, or must not be
+
 	mu     sync.Mutex
 	pushes map[string]*push // by hook token
 }
@@ -320,6 +322,8 @@ func (s *Store) Maintain(ctx context.Context, rid string, full bool) error {
 	if err != nil {
 		return err
 	}
+	s.upkeep.Lock()
+	defer s.upkeep.Unlock()
 	repack := []string{"repack", "-q", "-d", "--geometric=2", "--write-midx", "--write-bitmap-index"}
 	if full { // one pack, with unreachable objects set aside and dropped after two weeks
 		repack = []string{"repack", "-q", "-d", "-a", "--cruft", "--cruft-expiration=2.weeks.ago", "--write-midx", "--write-bitmap-index"}

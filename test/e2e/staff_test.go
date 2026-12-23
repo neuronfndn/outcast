@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/png"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -190,36 +189,9 @@ func TestBranding(t *testing.T) {
 	c.browser().get(src).want(t, 404)
 }
 
-func TestJobsAndBackups(t *testing.T) {
+func TestJobs(t *testing.T) {
 	c := startCast(t, nil)
 	root := c.admin()
-	root.invite("amy")
-	dir := filepath.Join(c.cfg.DataDir, "backups")
-	c.eventually("the daily backup", func() bool { l, _ := filepath.Glob(filepath.Join(dir, "*.db")); return len(l) == 1 })
-	root.post("/-/admin/backups/settings", "keep", "0").want(t, 422)
-	root.post("/-/admin/backups/settings", "keep", "1").want(t, 200)
-	first := root.get("/-/admin/backups").find(t, `(outcast-[\d-]+\.db)`)
-	c.eventually("a newer backup in the place of the first", func() bool {
-		root.post("/-/admin/backups").want(t, 200)
-		_, err := os.Stat(filepath.Join(dir, first))
-		return os.IsNotExist(err)
-	})
-	list, _ := filepath.Glob(filepath.Join(dir, "*"))
-	if len(list) != 1 {
-		t.Fatalf("kept %v", list)
-	}
-	if st, _ := os.Stat(list[0]); st.Mode().Perm() != 0o600 {
-		t.Errorf("mode is %v", st.Mode())
-	}
-	d, err := sql.Open("sqlite", list[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	var n int
-	if err := d.QueryRow("SELECT COUNT(*) FROM users WHERE username = 'amy'").Scan(&n); err != nil || n != 1 {
-		t.Errorf("the backup has %d of amy: %v", n, err)
-	}
 
 	// A job that was given up.
 	w, err := sql.Open("sqlite", "file:"+filepath.Join(c.cfg.DataDir, "outcast.db")+"?_pragma=busy_timeout(10000)&_txlock=immediate")

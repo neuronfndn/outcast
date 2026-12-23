@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,16 +26,19 @@ type Service struct {
 	settings *settings.Store
 	log      *slog.Logger
 	dir      string // for backups
+	hostKey  string // file of the SSH host key
+	repos    Repos
 	wake     func()
-	saving   sync.Mutex
-	failed   atomic.Bool // the last backup
+	saving   atomic.Bool   // a backup is being made
+	asked    chan struct{} // for one, by an admin
+	failed   atomic.Bool   // the last backup
 	space    func() (free, need uint64)
 }
 
-// New returns a Service. backups is the folder for them; space tells how much
+// New returns a Service. backups is the folder for them, hostKey and repos go in there; space tells how much
 // the disk has left and how large the database is. wake tells event workers that there is something new.
-func New(d *db.DB, acc *account.Service, st *settings.Store, log *slog.Logger, backups string, space func() (free, need uint64), wake func()) *Service {
-	return &Service{db: d, accounts: acc, settings: st, log: log, dir: backups, space: space, wake: wake}
+func New(d *db.DB, acc *account.Service, st *settings.Store, log *slog.Logger, backups, hostKey string, repos Repos, space func() (free, need uint64), wake func()) *Service {
+	return &Service{db: d, accounts: acc, settings: st, log: log, dir: backups, hostKey: hostKey, repos: repos, asked: make(chan struct{}, 1), space: space, wake: wake}
 }
 
 func (s *Service) Totals(ctx context.Context) (dbq.CastTotalsRow, error) {

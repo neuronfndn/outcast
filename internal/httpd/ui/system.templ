@@ -110,17 +110,19 @@ templ AdminJobs(list []dbq.ListJobsRow) {
 	}
 }
 
-templ AdminBackups(list []admin.Backup, dir, repos string, v settings.Values) {
+templ AdminBackups(list []admin.Backup, making bool, dir string, v settings.Values) {
 	<section class="setting">
 		<header>
 			<div>
 				<h2>Backups</h2>
-				<p>Copies of the database: accounts, settings, and who can see what.</p>
+				<p>Each has everything: accounts, settings, and all repos.</p>
 			</div>
 			<form class="plain" method="post" action="/-/admin/backups"><button class="btn btn-small">Make one now</button></form>
 		</header>
 		<ul class="group">
-			if len(list) == 0 {
+			if making {
+				<li class="setting-row"><small>One is being made right now. Reload this page to see it.</small></li>
+			} else if len(list) == 0 {
 				<li class="setting-row"><small>No backups yet.</small></li>
 			}
 			for _, b := range list {
@@ -131,7 +133,11 @@ templ AdminBackups(list []admin.Backup, dir, repos string, v settings.Values) {
 						<small>
 							Made
 							@when(b.At.Unix())
+							{ "with " + plural(b.Repos, "repo") }
 						</small>
+						if b.Failed > 0 {
+							<small class="is-warning">{ plural(b.Failed, "repo") } could not be read. The server log says why.</small>
+						}
 					</div>
 					<span class="value">{ size(b.Size) }</span>
 				</li>
@@ -147,19 +153,15 @@ templ AdminBackups(list []admin.Backup, dir, repos string, v settings.Values) {
 			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
 		</form>
 	</section>
-	@settingsSection("elsewhere", "Keep a copy elsewhere", "If this disk breaks, these backups break with it.", "", "") {
+	@settingsSection("elsewhere", "Keep a copy elsewhere", "A broken disk takes everything on it along.", "", "") {
 		<div class="group">
 			<div class="setting-row">
 				@icon("stack")
-				<div><strong>Backups</strong><small>They hold email addresses, so keep them private. They cannot be downloaded here.</small><code>{ dir }</code></div>
-			</div>
-			<div class="setting-row">
-				@icon("folder")
-				<div><strong>Repos</strong><small>They are not part of the backups. Copy this folder too, at a quiet time: a push in the middle of the copy can end up incomplete.</small><code>{ repos }</code></div>
+				<div><strong>Backups</strong><small>Copy this folder to another machine. On this disk, files that did not change are shared between backups, so sizes add up to less. Backups hold email addresses and private repos, so keep them safe. They cannot be downloaded here.</small><code>{ dir }</code></div>
 			</div>
 			<div class="setting-row">
 				@icon("clock")
-				<div><strong>Going back to a backup</strong><small>Stop the Cast. Put the backup in the place of outcast.db, delete outcast.db-wal and outcast.db-shm if they are there, and start it again.</small></div>
+				<div><strong>Going back to a backup</strong><small>Stop the Cast, run this on the server as the user that the Cast runs as, and start it again. What it had before is kept in a folder beside it.</small><code>outcast restore { dir }/outcast-…</code></div>
 			</div>
 		</div>
 	}

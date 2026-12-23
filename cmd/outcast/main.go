@@ -21,6 +21,7 @@ const usage = `Usage: outcast [command] [-config file]
 Commands:
   serve        Run the Cast (default)
   admin-link   Print a new one-time link for creating an admin
+  restore      Go back to a backup: outcast restore [-config file] <folder>
 `
 
 func main() {
@@ -45,13 +46,15 @@ func run(args []string) error {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage); fs.PrintDefaults() }
 	path := fs.String("config", os.Getenv("OUTCAST_CONFIG"), "path to the TOML config file")
 	fs.Parse(args)
-	if fs.NArg() > 0 {
+	if cmd == "restore" && fs.NArg() != 1 {
+		return errors.New("restore needs the folder of one backup")
+	} else if cmd != "restore" && fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if cmd != "serve" && cmd != "admin-link" {
+	if cmd != "serve" && cmd != "admin-link" && cmd != "restore" {
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
 	cfg, err := config.Load(*path, os.Getenv)
@@ -69,6 +72,16 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Printf("Open this link within an hour to create a new admin:\n\n  %s\n", link)
+		return nil
+	case "restore":
+		r, err := app.Restore(ctx, cfg, fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Restored the backup of %s with %d repos.\n", r.Backup.At.Format("2 January 2006, 15:04 MST"), r.Repos)
+		if r.Aside != "" {
+			fmt.Printf("What was there before is in %s. Delete it when all is well.\n", r.Aside)
+		}
 		return nil
 	default:
 		a, err := app.New(ctx, cfg, log, os.Stdout)

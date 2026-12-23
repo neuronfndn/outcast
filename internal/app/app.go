@@ -43,6 +43,7 @@ type App struct {
 	cfg      *config.Config
 	log      *slog.Logger
 	console  io.Writer
+	lock     *os.File
 	git      gitproc.Version
 	db       *db.DB
 	bus      *events.Bus
@@ -100,6 +101,9 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 			a.close()
 		}
 	}()
+	if a.lock, err = lock(cfg); err != nil {
+		return nil, err
+	}
 	if a.db, err = openDB(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -129,7 +133,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
 	profiles := profile.New(a.db, a.store)
 	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
-	a.admin = admin.New(a.db, a.accounts, st, log, filepath.Join(cfg.DataDir, "backups"), a.space, a.bus.Wake)
+	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
@@ -169,6 +173,9 @@ func (a *App) close() {
 	if a.db != nil {
 		a.db.Close()
 	}
+	if a.lock != nil {
+		a.lock.Close()
+	}
 }
 
 // Run serves until ctx ends, then drains: listeners first, workers next, the
@@ -182,7 +189,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.mail.Run(workCtx) })
 	work.Go(func() { a.every(workCtx, 5*time.Second, "setup link", a.offerSetup) })
 	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
-	work.Go(func() { a.every(workCtx, time.Hour, "backup", a.admin.DailyBackup) })
+	work.Go(func() { a.admin.RunBackups(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune reports", a.admin.Prune) })
 
 	work.Go(func() { a.every(workCtx, time.Minute, "reconcile", a.repos.Reconcile) })
