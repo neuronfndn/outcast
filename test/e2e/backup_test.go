@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/app"
@@ -30,17 +31,20 @@ func (b *browser) backup() string {
 	if len(old) > 0 {
 		last = old[len(old)-1]
 	}
+	idle := func() bool { return !strings.Contains(b.get("/-/admin/backups").body, "being made right now") }
+	b.eventually("the end of an earlier backup", idle)
+	b.eventually("the next second, which names it", func() bool {
+		return "cast-"+time.Now().UTC().Format("20060102-150405") > filepath.Base(last)
+	})
+	b.post("/-/admin/backups").want(b.t, 200) // only once, or there may be two
 	made := ""
 	b.eventually("a new backup", func() bool {
-		b.post("/-/admin/backups")
 		if l := b.backups(); len(l) > 0 && l[len(l)-1] > last {
 			made = l[len(l)-1]
 		}
 		return made != ""
 	})
-	b.eventually("the end of the backup", func() bool {
-		return !strings.Contains(b.get("/-/admin/backups").body, "being made right now")
-	})
+	b.eventually("the end of the backup", idle)
 	return made
 }
 
