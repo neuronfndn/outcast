@@ -333,6 +333,7 @@ select.field {
 .setting-control { display: flex; gap: 8px; width: 300px; }
 .setting-block { display: grid; gap: 12px; justify-items: start; padding: 16px 18px 18px; }
 .setting-block .options { width: 100%; }
+form:not(.setting-block, .form) > .options + .btn { margin-top: 12px; }
 .group .field { background-color: light-dark(#f4f4f4, #141414); }
 .setting-row > .avatar { flex: none; }
 .setting-row > .value { flex: none; color: var(--on-surface); font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -584,7 +585,10 @@ small:empty, .setting > header p:empty { display: none; }
 .check-row > div { flex: 1; min-width: 0; padding-top: 3px; }
 .check-row strong { display: block; color: var(--on-surface); font-size: 15px; font-weight: 500; }
 .check-row small { display: block; margin-top: 2px; line-height: 1.45; }
-.check-row ul { margin: 6px 0; padding-left: 20px; }
+.check-row ul:not(.rows) { margin: 6px 0; padding-left: 20px; }
+.check-row .rows { margin: 10px 0; }
+.check-row details { margin-top: 8px; }
+.check-row summary { width: fit-content; color: var(--quiet); font-size: 14px; cursor: pointer; }
 .checks > * + * { border-top: 1px solid var(--line); }
 .page .checks > form { display: grid; gap: 12px; margin: 0; padding: 14px 16px; }
 .page .check-row :is(form, .actions) { margin: 10px 0 0; }
@@ -662,7 +666,7 @@ small:empty, .setting > header p:empty { display: none; }
 [data-tree][hidden] { display: none; }
 
 @media (min-width: 60rem) {
-	.shell-fill { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-height: 0; }
+	.shell-fill { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-height: 0; }
 	.fill { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 	.code { display: grid; grid-template-columns: clamp(240px, 23vw, 400px) minmax(0, 1fr); min-height: 0; }
 	.files, .content { overflow-y: auto; }
@@ -670,6 +674,14 @@ small:empty, .setting > header p:empty { display: none; }
 	.page:has([data-tree]) { max-width: 1536px; }
 	.changes:has([data-tree]:not([hidden])) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 16px; align-items: start; }
 	[data-tree] { position: sticky; top: 16px; height: calc(100vh - 32px); margin-top: 16px; }
+}
+/* The name of the repo comes before the labels next to it. */
+@media (min-width: 60rem) and (max-width: 96rem) {
+	.repo-name { flex: 0 0 auto; max-width: 30%; }
+	.tabs { gap: 0; }
+	.tabs a { gap: 6px; padding: 0 8px; font-size: 14px; }
+	.tabs [aria-current]::after { inset-inline: 8px; }
+	.bar-end > a.btn .wide { display: none; }
 }
 @media (max-width: 60rem) {
 	.bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px; }
@@ -718,9 +730,9 @@ small:empty, .setting > header p:empty { display: none; }
 	.commit-facts .whole { font-size: 11px; }
 	.bar-end .wide { display: none; }
 	.bar-end .narrow { display: flex; }
-	.bar-end:has(> form) > .menu:has(> .add) { display: none; } /* the name of the repo needs the room */
 	.bar-end { gap: 6px; }
-	.repo-name .checkmark { display: none; }
+	.bar:has(> .tabs) > .repo-name { flex: 1 0 100%; order: 1; height: 32px; } /* a row of its own */
+	.bar > .tabs { order: 2; }
 	.bar-end > form .btn, .bar-end > a.btn, .bar-end summary.btn { padding: 6px 8px; }
 	.person { flex-wrap: wrap; gap: 16px; }
 	.person > .avatar { width: 84px; height: 84px; font-size: 32px; }

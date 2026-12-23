@@ -166,8 +166,10 @@ templ ReleaseShow(r *repo.Repo, x *release.Release) {
 		}
 	</p>
 	if x.Notes != "" {
-		<div class="group setting-block markdown">
-			@md(x.Notes)
+		<div class="bubble">
+			<div class="words">
+				@md(x.Notes)
+			</div>
 		</div>
 	}
 	<h3 class="group-title">Downloads</h3>
