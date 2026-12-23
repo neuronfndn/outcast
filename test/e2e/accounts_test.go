@@ -238,3 +238,30 @@ func TestSettingsPersist(t *testing.T) {
 	amy.get("/").want(t, 200, "Kelp")
 	amy.post("/-/invites", "note", "friend").secret(t)
 }
+
+func TestAdminUserPage(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	amy := root.invite("amy")
+	m := amy.machine("amy")
+	m.newRepo("secret", "private")
+	m.newRepo("open", "public")
+	id := root.userID("amy")
+	page := "/-/admin/users/" + id
+	amy.get(page).want(t, 404)
+	c.browser().get(page).want(t, 404)
+	root.get("/-/admin/users/nobody").want(t, 404)
+	root.get(page).want(t, 200, "2 repos", "Make admin", "Suspend", "Create link")
+	root.post(page+"/limits", "max_repos", "7", "max_mb", "").want(t, 200, `value="7"`)
+	repos := root.get("/-/admin/repos").want(t, 200, "amy/secret", `href="/amy/open"`)
+	lacks(t, "the list of repos", repos, `href="/amy/secret"`)
+
+	// Whoever gives up being an admin lands on a page they can still see.
+	root.post(page+"/grant-admin").want(t, 200, "Remove admin")
+	if p := amy.post(page+"/revoke-admin").want(t, 200); p.path != "/" {
+		t.Errorf("landed on %s", p.path)
+	}
+	amy.get(page).want(t, 404)
+	root.post(page+"/delete").want(t, 200)
+	root.get(page).want(t, 404)
+}

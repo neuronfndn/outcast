@@ -1,9 +1,12 @@
 package httpd
 
 import (
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
@@ -13,8 +16,13 @@ import (
 
 const pageSize = 100
 
+// renderAdmin shows an admin page. here is its path after /-/admin.
+func (s *Server) renderAdmin(c *reqCtx, here, title string, body templ.Component) error {
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.Admin(p, here, body) })
+}
+
 func (s *Server) adminHealth(c *reqCtx) error {
-	return s.render(c, "Health", ui.AdminHealth(s.Health(c.ctx())))
+	return s.renderAdmin(c, "", "Health", ui.AdminHealth(s.Health(c.ctx())))
 }
 
 func (s *Server) adminUsers(c *reqCtx) error {
@@ -26,17 +34,33 @@ func (s *Server) adminUsers(c *reqCtx) error {
 	if len(list) == pageSize {
 		next = list[len(list)-1].Username
 	}
-	return s.render(c, "Users", ui.AdminUsers(list, next))
+	return s.renderAdmin(c, "/users", "Users", ui.AdminUsers(list, next))
+}
+
+func (s *Server) adminUser(c *reqCtx) error {
+	u, err := s.Accounts.AdminUser(c.ctx(), c.r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	repos, size, err := s.Repos.Usage(c.ctx(), u.ID)
+	if err != nil {
+		return err
+	}
+	return s.renderAdmin(c, "/users", u.Username, ui.AdminUser(u, repos, size, s.Settings.Get()))
 }
 
 func (s *Server) adminUserAction(c *reqCtx) error {
 	uid := c.r.PathValue("id")
+	back := "/-/admin/users/" + uid
 	var err error
 	switch c.r.PathValue("action") {
 	case "grant-admin":
 		err = s.Accounts.SetAdmin(c.ctx(), c.sess, uid, true)
 	case "revoke-admin":
 		err = s.Accounts.SetAdmin(c.ctx(), c.sess, uid, false)
+		if uid == c.sess.User.ID {
+			back = "/" // these pages are closed to them now
+		}
 	case "verify":
 		err = s.Accounts.SetVerified(c.ctx(), c.sess, uid, true)
 	case "unverify":
@@ -47,6 +71,7 @@ func (s *Server) adminUserAction(c *reqCtx) error {
 		err = s.Accounts.SetSuspended(c.ctx(), c.sess, uid, false)
 	case "delete":
 		err = s.Accounts.DeleteUser(c.ctx(), c.sess, uid)
+		back = "/-/admin/users"
 	case "limits":
 		repos, err1 := optional(c.r.PostFormValue("max_repos"), 1)
 		size, err2 := optional(c.r.PostFormValue("max_mb"), settings.MB)
@@ -59,11 +84,11 @@ func (s *Server) adminUserAction(c *reqCtx) error {
 		if err != nil {
 			return err
 		}
-		return s.render(c, "Recovery link", ui.Secret("Give this link to the user over a channel you trust. It works once, for one hour.", link, "/-/admin/users"))
+		return s.render(c, "Recovery link", ui.Secret("Give this link to the user over a channel you trust. It works once, for one hour.", link, back))
 	default:
 		return fail.ErrNotFound
 	}
-	return c.then(err, "/-/admin/users")
+	return c.then(err, back)
 }
 
 func optional(v string, unit int64) (*int64, error) {
@@ -81,11 +106,11 @@ func (s *Server) adminInvites(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "Invites", ui.AdminInvites(list, s.Accounts.MailEnabled(), time.Now().Unix()))
+	return s.renderAdmin(c, "/invites", "Invites", ui.AdminInvites(list, s.Accounts.MailEnabled(), time.Now().Unix()))
 }
 
 func (s *Server) adminSettingsPage(c *reqCtx) error {
-	return s.render(c, "Cast settings", ui.AdminSettings(s.Settings.Get()))
+	return s.renderAdmin(c, "/settings", "Cast settings", ui.AdminSettings(s.Settings.Get()))
 }
 
 func (s *Server) adminSettingsSave(c *reqCtx) error {
@@ -129,7 +154,7 @@ func (s *Server) adminAudit(c *reqCtx) error {
 	if len(list) == pageSize {
 		next = list[len(list)-1].ID
 	}
-	return s.render(c, "Audit log", ui.AdminAudit(list, next))
+	return s.renderAdmin(c, "/audit", "Audit log", ui.AdminAudit(list, next))
 }
 
 func (s *Server) adminAnnouncements(c *reqCtx) error {
@@ -137,7 +162,7 @@ func (s *Server) adminAnnouncements(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.render(c, "Announcements", ui.AdminAnnouncements(list))
+	return s.renderAdmin(c, "/announcements", "Announcements", ui.AdminAnnouncements(list))
 }
 
 func (s *Server) announce(c *reqCtx) error {

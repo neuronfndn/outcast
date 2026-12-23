@@ -186,6 +186,15 @@ Repo and account settings share one layout (`internal/httpd/ui/settings.templ`).
 - Times read like "2 hours ago"; after 30 days they are dates.
 - Dialogs are `popover` elements, so they need no script. Scripts only grey out Save until something changed and mark the current menu entry.
 
+## Admin pages
+
+They look like Settings: a menu on the left (a row that scrolls sideways on phones) and cards of rows on the right.
+
+- **Lists stay calm.** A row in Users has a name, tags and Manage. Everything an admin can do to someone is on the page of that user.
+- **Anything that takes something away asks first**, in a dialog that says what happens.
+- **The audit log reads as sentences**, with the stored name of the action next to it.
+- Admins see that a private repo exists and how large it is, and cannot open it.
+
 ## Profiles
 
 The content follows Tangled's profile page, in the frame of the repo pages: the same top bar and flat tabs, no tab joined to a card (`internal/httpd/ui/profile.templ`).

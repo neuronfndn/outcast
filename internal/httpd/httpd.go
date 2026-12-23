@@ -195,6 +195,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/admin/repos/{id}/{action}", s.admin(s.adminRepoAction))
 	m.HandleFunc("GET /-/admin", s.admin(s.adminHealth))
 	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
+	m.HandleFunc("GET /-/admin/users/{id}", s.admin(s.adminUser))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
 	m.HandleFunc("GET /-/admin/invites", s.admin(s.adminInvites))
 	m.HandleFunc("GET /-/admin/announcements", s.admin(s.adminAnnouncements))

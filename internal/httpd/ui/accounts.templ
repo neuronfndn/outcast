@@ -134,26 +134,18 @@ templ Secret(msg, secret, back string) {
 	<p><a href={ templ.URL(back) }>Done</a></p>
 }
 
-templ inviteForm(mail bool) {
-	<form method="post" action="/-/invites">
-		<p><label>Who is it for? <input class="field" name="note" maxlength="100"/></label></p>
-		if mail {
-			<p><label>Email it to (optional) <input class="field" type="email" name="email"/></label></p>
-		}
-		<p><button class="btn">Create invite link</button></p>
-	</form>
-}
-
 templ Invites(list []dbq.Invite, mail bool, now int64) {
-	@inviteForm(mail)
-	<ul>
-		for _, i := range list {
-			<li>
-				{ i.Note }: { inviteState(i, now) }
-				if inviteOpen(i, now) {
-					<form method="post" action={ templ.URL("/-/invites/" + i.ID + "/revoke") }><button class="btn">Revoke</button></form>
+	<div class="narrow">
+		@settingsSection("invites", "Your invites", "Each link makes one account.", "Invite someone", "add-invite") {
+			<ul class="group">
+				if len(list) == 0 {
+					<li class="setting-row"><small>No invites yet.</small></li>
 				}
-			</li>
+				for _, i := range list {
+					@inviteRow(i, "", nil, now)
+				}
+			</ul>
 		}
-	</ul>
+		@inviteDialog(mail)
+	</div>
 }

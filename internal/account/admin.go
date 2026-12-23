@@ -69,6 +69,14 @@ func (s *Service) AdminUsers(ctx context.Context, after string, n int64) ([]dbq.
 	return s.db.Read().ListUsers(ctx, dbq.ListUsersParams{After: after, N: n})
 }
 
+func (s *Service) AdminUser(ctx context.Context, id string) (dbq.User, error) {
+	u, err := s.db.Read().UserByID(ctx, id)
+	if err == nil && u.State == "deleted" {
+		err = fail.ErrNotFound
+	}
+	return u, notFound(err)
+}
+
 func (s *Service) SetAdmin(ctx context.Context, sess *Session, userID string, admin bool) error {
 	action, v := "user.revoke-admin", int64(0)
 	if admin {

@@ -385,7 +385,7 @@ func TestCheckmarks(t *testing.T) {
 	// Only admins verify.
 	amy.post("/-/admin/users/"+uid+"/verify").want(t, 404)
 	badge(outline)
-	root.post("/-/admin/users/"+uid+"/verify").want(t, 200, ", verified", "Remove checkmark")
+	root.post("/-/admin/users/"+uid+"/verify").want(t, 200, ">Verified<", "Remove checkmark")
 	badge(filled)
 	root.get("/-/admin/audit").want(t, 200, "user.verify")
 	root.post("/-/admin/users/"+uid+"/unverify").want(t, 200)

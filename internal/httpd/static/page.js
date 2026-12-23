@@ -55,6 +55,9 @@ for (const form of document.querySelectorAll("form[data-dirty]")) {
   addEventListener("pageshow", update);
 }
 
+// On a phone the menu scrolls sideways, and the open page may be out of sight.
+document.querySelector(".settings-nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+
 // Marks the section being read in a settings menu.
 const spy = document.querySelector("[data-spy]");
 if (spy) {

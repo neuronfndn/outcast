@@ -273,6 +273,12 @@ func (m *Manager) RemoveCollaborator(ctx context.Context, r *Repo, userID string
 	})
 }
 
+// Usage counts the repos that someone owns and their size.
+func (m *Manager) Usage(ctx context.Context, ownerID string) (repos, bytes int64, err error) {
+	u, err := m.db.Read().OwnerUsage(ctx, ownerID)
+	return u.Repos, u.Bytes, err
+}
+
 // AdminList shows admins that repos exist and how large they are, nothing of
 // their contents.
 func (m *Manager) AdminList(ctx context.Context, after string, n int64) ([]dbq.ListAllReposRow, error) {

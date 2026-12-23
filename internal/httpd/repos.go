@@ -312,7 +312,7 @@ func (s *Server) adminRepos(c *reqCtx) error {
 	if len(list) == pageSize {
 		next = list[len(list)-1].Repo.ID
 	}
-	return s.render(c, "Repos", ui.AdminRepos(list, next))
+	return s.renderAdmin(c, "/repos", "Repos", ui.AdminRepos(list, next))
 }
 
 func (s *Server) adminRepoAction(c *reqCtx) error {

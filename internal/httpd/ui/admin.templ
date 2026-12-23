@@ -1,175 +1,385 @@
 package ui
 
 import (
-	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
-templ adminNav() {
-	<p>
-		<a href="/-/admin">Health</a> | <a href="/-/admin/users">Users</a> | <a href="/-/admin/repos">Repos</a> | <a href="/-/admin/invites">Invites</a> | <a href="/-/admin/announcements">Announcements</a> |
-		<a href="/-/admin/settings">Settings</a> | <a href="/-/admin/audit">Audit log</a>
-	</p>
+// Admin is the frame of every admin page. here is the path of its menu entry.
+templ Admin(p Page, here string, body templ.Component) {
+	@shell(p, false) {
+		@plainBar(p)
+		<main class="page" id="main">
+			<h1 class="h2">Admin</h1>
+			<div class="settings">
+				<nav class="settings-nav" aria-label="Admin">
+					for _, s := range adminPages {
+						<a href={ templ.URL("/-/admin" + s.ID) } aria-current?={ s.ID == here }>
+							@icon(s.Icon)
+							{ s.Label }
+						</a>
+					}
+				</nav>
+				<div>
+					@body
+				</div>
+			</div>
+		</main>
+	}
+}
+
+templ healthRow(iconName, title, about, value string) {
+	<li class="setting-row">
+		@icon(iconName)
+		<div><strong>{ title }</strong><small>{ about }</small></div>
+		<span class="value">{ value }</span>
+	</li>
 }
 
 templ AdminHealth(h Health) {
-	@adminNav()
-	for _, p := range h.Problems {
-		<p><strong>{ p }</strong></p>
+	@settingsSection("health", "Health", "How this Cast is doing right now.", "", "") {
+		<ul class="group">
+			if len(h.Problems) == 0 {
+				<li class="setting-row">
+					@icon("check")
+					<div><strong>Everything looks fine</strong></div>
+				</li>
+			}
+			for _, p := range h.Problems {
+				<li class="setting-row">
+					@icon("shield")
+					<div><strong class="is-warning">{ p }</strong></div>
+				</li>
+			}
+			<li class="setting-row">
+				@icon("folder")
+				<div>
+					<strong>Disk</strong>
+					<svg class={ "gauge", templ.KV("is-low", diskLow(h)) } viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width={ num(diskUsed(h)) } height="1"></rect></svg>
+				</div>
+				<span class="value">{ size(h.DiskFree) } free of { size(h.DiskTotal) }</span>
+			</li>
+			@healthRow("stack", "Database", "Accounts, push requests, comments and settings.", size(h.Database))
+			@healthRow("branch", "Git version", "", h.Git)
+		</ul>
 	}
-	<dl>
-		<dt>Git</dt>
-		<dd>{ h.Git }</dd>
-		<dt>Disk</dt>
-		<dd>{ size(h.DiskFree) } free of { size(h.DiskTotal) }</dd>
-		<dt>Database</dt>
-		<dd>{ size(h.Database) }</dd>
-		<dt>Git processes</dt>
-		<dd>{ num(int64(h.GitHeavy)) } heavy and { num(int64(h.GitLight)) } light running, { num(int64(h.GitWaiting)) } waiting</dd>
-		<dt>Background jobs</dt>
-		<dd>{ num(h.Jobs) } waiting, { num(h.DeadJobs) } given up</dd>
-		<dt>Maintenance</dt>
-		<dd>{ num(h.Maintenance) } repos due</dd>
-	</dl>
+	@settingsSection("work", "Work", "What the server is busy with.", "", "") {
+		<ul class="group">
+			@healthRow("terminal", "Git processes", num(int64(h.GitWaiting))+" waiting for a free place", num(int64(h.GitHeavy))+" heavy, "+num(int64(h.GitLight))+" light")
+			@healthRow("clock", "Background jobs", num(h.DeadJobs)+" given up", num(h.Jobs)+" waiting")
+			@healthRow("settings", "Maintenance", "Repos are tidied up when nobody is using them.", num(h.Maintenance)+" repos due")
+		</ul>
+	}
 }
 
-templ userAction(id, action, text string) {
-	<form method="post" action={ templ.URL("/-/admin/users/" + id + "/" + action) }><button class="btn">{ text }</button></form>
+templ userTags(u dbq.User) {
+	if u.Kind == "org" {
+		<span class="tag">Organization</span>
+	}
+	if u.IsAdmin == 1 {
+		<span class="tag">Admin</span>
+	}
+	if u.VerifiedAt != nil {
+		<span class="tag is-open">Verified</span>
+	}
+	if u.State == "suspended" {
+		<span class="tag is-closed">Suspended</span>
+	}
 }
 
 templ AdminUsers(list []dbq.User, next string) {
-	@adminNav()
-	<p><a href="/-/admin/invites">Invite someone</a></p>
-	<table>
-		<thead><tr><th>User</th><th>State</th><th>Joined</th><th>Limits (empty for default)</th><th>Actions</th></tr></thead>
-		<tbody>
+	<section class="setting">
+		<header>
+			<div>
+				<h2>Users</h2>
+				<p>Everyone with an account, and organizations.</p>
+			</div>
+			<a class="btn btn-small" href="/-/admin/invites">Invite someone</a>
+		</header>
+		<ul class="group">
 			for _, u := range list {
-				<tr>
-					<td>{ u.Username }</td>
-					<td>
-						{ u.State }
-						if u.Kind == "org" {
-							, organization
-						}
-						if u.IsAdmin == 1 {
-							, admin
-						}
-						if u.VerifiedAt != nil {
-							, verified
-						}
-					</td>
-					<td>{ date(u.CreatedAt) }</td>
-					<td>
-						<form method="post" action={ templ.URL("/-/admin/users/" + u.ID + "/limits") }>
-							<label>Repos <input class="field" name="max_repos" type="number" min="0" value={ numOr(u.MaxRepos, 1) }/></label>
-							<label>Storage in MB <input class="field" name="max_mb" type="number" min="0" value={ numOr(u.MaxBytes, settings.MB) }/></label>
-							<button class="btn">Save</button>
-						</form>
-					</td>
-					<td>
-						if u.Kind == "org" {
-							// Nobody signs in as an organization.
-						} else if u.IsAdmin == 1 {
-							@userAction(u.ID, "revoke-admin", "Remove admin")
-						} else {
-							@userAction(u.ID, "grant-admin", "Make admin")
-						}
-						if u.VerifiedAt != nil {
-							@userAction(u.ID, "unverify", "Remove checkmark")
-						} else if u.State == "active" {
-							@userAction(u.ID, "verify", "Verify")
-						}
-						if u.State == "active" {
-							@userAction(u.ID, "suspend", "Suspend")
-							if u.Kind == "person" {
-								@userAction(u.ID, "recovery", "Create recovery link")
-							}
-						} else {
-							@userAction(u.ID, "unsuspend", "Unsuspend")
-						}
-						<details>
-							<summary>Delete</summary>
-							<p>Removes the account now and its repos after 7 days.</p>
-							@userAction(u.ID, "delete", "Delete "+u.Username)
-						</details>
-					</td>
-				</tr>
+				<li class="setting-row">
+					@avatar(u.Username, u.Avatar, u.Kind == "org")
+					<div>
+						<strong>{ u.Username }</strong>
+						<small>
+							Joined
+							@when(u.CreatedAt)
+						</small>
+					</div>
+					<div class="tags">
+						@userTags(u)
+					</div>
+					<a class="btn btn-small" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>Manage</a>
+				</li>
 			}
-		</tbody>
-	</table>
+		</ul>
+	</section>
 	if next != "" {
-		<p><a href={ templ.URL("/-/admin/users?after=" + next) }>Next page</a></p>
+		<p><a class="btn btn-small" href={ templ.URL("/-/admin/users?after=" + next) }>Next page</a></p>
 	}
 }
 
-templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
-	@adminNav()
-	@inviteForm(mail)
-	<ul>
-		for _, r := range list {
-			<li>
-				{ r.Invite.Note }, by { r.Creator }: { inviteState(r.Invite, now) }
-				if r.UsedByName != nil {
-					by { *r.UsedByName }
-				}
-				if inviteOpen(r.Invite, now) {
-					<form method="post" action={ templ.URL("/-/invites/" + r.Invite.ID + "/revoke") }><button class="btn">Revoke</button></form>
-				}
-			</li>
-		}
-	</ul>
+func userAdminURL(id, action string) templ.SafeURL {
+	return templ.URL("/-/admin/users/" + id + action)
 }
 
-templ numField(label, name string, v int64) {
-	<p><label>{ label } <input class="field" name={ name } type="number" min="0" required value={ num(v) }/></label></p>
+// userAction is a row with a button that acts right away.
+templ userAction(id, action, title, about, button string) {
+	<form class="setting-row" method="post" action={ userAdminURL(id, "/"+action) }>
+		<div><strong>{ title }</strong><small>{ about }</small></div>
+		<button class="btn btn-small">{ button }</button>
+	</form>
+}
+
+// userAsk is a row with a button that asks first.
+templ userAsk(id, action, title, about, button, question, warning string) {
+	<div class="setting-row">
+		<div><strong>{ title }</strong><small>{ about }</small></div>
+		@remove("ask-"+action, userAdminURL(id, "/"+action), button, question, warning)
+	</div>
+}
+
+templ AdminUser(u dbq.User, repos, bytes int64, v settings.Values) {
+	<p class="crumb"><a href="/-/admin/users">All users</a></p>
+	<section class="setting person-head">
+		@avatar(u.Username, u.Avatar, u.Kind == "org")
+		<div>
+			<h2><a href={ templ.URL("/" + u.Username) }>{ u.Username }</a></h2>
+			<p>
+				Joined
+				@when(u.CreatedAt)
+				· { plural(int(repos), "repo") }, { size(bytes) }
+			</p>
+		</div>
+		<div class="tags">
+			@userTags(u)
+		</div>
+	</section>
+	@settingsSection("access", "Access", "What this account may do here.", "", "") {
+		<div class="group">
+			if u.VerifiedAt != nil {
+				@userAction(u.ID, "unverify", "Verified", "The checkmark next to the name.", "Remove checkmark")
+			} else if u.State == "active" {
+				@userAction(u.ID, "verify", "Not verified", "A checkmark next to the name tells people that you know who this is.", "Verify")
+			}
+			if u.Kind == "person" {
+				if u.IsAdmin == 1 {
+					@userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
+				} else if u.State == "active" {
+					@userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
+				}
+				if u.State == "active" {
+					@userAction(u.ID, "recovery", "Recovery link", "For someone who lost every passkey. It works once, for one hour.", "Create link")
+				}
+			}
+		</div>
+	}
+	@settingsSection("limits", "Limits", "Leave a field empty to use the default of this Cast.", "", "") {
+		<form class="group" method="post" action={ userAdminURL(u.ID, "/limits") } data-dirty>
+			@amountRow("Repos", "", "max_repos", numOr(u.MaxRepos, 1), num(v.MaxReposPerUser), "", false)
+			@amountRow("Storage", "", "max_mb", numOr(u.MaxBytes, settings.MB), num(v.MaxBytesPerUser/settings.MB), "MB", false)
+			<div class="setting-row"><button class="btn">Save limits</button></div>
+		</form>
+	}
+	@settingsSection("danger", "Danger", "", "", "") {
+		<div class="group is-danger">
+			if u.State == "active" {
+				@userAsk(u.ID, "suspend", "Suspend", "Nobody can use the account, and its repos are hidden, until you lift it.", "Suspend", "Suspend "+u.Username+"?", "Every session ends now. Nothing is deleted.")
+			} else {
+				@userAction(u.ID, "unsuspend", "Suspended", "Nobody can use the account, and its repos are hidden.", "Unsuspend")
+			}
+			<div class="setting-row">
+				<div><strong>Delete</strong><small>Removes the account now and its repos after 7 days.</small></div>
+				@remove("delete-user", userAdminURL(u.ID, "/delete"), "Delete", "Delete "+u.Username+"?", "The account is gone right away and cannot be brought back. Its repos follow after 7 days.")
+			</div>
+		</div>
+	}
+}
+
+// amountRow is a number with its unit. hint is shown while it is empty.
+templ amountRow(title, about, name, value, hint, unit string, required bool) {
+	<div class="setting-row">
+		<label for={ name }>
+			<strong>{ title }</strong>
+			if about != "" {
+				<small>{ about }</small>
+			}
+		</label>
+		<div class="amount">
+			<input class="field" id={ name } name={ name } type="number" min="0" value={ value } placeholder={ hint } required?={ required }/>
+			<span>{ unit }</span>
+		</div>
+	</div>
+}
+
+templ AdminRepos(list []dbq.ListAllReposRow, next string) {
+	@settingsSection("repos", "Repos", "Every repo on this Cast and how large it is. You cannot see into private ones.", "", "") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>No repos yet.</small></li>
+			}
+			for _, r := range list {
+				<li class="setting-row">
+					@icon(repoIcon(r.Repo))
+					<div>
+						if r.Repo.Private == 0 && r.Repo.State == "active" {
+							<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
+						} else {
+							<strong>{ r.Owner }/{ r.Repo.Name }</strong>
+						}
+						<small>
+							{ size(r.Repo.SizeBytes) } ·
+							if r.Repo.PushedAt == nil {
+								{ " " }never pushed to
+							} else {
+								{ " " }pushed
+								@when(*r.Repo.PushedAt)
+							}
+						</small>
+					</div>
+					<div class="tags">
+					if r.Repo.State == "disabled" {
+						<span class="tag is-closed">Disabled</span>
+						<form method="post" action={ repoAdminURL(r.Repo.ID, "enable") }><button class="btn btn-small">Enable</button></form>
+					} else {
+						@remove("disable-"+r.Repo.ID, repoAdminURL(r.Repo.ID, "disable"), "Disable", "Disable "+r.Owner+"/"+r.Repo.Name+"?", "Nobody can open, clone or push to it until you enable it again. Nothing is deleted.")
+					}
+					@remove("delete-"+r.Repo.ID, repoAdminURL(r.Repo.ID, "delete"), "Delete", "Delete "+r.Owner+"/"+r.Repo.Name+"?", "Its code, push requests and comments will be gone for good.")
+					</div>
+				</li>
+			}
+		</ul>
+	}
+	if next != "" {
+		<p><a class="btn btn-small" href={ templ.URL("/-/admin/repos?after=" + next) }>Next page</a></p>
+	}
+}
+
+func repoAdminURL(id, action string) templ.SafeURL {
+	return templ.URL("/-/admin/repos/" + id + "/" + action)
+}
+
+templ inviteDialog(mail bool) {
+	@dialog("add-invite", "Invite someone") {
+		<form method="post" action="/-/invites">
+			<label class="stacked">Who is it for? <input class="field" name="note" maxlength="100" autofocus placeholder="A name, so you can tell invites apart"/></label>
+			if mail {
+				<label class="stacked">Email it to <input class="field" type="email" name="email" placeholder="Optional"/></label>
+			}
+			<p class="caption">You get a link that works once.</p>
+			@dialogActions("add-invite", "Create link", "btn-active")
+		</form>
+	}
+}
+
+// inviteRow has by empty on someone's own list.
+templ inviteRow(i dbq.Invite, by string, usedBy *string, now int64) {
+	<li class="setting-row">
+		@icon("mail")
+		<div>
+			<strong>{ titleOr(i.Note, "No name") }</strong>
+			<small>
+				if by != "" {
+					By { by }
+				}
+				if by != "" && usedBy != nil {
+					{ " · " }
+				}
+				if usedBy != nil {
+					Used by { *usedBy }
+				}
+			</small>
+		</div>
+		if inviteOpen(i, now) {
+			<span class="tag is-open" title={ "Until " + date(i.ExpiresAt) }>Open</span>
+			@remove("revoke-"+i.ID, templ.URL("/-/invites/"+i.ID+"/revoke"), "Revoke", "Revoke this invite?", "The link stops working.")
+		} else {
+			<span class="tag">{ inviteState(i) }</span>
+		}
+	</li>
+}
+
+templ AdminInvites(list []dbq.ListInvitesRow, mail bool, now int64) {
+	@settingsSection("invites", "Invites", "The way in. Each link makes one account.", "Invite someone", "add-invite") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>No invites yet.</small></li>
+			}
+			for _, r := range list {
+				@inviteRow(r.Invite, r.Creator, r.UsedByName, now)
+			}
+		</ul>
+	}
+	@inviteDialog(mail)
+}
+
+templ numField(title, about, name string, v int64, unit string) {
+	@amountRow(title, about, name, num(v), "", unit, true)
 }
 
 templ AdminSettings(v settings.Values) {
-	@adminNav()
-	<form method="post" action="/-/admin/settings">
-		<p><label>Name of this Cast <input class="field" name="name" required maxlength="80" value={ v.Name }/></label></p>
-		<p><label class="stacked">For visitors without an account, in a line or two <textarea class="field" name="about" maxlength={ num(settings.MaxAbout) }>{ "\n" + v.About }</textarea></label></p>
-		<p><label><input class="check" type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/> Every user can invite people</label></p>
-		@numField("Days an invite lasts", "invite_days", v.InviteDays)
-		<h2>Quotas</h2>
-		@numField("Repos per user", "max_repos_per_user", v.MaxReposPerUser)
-		@numField("Organizations a user can own", "max_orgs_per_user", v.MaxOrgsPerUser)
-		@numField("Storage per user in MB", "max_mb_per_user", v.MaxBytesPerUser/settings.MB)
-		@numField("Storage per repo in MB", "max_mb_per_repo", v.MaxBytesPerRepo/settings.MB)
-		@numField("Largest push in MB", "max_push_mb", v.MaxPushBytes/settings.MB)
-		<h2>Git processes</h2>
-		@numField("At once", "git_procs", v.GitProcs)
-		@numField("At once for one repo", "git_procs_per_repo", v.GitProcsPerRepo)
-		@numField("Requests that may wait", "git_queue", v.GitQueue)
-		@numField("Longest wait in seconds", "git_queue_seconds", v.GitQueueSeconds)
-		@numField("Longest run in seconds", "git_run_seconds", v.GitRunSeconds)
-		<p><button class="btn">Save</button></p>
+	<form class="plain" method="post" action="/-/admin/settings">
+		@settingsSection("general", "General", "What people see, and who can invite.", "", "") {
+			<div class="group">
+				<div class="setting-block">
+					<label class="stacked">Name of this Cast <input class="field" name="name" required maxlength="80" value={ v.Name }/></label>
+					<label class="stacked">Welcome <textarea class="field" name="about" maxlength={ num(settings.MaxAbout) } placeholder="For visitors without an account, in a line or two">{ "\n" + v.About }</textarea></label>
+				</div>
+				<label class="setting-row">
+					<div><strong>Everyone can invite</strong><small>Otherwise only admins can.</small></div>
+					<input class="switch" type="checkbox" name="users_can_invite" checked?={ v.UsersCanInvite }/>
+				</label>
+				@numField("Invites last", "", "invite_days", v.InviteDays, "days")
+			</div>
+		}
+		@settingsSection("quotas", "Quotas", "How much each account and repo can take up. You can change the first and third for one user.", "", "") {
+			<div class="group">
+				@numField("Repos per user", "", "max_repos_per_user", v.MaxReposPerUser, "")
+				@numField("Organizations per user", "How many one person can own.", "max_orgs_per_user", v.MaxOrgsPerUser, "")
+				@numField("Storage per user", "", "max_mb_per_user", v.MaxBytesPerUser/settings.MB, "MB")
+				@numField("Storage per repo", "", "max_mb_per_repo", v.MaxBytesPerRepo/settings.MB, "MB")
+				@numField("Largest push", "", "max_push_mb", v.MaxPushBytes/settings.MB, "MB")
+			</div>
+		}
+		@settingsSection("git", "Git", "Lower these if the server struggles.", "", "") {
+			<div class="group">
+				@numField("Processes at once", "Clones and pushes that run at the same time.", "git_procs", v.GitProcs, "")
+				@numField("At once for one repo", "So one busy repo cannot block the others.", "git_procs_per_repo", v.GitProcsPerRepo, "")
+				@numField("Waiting line", "Requests that may wait before others are turned away.", "git_queue", v.GitQueue, "")
+				@numField("Longest wait", "", "git_queue_seconds", v.GitQueueSeconds, "seconds")
+				@numField("Longest run", "", "git_run_seconds", v.GitRunSeconds, "seconds")
+			</div>
+		}
+		<div class="actions is-end"><button class="btn btn-active">Save settings</button></div>
 	</form>
 }
 
 templ AdminAudit(list []dbq.AuditLog, next int64) {
-	@adminNav()
-	<table>
-		<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
-		<tbody>
+	@settingsSection("audit", "Audit log", "Everything admins did. Nobody can change it here.", "", "") {
+		<ul class="group">
 			for _, a := range list {
-				<tr>
-					<td>{ date(a.CreatedAt) }</td>
-					<td>{ a.ActorName }</td>
-					<td>{ a.Action }</td>
-					<td>{ a.Target }</td>
-					<td>
+				<li class="setting-row">
+					<div>
+						<strong>{ titleOr(a.ActorName, "The server") } <span class="did">{ auditText(a.Action) }</span> { auditTarget(a) }</strong>
+						<small>
+							@when(a.CreatedAt)
+						</small>
 						if a.Detail != "null" {
-							<code>{ a.Detail }</code>
+							<details>
+								<summary>Details</summary>
+								<pre>{ a.Detail }</pre>
+							</details>
 						}
-					</td>
-				</tr>
+					</div>
+					<code>{ a.Action }</code>
+				</li>
 			}
-		</tbody>
-	</table>
+		</ul>
+	}
 	if next != 0 {
-		<p><a href={ templ.URL("/-/admin/audit?before=" + num(next)) }>Older</a></p>
+		<p><a class="btn btn-small" href={ templ.URL("/-/admin/audit?before=" + num(next)) }>Older</a></p>
 	}
 }
 
@@ -178,54 +388,40 @@ func announcementURL(id, action string) templ.SafeURL {
 }
 
 templ AdminAnnouncements(list []home.Entry) {
-	@adminNav()
-	<p>Everyone with an account sees these on their Home for 60 days, or for as long as one is pinned.</p>
-	<form class="composer" method="post" action="/-/admin/announcements">
-		<textarea class="field" name="body" required aria-label="Announcement" placeholder="What should everyone know? Markdown works."></textarea>
-		<div class="actions is-end">
-			<label><input class="check" type="checkbox" name="pin"/> Pin it on top</label>
-			<button class="btn btn-active">Announce</button>
-		</div>
-	</form>
-	for _, n := range list {
-		<div class="bubble announced">
-			<header>
-				@announcementHead(n)
-				<span class="tools">
-					<form method="post" action={ announcementURL(n.ID, pinAction(n)) }><button class="btn-flat">{ pinLabel(n) }</button></form>
-					@flatButton("edit-"+n.ID, "Edit")
-					@dialog("edit-"+n.ID, "Edit announcement") {
-						<form method="post" action={ announcementURL(n.ID, "edit") }>
-							<textarea class="field" name="body" required aria-label="Announcement">{ "\n" + n.Body }</textarea>
-							@dialogActions("edit-"+n.ID, "Save", "btn-active")
-						</form>
-					}
-					@flatButton("delete-"+n.ID, "Delete")
-					@dialog("delete-"+n.ID, "Delete this announcement?") {
-						<p>It cannot be brought back.</p>
-						<form method="post" action={ announcementURL(n.ID, "delete") }>
-							@dialogActions("delete-"+n.ID, "Delete", "btn-evil")
-						</form>
-					}
-				</span>
-			</header>
-			<div class="words">
-				@md(n.Body)
+	@settingsSection("announcements", "Announcements", "Everyone with an account sees these on Home for 60 days, or for as long as one is pinned.", "", "") {
+		<form class="composer" method="post" action="/-/admin/announcements">
+			<textarea class="field" name="body" required aria-label="Announcement" placeholder="What should everyone know? Markdown works."></textarea>
+			<div class="actions is-end">
+				<label><input class="check" type="checkbox" name="pin"/> Pin it on top</label>
+				<button class="btn btn-active">Announce</button>
 			</div>
-		</div>
+		</form>
+		for _, n := range list {
+			<div class="bubble announced">
+				<header>
+					@announcementHead(n)
+					<span class="tools">
+						<form method="post" action={ announcementURL(n.ID, pinAction(n)) }><button class="btn-flat">{ pinLabel(n) }</button></form>
+						@flatButton("edit-"+n.ID, "Edit")
+						@dialog("edit-"+n.ID, "Edit announcement") {
+							<form method="post" action={ announcementURL(n.ID, "edit") }>
+								<textarea class="field" name="body" required aria-label="Announcement">{ "\n" + n.Body }</textarea>
+								@dialogActions("edit-"+n.ID, "Save", "btn-active")
+							</form>
+						}
+						@flatButton("delete-"+n.ID, "Delete")
+						@dialog("delete-"+n.ID, "Delete this announcement?") {
+							<p>It cannot be brought back.</p>
+							<form method="post" action={ announcementURL(n.ID, "delete") }>
+								@dialogActions("delete-"+n.ID, "Delete", "btn-evil")
+							</form>
+						}
+					</span>
+				</header>
+				<div class="words">
+					@md(n.Body)
+				</div>
+			</div>
+		}
 	}
-}
-
-func pinAction(n home.Entry) string {
-	if n.Pinned {
-		return "unpin"
-	}
-	return "pin"
-}
-
-func pinLabel(n home.Entry) string {
-	if n.Pinned {
-		return "Unpin"
-	}
-	return "Pin"
 }

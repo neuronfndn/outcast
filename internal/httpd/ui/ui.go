@@ -76,16 +76,15 @@ func size[T int64 | uint64](n T) string {
 	return fmt.Sprintf("%.1f %s", f, unit)
 }
 
-func inviteState(i dbq.Invite, now int64) string {
+// inviteState says why an invite no longer works.
+func inviteState(i dbq.Invite) string {
 	switch {
 	case i.UsedAt != nil:
-		return "used " + date(*i.UsedAt)
+		return "Used"
 	case i.RevokedAt != nil:
-		return "revoked"
-	case i.ExpiresAt <= now:
-		return "expired"
+		return "Revoked"
 	}
-	return "open until " + date(i.ExpiresAt)
+	return "Expired"
 }
 
 func inviteOpen(i dbq.Invite, now int64) bool {
