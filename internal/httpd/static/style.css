@@ -369,11 +369,8 @@ img.avatar { object-fit: cover; }
 .checkmark { display: inline-block; margin-left: .25em; color: var(--on-surface); line-height: 0; vertical-align: -.12em; white-space: nowrap; }
 .checkmark svg { width: 1.1em; height: 1.1em; min-width: 16px; min-height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .checkmark .tick { stroke-width: 2.2; }
-.checkmark.is-verified path:first-child { fill: currentColor; }
-.checkmark.is-verified .tick { fill: none; stroke: var(--page); }
-.checkmark.is-org { color: var(--yellow); }
-.checkmark.is-org path:first-child { fill: currentColor; }
-.checkmark.is-org .tick { stroke: #000; }
+.checkmark:is(.is-verified, .is-org) path:first-child { fill: currentColor; }
+.checkmark:is(.is-verified, .is-org) .tick { fill: none; stroke: var(--page); }
 .person h1 .checkmark { font-size: .8em; }
 .affiliation { display: inline-block; margin-left: .2em; padding: 1px; overflow: hidden; line-height: 0; vertical-align: -.2em; text-decoration: none; }
 .affiliation .avatar { width: 1.1em; height: 1.1em; min-width: 16px; min-height: 16px; vertical-align: top; font-size: inherit; line-height: 1; box-shadow: 0 0 0 1px var(--line); }

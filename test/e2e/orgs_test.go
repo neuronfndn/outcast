@@ -117,10 +117,10 @@ func TestOrganizations(t *testing.T) {
 		bob.post("/-/orgs/kelpco/showcase", "kind", "cve", "title", fmt.Sprintf("CVE-2026-1000%d", i)).want(t, want)
 	}
 	root.post("/-/admin/users/"+oid+"/verify").want(t, 200)
-	const yellow = `class="checkmark is-org"`
+	const filled = `class="checkmark is-org"`
 	bob.post("/-/orgs/kelpco/showcase", "kind", "cve", "title", "CVE-2026-10007").want(t, 200) // more room
-	anon.get("/"+secret).want(t, 200, yellow)
-	anon.get("/kelpco").want(t, 200, yellow)
+	anon.get("/"+secret).want(t, 200, filled)
+	anon.get("/kelpco").want(t, 200, filled)
 	if p := bob.get("/bob").want(t, 200); strings.Contains(p.body, "Member of") {
 		t.Error("shows a membership nobody chose to show")
 	}
