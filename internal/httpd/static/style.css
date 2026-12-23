@@ -118,6 +118,7 @@
 /* Code: file list and content */
 .subbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 44px; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .subbar > a, .subbar summary, .page-head .menu > summary { display: flex; align-items: center; gap: 8px; max-width: 60vw; color: var(--on-surface); font-size: 14px; text-decoration: none; }
+.subbar > :first-child + a { margin-left: auto; }
 .subbar .icon { width: 16px; height: 16px; color: var(--quiet); }
 .files { background: var(--side); }
 .files h2 { margin: 0; padding: 14px 20px 8px; color: var(--on-surface); font-size: 15px; font-weight: 600; }
