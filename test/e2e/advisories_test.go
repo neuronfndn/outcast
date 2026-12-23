@@ -253,6 +253,9 @@ func TestMergePrivateFix(t *testing.T) {
 	amy.git("kelp", "push", "-q", "origin", "main")
 	// Reviews are not optional.
 	amy.post("/"+r+"/settings/review-rule", "branch", "main", "approvals", "1").want(t, 200)
+	if page := amy.get(one).want(t, 200, "main needs approvals", "git push origin fix-"); strings.Contains(page.body, "/fix-merge") {
+		t.Error("the page offers a merge that is refused")
+	}
 	amy.post(one+"/fix-merge", "head", second).want(t, 422, "push requests that were approved")
 	amy.post("/"+r+"/settings/remove-review-rule", "branch", "main").want(t, 200)
 

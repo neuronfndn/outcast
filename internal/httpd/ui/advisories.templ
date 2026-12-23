@@ -506,9 +506,11 @@ func fixCommit(v *advisory.View) func(oid string) templ.SafeURL {
 	return func(oid string) templ.SafeURL { return templ.URL("/" + v.Fix + "/commit/" + oid) }
 }
 
+func fixBranch(v *advisory.View) string { return "fix-" + v.Fix[len(v.Fix)-6:] }
+
 // fixCommands is how to work on a fix like on a branch.
 func fixCommands(v *advisory.View, url string) string {
-	name := "fix-" + v.Fix[len(v.Fix)-6:]
+	name := fixBranch(v)
 	return "git fetch " + url + " " + v.Work.Branch + "\ngit switch -c " + name + " FETCH_HEAD\n# commit the fix, then\ngit push " + url + " " + name + ":" + v.Work.Branch
 }
 
@@ -517,13 +519,16 @@ templ privateFix(r *repo.Repo, v *advisory.View, url string) {
 		@check("wait", "The private fix has "+fixSize(v.Work)) {
 			@commitRows(v.Work.Commits, fixCommit(v))
 			@fixHow(v, url)
-			if r.Access >= repo.Write {
+			if v.Work.Reviews && r.Access >= repo.Write {
+				<p>{ v.Work.Target } needs approvals, so open a push request when the fix is ready. Everyone who can see { r.Path() } can read it from then on.</p>
+				<pre class="block">{ "git push origin " + fixBranch(v) }</pre>
+			} else if r.Access >= repo.Write {
 				<div class="actions">
 					<button type="button" class="btn btn-small btn-green" popovertarget="merge-fix">Merge into { v.Work.Target }</button>
 				</div>
 			}
 		}
-		if r.Access >= repo.Write {
+		if r.Access >= repo.Write && !v.Work.Reviews {
 			@dialog("merge-fix", "Merge the fix?") {
 				<p>Everyone who can see { r.Path() } can read these commits from then on, and may work out the problem from them. Publish the advisory soon after.</p>
 				<form method="post" action={ advisoryURL(r, v.ID, "/fix-merge") }>

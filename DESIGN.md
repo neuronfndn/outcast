@@ -207,7 +207,7 @@ Push requests that build on the branch of another go along when it merges: "Move
 
 ### Private fixes
 
-"Start a private fix" stays on the page of the report. There it shows how to push the fix, then its commits, then "Merge into main", which says that the commits become readable. Afterwards the merged commit is filled in under "Fixed by commit". That it is a private fork underneath is not worth a word: a real branch would be readable by everyone who can read the repo. Branches that need approvals stay closed to it.
+"Start a private fix" stays on the page of the report. There it shows how to push the fix, then its commits, then "Merge into main", which says that the commits become readable. Afterwards the merged commit is filled in under "Fixed by commit". That it is a private fork underneath is not worth a word: a real branch would be readable by everyone who can read the repo. When the branch needs approvals, the page says so and shows how to push the fix for a push request instead of a button that would be refused.
 
 ### Alerts about packages
 
