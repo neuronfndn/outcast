@@ -135,7 +135,7 @@
 .row .icon { color: var(--quiet); }
 .row .icon:first-child { width: 14px; height: 14px; }
 .row a:not(.is-folder) .icon:first-child { width: 18px; height: 18px; margin-left: 22px; }
-.is-open > a > .icon:first-child { transform: rotate(90deg); }
+.is-open > a > .icon:first-child { transform: rotate(180deg); }
 .row .caption { display: block; padding: 6px 12px 6px 34px; }
 .files .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row > * { padding-left: 12px; }
@@ -660,7 +660,7 @@ img.avatar { object-fit: cover; }
 	.page .amount .field { width: 100px; }
 	.amount span:empty, .setting-row > code { display: none; }
 	.list li { flex-wrap: wrap; }
-	.card-tools button:not(:last-child) .icon { transform: rotate(90deg); }
+	.card-tools button:not(:last-child) .icon { transform: rotate(180deg); }
 	.list li > div { flex-basis: 100%; }
 }
 @media (max-width: 52rem) {
@@ -700,3 +700,38 @@ img.avatar { object-fit: cover; }
 	.land-as input.field { order: -1; flex: 1 0 100%; }
 	.land-as select.field { flex: 1; }
 }
+
+/* Motion: short, and only as an answer to what someone does. Without it
+   everything works the same, so whoever asks for less gets none. */
+@media (prefers-reduced-motion: no-preference) {
+	/* The next page fades in, and the marks of where you are glide along. */
+	@view-transition { navigation: auto; }
+	::view-transition-group(*) { animation-duration: .25s; animation-timing-function: var(--ease); }
+	::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; }
+	.shell > .bar { position: relative; z-index: 30; view-transition-name: bar; } /* the name alone would put its menus under the page */
+	.tabs [aria-current]::after { view-transition-name: tab-mark; }
+
+	.btn { transition: transform .2s var(--ease), filter .15s; }
+	.btn:active:not(:disabled) { transform: scale(.96); }
+	.split .btn:active { transform: none; } /* its halves would come apart */
+	.tabs a, .settings-nav a, .menu-body > a, .menu-body form button, .pick label, .field { transition: background-color .15s, color .15s; }
+	.check:checked, .radio:checked { animation: pop .25s var(--ease); }
+	.copy .is-done { animation: pop .3s var(--ease); }
+
+	.home svg { transition: transform .6s var(--ease); }
+	.home:hover svg { transform: rotate(180deg); }
+
+	.menu[open] > .menu-body { transform-origin: top right; animation: open .18s var(--ease); }
+	.menu-left[open] > .menu-body { transform-origin: top left; }
+	summary .icon { transition: transform .2s var(--ease); }
+
+	.dialog[popover], .dialog[popover]::backdrop { opacity: 0; transition: opacity .2s, transform .25s var(--ease), display .25s allow-discrete, overlay .25s allow-discrete; }
+	.dialog[popover] { transform: translateY(12px) scale(.97); }
+	.dialog[popover]:popover-open, .dialog[popover]:popover-open::backdrop { opacity: 1; transform: none; }
+	@starting-style {
+		.dialog[popover]:popover-open { opacity: 0; transform: translateY(12px) scale(.97); }
+		.dialog[popover]:popover-open::backdrop { opacity: 0; }
+	}
+}
+@keyframes open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes pop { 40% { transform: scale(1.15); } }

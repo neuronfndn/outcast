@@ -111,6 +111,14 @@ In a dialog a single button fills the width; two share it with a gap of 8. The "
 
 **Not part of the kit:** "image 1" (`1731:47`) is a picture of macOS-style controls used as inspiration. The blue mesh gradient behind the controls is a backdrop.
 
+## Motion
+
+Only CSS, at the end of `style.css`, and none of it for people who ask for less motion. It is short (up to .25 s, `--ease`) and answers what someone does; nothing moves by itself.
+
+- Between pages: a quick fade, while the line under the current tab glides to the next one. Browsers without view transitions just show the page.
+- Buttons give a little when pressed. Menus and dialogs grow out of where they open. Checkboxes pop.
+- The star in the top bar turns when you point at it.
+
 ## How the CSS differs from Figma
 
 - Figma builds buttons from stacked hard light, colour and linear dodge layers, which CSS cannot copy exactly. The gradients in `ubi.css` were **measured from the rendered picture** instead. This is also cheaper to draw.
