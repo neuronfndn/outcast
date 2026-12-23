@@ -95,6 +95,7 @@ func TestBots(t *testing.T) {
 	joint := amy.commit("bot", "k.txt", "x\n", "More")
 	amy.git("bot", "push", "-q", "origin", "HEAD:joint")
 	amy.post(set+"collaborators", "username", "eve", "access", "write").want(t, 200)
+	amy.headOf(kelp, 2, joint)
 	amy.post(pulls+"/2/review", "verdict", "approve", "head", joint).want(t, 200)
 	amy.post(pulls+"/2/merge", "method", "merge", "head", joint).want(t, 422, "needs one more approval")
 	merge(200, "Merged")

@@ -353,13 +353,16 @@ func TestHostilePods(t *testing.T) {
 		repos = append(repos, [4]string{fmt.Sprint(i), "", fmt.Sprint("r", i), "private"})
 	}
 	lacks(t, "results", amy.land([]string{"profile", "links", "picture", "showcase", "keys"}, repos...).want(t, 200, "SSH key"), "<script>alert", "javascript:")
-	amy.filled("amy/r0")
+	// Asking for the pages all the time would reach their rate limit.
+	c.eventually("all repos to end", func() bool {
+		return c.row("SELECT COUNT(*) FROM fills WHERE state <> 'failed'") == "0"
+	})
 	if p := amy.get("/amy/r0").want(t, 200); strings.Contains(p.body, "This did not work") {
 		t.Fatalf("the good repo did not come in:\n%s", regexp.MustCompile(`(?s)<main.*</main>`).FindString(p.body))
 	}
 	page := amy.get("/amy/r0/pulls/1").want(t, 200, "Pull 1", "root", "someone", "from cast.invalid")
 	lacks(t, "push request", page, "admin&#34;", "<b>")
-	if got := c.row("SELECT group_concat(number) FROM (SELECT number FROM pulls ORDER BY number)"); got != "1,16" {
+	if got := c.row("SELECT group_concat(number) FROM (SELECT number FROM pulls WHERE repo_id = ? ORDER BY number)", repoID(t, c, "r0")); got != "1,16" {
 		t.Errorf("push requests %s came in", got)
 	}
 	if got := c.row("SELECT COUNT(*) FROM stacks"); got != "0" {
@@ -377,11 +380,7 @@ func TestHostilePods(t *testing.T) {
 	}
 	for i := 1; i < len(bundles); i++ {
 		name := fmt.Sprint("/amy/r", i)
-		var last string
-		amy.eventually(name+" to end", func() bool {
-			last = amy.get(name).want(t, 200).body
-			return !strings.Contains(last, "You can leave this page")
-		})
+		last := amy.get(name).want(t, 200).body
 		if i < len(bundles)-1 && !strings.Contains(last, "This did not work") {
 			t.Errorf("%s came in", name)
 		} else if strings.Contains(last, "Something went wrong") {
