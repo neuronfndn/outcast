@@ -69,6 +69,10 @@ was the bot, and it cannot approve changes or push to the default branch.
 
 [What bots can do](docs/bots.md)
 
+Teach coding agents such as Claude Code and Codex how to use a Cast:
+
+    outcast skill install
+
 ### Outport
 
 Take your repos, push requests and profile with you in one file, and land them on

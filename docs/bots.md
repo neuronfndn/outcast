@@ -21,6 +21,14 @@ such a clone opens the push request as the bot. To put its name on commits too:
 If the bot is suspended, deleted or not yours, Git says so. It never falls back
 to your own name.
 
+## Teaching a coding agent
+
+`outcast skill install` puts a skill where Claude Code (`~/.claude/skills`), and
+Codex and others (`~/.agents/skills`) look. It explains push requests, stacks and
+bots, and tells the agent to leave approving and merging to you. The program
+renews it after an update, and `outcast skill remove` takes it away. For other
+agents, `outcast skill show` prints it.
+
 ## What it can do
 
 - Clone and push wherever its owner can, and open push requests. A bot of an
