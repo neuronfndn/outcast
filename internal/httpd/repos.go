@@ -153,9 +153,6 @@ func (s *Server) importCreate(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	if !s.limits.write.Allow(c.sess.User.ID) {
-		return fail.ErrBusy
-	}
 	v := c.r.PostFormValue
 	return c.then(s.Repos.Import(c.ctx(), c.sess.User.ID, owner, v("name"), v("visibility") != "public", v("address")), "/"+owner.Username+"/"+v("name"))
 }
@@ -304,6 +301,9 @@ func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
 }
 
 func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
+	if !s.limits.write.Allow(c.actor().UserID) {
+		return fail.ErrBusy
+	}
 	back := "/" + r.Path() + "/settings"
 	v := c.r.PostFormValue
 	switch c.r.PathValue("action") {

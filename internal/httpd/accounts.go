@@ -336,7 +336,16 @@ func (s *Server) tokenRemove(c *reqCtx) error {
 }
 
 func (s *Server) emailAdd(c *reqCtx) error {
-	return c.then(s.Accounts.AddEmail(c.ctx(), c.sess, c.r.PostFormValue("email")), "/-/settings#email")
+	email := c.r.PostFormValue("email")
+	if !s.mayMail(c, email) {
+		return fail.Invalid("Too many emails were sent lately. Try again later.")
+	}
+	return c.then(s.Accounts.AddEmail(c.ctx(), c.sess, email), "/-/settings#email")
+}
+
+// mayMail keeps people from using this Cast to flood someone else's inbox.
+func (s *Server) mayMail(c *reqCtx, to string) bool {
+	return (c.sess.IsAdmin() || s.limits.mails.Allow(c.sess.User.ID)) && s.limits.address.Allow(strings.ToLower(strings.TrimSpace(to)))
 }
 
 func (s *Server) emailRemove(c *reqCtx) error {
@@ -367,7 +376,11 @@ func (s *Server) invitesPage(c *reqCtx) error {
 }
 
 func (s *Server) inviteCreate(c *reqCtx) error {
-	link, err := s.Accounts.CreateInvite(c.ctx(), c.sess, c.r.PostFormValue("note"), c.r.PostFormValue("email"))
+	email := c.r.PostFormValue("email")
+	if email != "" && !s.mayMail(c, email) {
+		return fail.Invalid("Too many emails were sent lately. Leave out the address and pass the link on yourself.")
+	}
+	link, err := s.Accounts.CreateInvite(c.ctx(), c.sess, c.r.PostFormValue("note"), email)
 	if err != nil {
 		return err
 	}

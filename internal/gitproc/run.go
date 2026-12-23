@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-const killGrace = 5 * time.Second
+const (
+	killGrace = 5 * time.Second
+	niceness  = 10
+)
 
 // Runner starts git processes within limits.
 type Runner struct {
@@ -75,6 +78,12 @@ func (r *Runner) Run(ctx context.Context, c Cmd) error {
 	}
 	if err := cmd.Start(); err != nil {
 		return err
+	}
+	if c.Class == Heavy || c.Class == Background {
+		// Clones may take all of a small server, but pages go first.
+		if err := syscall.Setpriority(syscall.PRIO_PGRP, cmd.Process.Pid, niceness); err != nil && !errors.Is(err, syscall.ESRCH) {
+			r.log.Debug("lower the priority of git", "err", err)
+		}
 	}
 	if in != nil {
 		// Not waited for: a network client may keep its side open for longer.

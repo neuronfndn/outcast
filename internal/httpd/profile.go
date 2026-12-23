@@ -1,7 +1,6 @@
 package httpd
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -126,14 +125,14 @@ func readPicture(c *reqCtx) ([]byte, error) {
 	for {
 		part, err := form.NextPart()
 		if err != nil {
-			return nil, pictureError(err)
+			return nil, fail.Invalid("Choose a picture first.")
 		}
 		if part.FormName() != "picture" {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(part, profile.MaxPicture+1))
 		if err != nil {
-			return nil, pictureError(err)
+			return nil, fail.Invalid("The picture did not arrive. Try again.")
 		}
 		if len(data) == 0 {
 			return nil, fail.Invalid("Choose a picture first.")
@@ -142,13 +141,7 @@ func readPicture(c *reqCtx) ([]byte, error) {
 	}
 }
 
-func pictureError(err error) error {
-	var big *http.MaxBytesError
-	if errors.As(err, &big) {
-		return fail.Invalidf("A picture can be up to %d MB.", profile.MaxPicture>>20)
-	}
-	return fail.Invalid("The picture did not arrive. Try again.")
-}
+var errBigPicture = fail.Invalidf("A picture can be up to %d MB.", profile.MaxPicture>>20)
 
 func (s *Server) avatarRemove(c *reqCtx, m mine) error {
 	return c.then(s.Profiles.RemoveAvatar(c.ctx(), m.ID), m.settings())

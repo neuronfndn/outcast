@@ -36,7 +36,12 @@ import (
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
-const maxForm = 256 << 10
+const (
+	maxForm = 256 << 10
+	pageIO  = 2 * time.Minute // for a visitor to take in a page
+)
+
+var formIO = time.Minute // for all of a form to arrive; tests make it shorter
 
 type Deps struct {
 	Log        *slog.Logger
@@ -64,7 +69,8 @@ type Server struct {
 // limits are per client address, except git, which is per user when known.
 type limits struct {
 	signup, login, recover, address, badToken *ratelimit.Limiter
-	write                                     *ratelimit.Limiter // per user: comments, reviews and merges
+	write                                     *ratelimit.Limiter // per user: every form they send
+	mails                                     *ratelimit.Limiter // per user: to addresses they typed in
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
 }
 
@@ -73,9 +79,10 @@ func newLimits() limits {
 		signup:   ratelimit.New(40, 10*time.Second),
 		login:    ratelimit.New(40, 2*time.Second),
 		recover:  ratelimit.New(15, time.Minute),
-		address:  ratelimit.New(3, 10*time.Minute), // recovery mails to one address
+		address:  ratelimit.New(3, 10*time.Minute), // mails to one address
 		badToken: ratelimit.New(30, 5*time.Second),
 		write:    ratelimit.New(60, 2*time.Second),
+		mails:    ratelimit.New(10, 30*time.Minute),
 		compare:  ratelimit.New(120, 500*time.Millisecond),
 	}
 }
@@ -154,25 +161,25 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/reauth/finish", s.api(s.signedIn(s.reauthFinish)))
 	m.HandleFunc("GET /-/settings", s.user(s.settingsPage))
 	m.HandleFunc("POST /-/settings/profile", s.user(s.self(s.profileSave)))
-	m.HandleFunc(avatarRoute, s.user(s.limit(s.limits.write, s.self(s.avatarSave))))
+	m.HandleFunc(avatarRoute, s.user(s.self(s.avatarSave)))
 	m.HandleFunc("POST /-/settings/avatar/remove", s.user(s.self(s.avatarRemove)))
 	m.HandleFunc("POST /-/vouch/{name}", s.user(s.vouch))
 	m.HandleFunc("POST /-/settings/showcase", s.user(s.self(s.showcaseAdd)))
 	m.HandleFunc("POST /-/settings/showcase/{id}", s.user(s.self(s.showcaseChange)))
 
-	m.HandleFunc("POST /-/orgs", s.user(s.limit(s.limits.write, s.orgCreate)))
+	m.HandleFunc("POST /-/orgs", s.user(s.orgCreate))
 	m.HandleFunc("GET /-/orgs/{org}/settings", s.user(s.orgSettings))
 	m.HandleFunc("POST /-/orgs/{org}/profile", s.user(s.self(s.profileSave)))
-	m.HandleFunc(orgAvatarRoute, s.user(s.limit(s.limits.write, s.self(s.avatarSave))))
+	m.HandleFunc(orgAvatarRoute, s.user(s.self(s.avatarSave)))
 	m.HandleFunc("POST /-/orgs/{org}/avatar/remove", s.user(s.self(s.avatarRemove)))
 	m.HandleFunc("POST /-/orgs/{org}/showcase", s.user(s.self(s.showcaseAdd)))
 	m.HandleFunc("POST /-/orgs/{org}/showcase/{id}", s.user(s.self(s.showcaseChange)))
-	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.limit(s.limits.write, s.orgAction)))
+	m.HandleFunc("POST /-/orgs/{org}/{action}", s.user(s.orgAction))
 
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
 	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
-	m.HandleFunc("POST /-/report/{name}", s.user(s.limit(s.limits.write, s.reportUser)))
+	m.HandleFunc("POST /-/report/{name}", s.user(s.reportUser))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
 	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))
 	m.HandleFunc("POST /-/settings/keys", s.user(s.keyAdd))
@@ -264,17 +271,36 @@ func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error
 	if err := s.csrf.Check(r); err != nil {
 		return c, fail.Invalid("This request came from another site, so it was refused.")
 	}
-	limit := int64(maxForm)
-	if r.Pattern == avatarRoute || r.Pattern == orgAvatarRoute || r.Pattern == logoRoute {
-		limit += profile.MaxPicture
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	sess, err := s.Accounts.Session(r.Context(), s.cookie(r, sessionCookie))
 	if err != nil && !errors.Is(err, fail.ErrNotFound) {
 		return c, err
 	}
 	c.sess = sess
-	return c, nil
+	return c, readForm(c)
+}
+
+// readForm takes in the whole body before anything acts on it. Whoever sends
+// one slowly cannot hold a connection for long, and one that is cut off is
+// never mistaken for a form with empty fields.
+func readForm(c *reqCtx) error {
+	if c.r.Body == nil || c.r.Body == http.NoBody {
+		return nil
+	}
+	limit, big := int64(maxForm), fail.Invalidf("This is too much text. All of it together can be up to %d KB.", maxForm>>10)
+	if p := c.r.Pattern; c.sess != nil && (p == avatarRoute || p == orgAvatarRoute || p == logoRoute) {
+		limit, big = limit+profile.MaxPicture, errBigPicture
+	}
+	rc := http.NewResponseController(c.w)
+	rc.SetReadDeadline(time.Now().Add(formIO))
+	b, err := io.ReadAll(http.MaxBytesReader(c.w, c.r.Body, limit))
+	rc.SetReadDeadline(time.Time{})
+	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+		return big
+	} else if err != nil {
+		return fail.Invalid("This did not arrive completely. Try again.")
+	}
+	c.r.Body = io.NopCloser(bytes.NewReader(b))
+	return nil
 }
 
 // page wraps a handler that answers with HTML.
@@ -347,6 +373,9 @@ func (s *Server) user(h handler) http.HandlerFunc {
 			http.Redirect(c.w, c.r, "/-/passkeys/new", http.StatusSeeOther)
 			return nil
 		}
+		if c.r.Method == http.MethodPost && !s.limits.write.Allow(c.sess.User.ID) {
+			return fail.ErrBusy
+		}
 		return h(c)
 	})
 }
@@ -375,6 +404,9 @@ func (s *Server) signedIn(h handler) handler {
 	return func(c *reqCtx) error {
 		if c.sess == nil {
 			return fail.Invalid("Sign in first.")
+		}
+		if !s.limits.write.Allow(c.sess.User.ID) {
+			return fail.ErrBusy
 		}
 		return h(c)
 	}
@@ -442,7 +474,9 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page
 	if err := frame(p).Render(ui.WithSite(c.ctx(), p, v), &b); err != nil {
-		s.Log.Error("render", "title", title, "err", err)
+		if c.ctx().Err() == nil { // or the visitor left
+			s.Log.Error("render", "title", title, "err", err)
+		}
 		http.Error(c.w, "Something went wrong.", http.StatusInternalServerError)
 		return nil
 	}
@@ -498,17 +532,22 @@ type statusWriter struct {
 	bytes  int64
 }
 
-func (w *statusWriter) WriteHeader(c int) {
+// begin gives the client a limited time to take in the answer. Git answers can
+// be long, so those move the deadline with every write.
+func (w *statusWriter) begin(status int) {
 	if w.status == 0 {
-		w.status = c
+		w.status = status
+		http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(pageIO))
 	}
+}
+
+func (w *statusWriter) WriteHeader(c int) {
+	w.begin(c)
 	w.ResponseWriter.WriteHeader(c)
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
+	w.begin(http.StatusOK)
 	n, err := w.ResponseWriter.Write(b)
 	w.bytes += int64(n)
 	return n, err
