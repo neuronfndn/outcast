@@ -63,6 +63,16 @@ type App struct {
 // AdminLink issues a new setup link, for when every admin is locked out. It
 // works while the server is running.
 func AdminLink(ctx context.Context, cfg *config.Config, log *slog.Logger) (string, error) {
+	return adminLink(ctx, cfg, log, false)
+}
+
+// FirstAdminLink is AdminLink for a Cast that just started. It returns nothing
+// if there is an admin.
+func FirstAdminLink(ctx context.Context, cfg *config.Config, log *slog.Logger) (string, error) {
+	return adminLink(ctx, cfg, log, true)
+}
+
+func adminLink(ctx context.Context, cfg *config.Config, log *slog.Logger, first bool) (string, error) {
 	d, err := openDB(ctx, cfg)
 	if err != nil {
 		return "", err
@@ -75,6 +85,20 @@ func AdminLink(ctx context.Context, cfg *config.Config, log *slog.Logger) (strin
 	acc, err := account.New(d, cfg, st, mail.New(cfg, log), log)
 	if err != nil {
 		return "", err
+	}
+	if first {
+		if need, err := acc.NeedsAdmin(ctx); err != nil || !need {
+			return "", err
+		}
+		// A new link voids the others, so let the server make its own first.
+		for range 50 {
+			if ok, err := acc.HasSetupLink(ctx); err != nil {
+				return "", err
+			} else if ok {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 	return acc.SetupLink(ctx)
 }

@@ -11,11 +11,12 @@ who use one.
 You need Go 1.27 to build it and Git 2.43 or later on the server.
 
     make build
-    CAST_DATA_DIR=./data CAST_PUBLIC_URL=https://cast.example.com bin/cast
+    sudo bin/cast setup
 
-Passkeys need HTTPS: put a proxy in front, or set `CAST_TLS_AUTOCERT=true`.
+On a Linux server with systemd, this asks three questions and starts your Cast.
+Elsewhere, `bin/cast setup` starts one to try out on your own computer.
 
-The first start prints a one-time link for creating the admin. Admins invite
+It ends with a one-time link for creating the admin. Admins invite
 others from the admin panel; no mail server is needed. If you lose access,
 `cast admin-link` prints a new link.
 

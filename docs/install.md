@@ -21,14 +21,36 @@ Or build it, on any machine with Go 1.27, in this repo, and copy `bin/cast` and
 
     GOOS=linux GOARCH=amd64 make build
 
-On the server:
+## 2. Set it up
+
+On the server, in the folder with `cast`:
+
+    sudo ./cast setup
+
+It asks for the domain, how HTTPS should work, and whether to send email. Then it
+installs Git if that is missing, creates the user `cast`, writes `/etc/cast.toml`,
+starts Outcast, and prints a link that works once. Open the link to create the
+admin account, and keep the recovery codes.
+
+Nothing changes before you say yes at the end. Run `sudo cast setup` again at any
+time to change the answers; other settings in the file stay, though comments do
+not. The file from before is kept as `/etc/cast.toml.old`.
+
+Scripts can give the answers as options, see `cast setup -h`. This accepts the
+terms of Let's Encrypt:
+
+    sudo ./cast setup --yes --address cast.example.com --https outcast
+
+Open the ports in the firewall: 443 and 2222. Then go on with
+[Keep a copy elsewhere](#4-keep-a-copy-elsewhere). The next part is only for
+doing all this by hand, or for other settings.
+
+## 3. Or do it by hand
 
     apt install git
     install -m 755 cast /usr/local/bin/cast
     install -m 644 cast.service /etc/systemd/system/cast.service
     useradd --system --home-dir /var/lib/cast --shell /usr/sbin/nologin cast
-
-## 2. Configure it
 
 Write `/etc/cast.toml`. Browsers need HTTPS for passkeys, and there are two
 ways to get it.
@@ -83,7 +105,7 @@ Move that one first, check that you can still log in, and then set
 
 Open the ports that you chose in the firewall: 443, and 2222 or 22.
 
-## 3. Start it
+Then start it:
 
     systemctl daemon-reload
     systemctl enable --now cast
@@ -119,7 +141,7 @@ then allow it:
     systemctl start cast
 
 What the Cast had before is kept in `/var/lib/cast/before-restore-…` until
-you delete it. On a new server, do steps 1 and 2, start and stop it once, copy
+you delete it. On a new server, do steps 1 and 2, stop it, copy
 the backup there, make it readable for `cast`, and restore it. Try this once
 before you need it.
 

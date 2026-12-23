@@ -68,6 +68,18 @@ func Address(s string) (string, error) {
 	return a.Address, nil
 }
 
+// Check signs in to the mail server without sending anything.
+func Check(ctx context.Context, c config.SMTP) error {
+	if _, err := mail.ParseAddress(c.From); err != nil {
+		return fmt.Errorf("the sender %q is not an email address", c.From)
+	}
+	cl, err := dial(ctx, c)
+	if err != nil {
+		return err
+	}
+	return cl.Quit()
+}
+
 func (m *Mailer) deliver(ctx context.Context, msg Message) error {
 	c := m.cfg.SMTP
 	from, err := mail.ParseAddress(c.From)
@@ -76,34 +88,11 @@ func (m *Mailer) deliver(ctx context.Context, msg Message) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
-	tlsCfg := &tls.Config{ServerName: c.Host}
-	var conn net.Conn
-	if c.Port == 465 {
-		conn, err = (&tls.Dialer{Config: tlsCfg}).DialContext(ctx, "tcp", addr)
-	} else {
-		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
-	}
+	cl, err := dial(ctx, c)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-	deadline, _ := ctx.Deadline()
-	conn.SetDeadline(deadline)
-	cl, err := smtp.NewClient(conn, c.Host)
-	if err != nil {
-		return err
-	}
-	if ok, _ := cl.Extension("STARTTLS"); ok && c.Port != 465 {
-		if err := cl.StartTLS(tlsCfg); err != nil {
-			return err
-		}
-	}
-	if c.Username != "" { // PlainAuth refuses to send a password without TLS
-		if err := cl.Auth(smtp.PlainAuth("", c.Username, c.Password, c.Host)); err != nil {
-			return err
-		}
-	}
+	defer cl.Close()
 	if err := cl.Mail(from.Address); err != nil {
 		return err
 	}
@@ -120,4 +109,41 @@ func (m *Mailer) deliver(ctx context.Context, msg Message) error {
 		return err
 	}
 	return cl.Quit()
+}
+
+// dial connects and signs in. The deadline of ctx holds for all that follows.
+func dial(ctx context.Context, c config.SMTP) (*smtp.Client, error) {
+	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	tlsCfg := &tls.Config{ServerName: c.Host}
+	var conn net.Conn
+	var err error
+	if c.Port == 465 {
+		conn, err = (&tls.Dialer{Config: tlsCfg}).DialContext(ctx, "tcp", addr)
+	} else {
+		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		conn.SetDeadline(deadline)
+	}
+	cl, err := smtp.NewClient(conn, c.Host)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if ok, _ := cl.Extension("STARTTLS"); ok && c.Port != 465 {
+		if err := cl.StartTLS(tlsCfg); err != nil {
+			cl.Close()
+			return nil, err
+		}
+	}
+	if c.Username != "" { // PlainAuth refuses to send a password without TLS
+		if err := cl.Auth(smtp.PlainAuth("", c.Username, c.Password, c.Host)); err != nil {
+			cl.Close()
+			return nil, err
+		}
+	}
+	return cl, nil
 }
