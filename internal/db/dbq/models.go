@@ -81,6 +81,12 @@ type Avatar struct {
 	Data   []byte
 }
 
+type Bookmark struct {
+	UserID    string
+	RepoID    string
+	CreatedAt int64
+}
+
 type Ceremony struct {
 	Hash      string
 	Kind      string

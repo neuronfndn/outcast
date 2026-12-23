@@ -27,6 +27,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
 	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
 	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
+	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.page(s.repo(repo.Read, s.bookmark)))
 	m.HandleFunc("POST /{owner}/{repo}/report", s.page(s.repo(repo.Read, s.reportRepo)))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
@@ -71,6 +72,28 @@ func (s *Server) allRepos(c *reqCtx) error {
 		return err
 	}
 	return s.render(c, "Your repos", ui.RepoList(list))
+}
+
+func (s *Server) bookmarks(c *reqCtx) error {
+	list, err := s.Repos.Bookmarks(c.ctx(), c.sess.User.ID, repo.MaxBookmarks)
+	if err != nil {
+		return err
+	}
+	return s.render(c, "Bookmarks", ui.Bookmarks(list))
+}
+
+func (s *Server) bookmark(c *reqCtx, r *repo.Repo) error {
+	if c.actor().Anonymous() {
+		return c.redirect("/-/login")
+	}
+	if !s.limits.write.Allow(c.actor().UserID) {
+		return fail.ErrBusy
+	}
+	back := refererPath(c.r)
+	if back == "/" {
+		back = "/" + r.Path()
+	}
+	return c.then(s.Repos.SetBookmark(c.ctx(), c.actor(), r, c.r.PostFormValue("on") == "1"), back)
 }
 
 func (s *Server) repoNew(c *reqCtx) error {
@@ -259,6 +282,9 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 		return err
 	}
 	n.Parent = names[n.Repo.ParentID]
+	if n.Bookmarked, err = s.Repos.Bookmarked(c.ctx(), c.actor(), n.Repo); err != nil {
+		return err
+	}
 	if n.Reports, err = s.Advisories.Waiting(c.ctx(), n.Repo); err != nil {
 		return err
 	}

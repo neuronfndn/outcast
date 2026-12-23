@@ -149,6 +149,7 @@ Normal text should have a contrast of at least 4.5:1.
 
 - **Greeting:** one line that fits the time of day where the visitor is, and sometimes the day or an empty list. It stays the same for a few hours. Without a script it says hello and nothing else. The lines are in `internal/home/greet.go`.
 - **Active repos:** up to seven names in a row that scrolls sideways on phones, then "All repos". They belong to the person or an organization they are in, and had a push or a change to a push request in the last 90 days.
+- **Bookmarks:** a second row with the six newest and "All bookmarks", only for people who have some.
 - **Notices** about the account fold into one line, so that they never push the work down. A single one is open.
 - **Push requests** come first, as cards: why it is here, the repo and number, then the title. Reasons, the most urgent first: Review requested, Assigned to, Mentioned in, Opened. One card per push request, with its most urgent reason. A third line only appears when it is ready, stuck or needs changes.
 - **Timeline:** a pinned announcement, then everything by time. Announcements from admins and notes from the Outcast team are in boxes, because someone wrote them; what people did is one line, joined per person, repo and day. It covers repos the viewer has access to and people they vouch for. It does not show their own work.
@@ -160,7 +161,8 @@ Normal text should have a contrast of at least 4.5:1.
 
 The layout follows GitCafe's repo page, in the kit's colours and controls.
 
-- **Top bar:** star (home), `owner / repo`, tabs, then Fork, Clone (the black or silver main button) and the picture of the person, which opens the account menu. Every page has this bar; those without tabs show the name of the Cast. There is no sidebar: we tried one, and it only stood between people and the page.
+- **Top bar:** star (home), `owner / repo`, tabs, then the bookmark button, Fork, Clone (the black or silver main button) and the picture of the person, which opens the account menu. Every page has this bar; those without tabs show the name of the Cast. There is no sidebar: we tried one, and it only stood between people and the page.
+- **Bookmarks** are Outcast's answer to stars. The button before Fork saves a repo for later, and its icon is filled while it is saved. They are private: there is no count, and neither the owner nor an admin can see who has one. Recommending something in public is what the showcase is for. A repo that someone can no longer see leaves their list without a word.
 - **Tabs, in this order:** Code, Branches, Push Requests, Stacks, Settings. Settings only shows for people who can change them. There are no tabs for things Outcast does not have.
 - **Push request** is Outcast's name for a pull request, everywhere people read it. Addresses (`/pulls`), code and stored data keep the common name.
 - **Code** fills the window: a slim row with the branch menu and Commits, the file list on the left, the file or README on the right. The two sides scroll separately. Files switch between Code and Blame, and Markdown also has Preview. Blame groups lines by the commit that last changed them, newest text on the right, commit on the left.

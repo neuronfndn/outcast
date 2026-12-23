@@ -207,6 +207,7 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.DeleteAvatar(ctx, userID),
 		q.ClearShowcase(ctx, userID),
 		q.ClearVouches(ctx, userID),
+		q.ClearBookmarks(ctx, userID),
 		q.ClearMembers(ctx, userID),
 		q.ClearAffiliates(ctx, userID),
 		q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: userID}),

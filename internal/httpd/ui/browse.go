@@ -35,7 +35,8 @@ type RepoNav struct {
 	Clone CloneURLs
 	// Parent is the full name of the repo this is a fork of, if the reader can
 	// see it.
-	Parent string
+	Parent     string
+	Bookmarked bool // by the reader, who alone sees it
 	// Reports is how many security reports are open, for people who can write.
 	Reports int64
 	// Fill makes the page as tall as the window, with parts that scroll.

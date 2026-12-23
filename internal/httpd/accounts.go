@@ -40,6 +40,9 @@ func (s *Server) home(c *reqCtx) error {
 	if h.Active, err = s.Home.Active(c.ctx(), c.sess.User.ID); err != nil {
 		return err
 	}
+	if h.Bookmarks, err = s.Repos.Bookmarks(c.ctx(), c.sess.User.ID, homeBookmarks); err != nil {
+		return err
+	}
 	most := homeCards
 	if h.All {
 		most = allCards
@@ -65,8 +68,9 @@ func (s *Server) home(c *reqCtx) error {
 }
 
 const (
-	homeCards = 8
-	allCards  = 100
+	homeCards     = 8
+	homeBookmarks = 6
+	allCards      = 100
 )
 
 func via(kind, code string) account.Via {

@@ -26,6 +26,7 @@ templ accountMenu(p Page) {
 				<span class="caption">{ p.User }</span>
 				<a href={ templ.URL("/" + p.User) }>Your profile</a>
 				<a href="/-/repos">Your repos</a>
+				<a href="/-/bookmarks">Bookmarks</a>
 				<a href="/-/settings">Account settings</a>
 				if p.Invite {
 					<a href="/-/invites">Invites</a>
@@ -54,6 +55,7 @@ templ plainBar(p Page) {
 
 type HomeView struct {
 	Active     []dbq.ActiveReposRow
+	Bookmarks  []dbq.BookmarksRow
 	Greeting   string
 	Notices    []dbq.Notice
 	OnePasskey bool
@@ -93,6 +95,17 @@ templ Home(p Page, h HomeView) {
 				}
 				<a class="all" href="/-/repos">All repos</a>
 			</nav>
+			if len(h.Bookmarks) > 0 {
+				<nav class="active" aria-label="Bookmarks">
+					<span class="sign" title="Bookmarks">
+						@icon("bookmark")
+					</span>
+					for _, r := range h.Bookmarks {
+						<a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }><small>{ r.Owner }/</small>{ r.Repo.Name }</a>
+					}
+					<a class="all" href="/-/bookmarks">All bookmarks</a>
+				</nav>
+			}
 			if n := h.notices(); n > 0 {
 				<details class="group notices" open?={ n == 1 }>
 				<summary>

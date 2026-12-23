@@ -69,6 +69,20 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					}
 				</nav>
 				<div class="bar-end">
+					if p.User != "" {
+						<form method="post" action={ repoURL(n.Repo, "/bookmark") }>
+							if n.Bookmarked {
+								<button class="btn btn-small bookmark is-on" title="Remove your bookmark" aria-label="Remove your bookmark">
+									@icon("bookmark")
+								</button>
+							} else {
+								<input type="hidden" name="on" value="1"/>
+								<button class="btn btn-small bookmark" title="Bookmark this repo. Only you see it." aria-label="Bookmark">
+									@icon("bookmark")
+								</button>
+							}
+						</form>
+					}
 					if site(ctx).Forks {
 						<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
 							@icon("fork")
@@ -76,8 +90,11 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 						</a>
 					}
 					<details class="menu">
-						<summary class="btn btn-small btn-active">
-							Clone
+						<summary class="btn btn-small btn-active" aria-label="Clone" title="Clone">
+							<span class="narrow">
+								@icon("copy")
+							</span>
+							<span class="wide">Clone</span>
 							@icon("down")
 						</summary>
 						<div class="menu-body clone">

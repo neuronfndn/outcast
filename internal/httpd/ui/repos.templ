@@ -46,6 +46,34 @@ templ RepoList(list []dbq.ListReposForRow) {
 	}
 }
 
+templ Bookmarks(list []dbq.BookmarksRow) {
+	<p class="caption">Only you see what you bookmark.</p>
+	if len(list) == 0 {
+		<div class="nothing"><p>Nothing here yet. The bookmark button is at the top of every repo.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, r := range list {
+				<li>
+					@icon("repo")
+					<div>
+						<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
+						if r.Repo.Description != "" {
+							<small>{ r.Repo.Description }</small>
+						}
+						<small>{ pushedAt(r.Repo) }</small>
+					</div>
+					if r.Repo.Private == 1 {
+						<span class="tag">Private</span>
+					}
+					<form method="post" action={ templ.URL("/" + r.Owner + "/" + r.Repo.Name + "/bookmark") }>
+						<button class="btn-flat" aria-label={ "Remove the bookmark for " + r.Owner + "/" + r.Repo.Name }>Remove</button>
+					</form>
+				</li>
+			}
+		</ul>
+	}
+}
+
 templ ownerField(owners []string, owner string) {
 	if len(owners) > 1 {
 		<p>
