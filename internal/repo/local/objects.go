@@ -31,7 +31,16 @@ func (s *Store) WriteObjects(ctx context.Context, rid string, objs []gitobj.Obje
 	if err != nil || len(objs) == 0 {
 		return err
 	}
-	pack, err := gitobj.Pack(objs)
+	// Git refuses a pack that has an object twice, such as the same text in two
+	// changes.
+	seen, once := make(map[string]bool, len(objs)), make([]gitobj.Object, 0, len(objs))
+	for _, o := range objs {
+		if !seen[o.OID] {
+			seen[o.OID] = true
+			once = append(once, o)
+		}
+	}
+	pack, err := gitobj.Pack(once)
 	if err != nil {
 		return err
 	}

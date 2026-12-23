@@ -687,3 +687,16 @@ img.avatar { object-fit: cover; }
 	.chart.is-wide { display: none; }
 	.chart.is-narrow { display: block; }
 }
+
+/* Outport */
+.outport { display: grid; gap: 28px; max-width: 760px; }
+.outport > form:not([id]) { display: grid; gap: 12px; }
+.outport #discard-pod { display: none; }
+.page .land-repo > .land-as { flex: none; display: flex; gap: 8px; }
+.land-as input.field { width: 180px; }
+.name .from { margin-left: 5px; color: var(--quiet); font-size: 13px; font-weight: 400; }
+@media (max-width: 760px) {
+	.page .land-repo > .land-as { flex: 1 0 100%; flex-wrap: wrap; }
+	.land-as input.field { order: -1; flex: 1 0 100%; }
+	.land-as select.field { flex: 1; }
+}

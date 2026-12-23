@@ -260,6 +260,18 @@ type Passkey struct {
 	LastUsedAt *int64
 }
 
+type Pod struct {
+	ID        string
+	UserID    string
+	Confirmed int64
+	CreatedAt int64
+}
+
+type PodKey struct {
+	ID   int64
+	Seed []byte
+}
+
 type PublicOrg struct {
 	ID       string
 	Username string

@@ -28,6 +28,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/httpd"
 	"github.com/neuronfndn/outcast/internal/mail"
 	"github.com/neuronfndn/outcast/internal/org"
+	"github.com/neuronfndn/outcast/internal/outport"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/ratelimit"
@@ -57,6 +58,7 @@ type App struct {
 	pulls    *pull.Service
 	ssh      *sshd.Server
 	sshLn    net.Listener
+	pods     *outport.Service
 	offered  bool // a setup link was printed; used only by offerSetup
 }
 
@@ -163,7 +165,12 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), GitLimit: gitLimit, Health: a.health})
+	pods, err := outport.New(ctx, a.db, a.store, a.repos, a.pulls, profiles, a.accounts, st, log, cfg.PublicURL, filepath.Join(cfg.DataDir, "pods"), a.space)
+	if err != nil {
+		return nil, err
+	}
+	a.pods = pods
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +230,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.repos.RunMaintenance(workCtx) })
 	work.Go(func() { a.repos.RunFills(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })
+	work.Go(func() { a.every(workCtx, time.Hour, "sweep pods", a.pods.Sweep) })
 
 	failed := make(chan error, 2)
 	go func() { failed <- a.serveHTTP() }()

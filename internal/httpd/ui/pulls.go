@@ -34,14 +34,21 @@ func (p PullPage) write() bool    { return p.Repo.Access >= repo.Write }
 
 func md(s string) templ.Component { return templ.Raw(markdown.HTML(s)) }
 
-// talk renders text that can mention people.
-func talk(v *pull.View, s string) templ.Component { return templ.Raw(markdown.Talk(s, v.Known)) }
+// talk renders what someone wrote. Names in a text from another Cast lead
+// nowhere, because here they can be those of others.
+func talk(v *pull.View, s string, landed bool) templ.Component {
+	known := v.Known
+	if landed {
+		known = nil
+	}
+	return templ.Raw(markdown.Talk(s, known))
+}
 
 // names lists people in words.
 func names(v *pull.View, ids []string) string {
 	var out []string
 	for _, id := range ids {
-		out = append(out, v.Person(id).Name)
+		out = append(out, v.Person(id).String())
 	}
 	if n := len(out); n > 1 {
 		return strings.Join(out[:n-1], ", ") + " and " + out[n-1]

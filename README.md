@@ -69,6 +69,17 @@ was the bot, and it cannot approve changes or push to the default branch.
 
 [What bots can do](docs/bots.md)
 
+### Outport
+
+Take your repos, push requests and profile with you in one file, and land them on
+another Cast. It is in your settings, and in the outcast program:
+
+    outcast outport pack
+
+`outcast outport auto on` keeps a fresh copy on your computer.
+
+[What is in the file](docs/outport.md)
+
 ## Push requests and stacks
 
 Push a branch, then choose "Push requests" on the repo page. A branch is one

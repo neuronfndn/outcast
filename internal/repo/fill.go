@@ -15,12 +15,13 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 )
 
-// Forks and imports are new repos that a worker fills. Until it is done they
+// Forks, imports and repos from pods are new ones that a worker fills. Until it is done they
 // are there, but empty, and refuse pushes.
 
 const (
 	fillFork   = "fork"
 	fillImport = "import"
+	fillPod    = "pod"
 
 	importWorkers = 2
 	fillTimeout   = 2 * time.Hour
@@ -86,6 +87,20 @@ func (m *Manager) Import(ctx context.Context, actorID string, owner dbq.User, na
 	return err
 }
 
+// Land makes a repo that is filled from a pod. source says from where in it,
+// for the function given to OnLand, and size how much that is.
+func (m *Manager) Land(ctx context.Context, actorID string, owner dbq.User, name string, private bool, source string, size int64) error {
+	err := m.create(ctx, actorID, owner, name, private, &filling{kind: fillPod, source: source, size: size})
+	m.wakeFills()
+	return err
+}
+
+// OnLand sets what fills a repo from a pod with up to max bytes. It may run
+// again for the same repo after a crash.
+func (m *Manager) OnLand(fn func(ctx context.Context, f dbq.Fill, max int64) (branch string, err error)) {
+	m.onLand = fn
+}
+
 func cleanAddress(s string) (string, error) {
 	const bad = fail.Invalid("Enter the https address of a public Git repo, such as https://example.com/kelp/tide.git.")
 	s = strings.TrimSpace(s)
@@ -130,7 +145,7 @@ func (m *Manager) RetryFill(ctx context.Context, r *Repo) error {
 }
 
 func (m *Manager) wakeFills() {
-	for _, c := range []chan struct{}{m.forks, m.imports} {
+	for _, c := range []chan struct{}{m.forks, m.imports, m.pods} {
 		select {
 		case c <- struct{}{}:
 		default:
@@ -146,6 +161,7 @@ func (m *Manager) RunFills(ctx context.Context) {
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() { m.fillLoop(ctx, fillFork, m.forks) })
+	wg.Go(func() { m.fillLoop(ctx, fillPod, m.pods) })
 	for range importWorkers {
 		wg.Go(func() { m.fillLoop(ctx, fillImport, m.imports) })
 	}
@@ -218,9 +234,12 @@ func (m *Manager) fill(ctx context.Context, f dbq.Fill) error {
 		return err
 	}
 	branch := ""
-	if f.Kind == fillFork {
+	switch f.Kind {
+	case fillFork:
 		err = m.fillFork(ctx, f, max)
-	} else {
+	case fillPod:
+		branch, err = m.onLand(ctx, f, max)
+	default:
 		branch, err = m.store.Import(ctx, f.RepoID, f.Source, max)
 	}
 	if err != nil {

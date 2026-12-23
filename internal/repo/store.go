@@ -55,6 +55,14 @@ type Store interface {
 	// Import fills an empty repository with the branches and tags at a public
 	// https address and returns the name of the default branch, if there is one.
 	Import(ctx context.Context, id, url string, max int64) (branch string, err error)
+	// Export writes a Git bundle with every ref, also those of the server. The
+	// repo must have at least one.
+	Export(ctx context.Context, id string, w io.Writer) error
+	// Unbundle stores the objects of a Git bundle that needs nothing else, and
+	// returns its refs. It reads r to its end, checks every object, and fails
+	// with ErrTooLarge above max bytes. Nothing refers to the objects until
+	// UpdateRefs.
+	Unbundle(ctx context.Context, id string, r io.Reader, max int64) ([]Ref, error)
 	// SetHead chooses the branch that clones start on.
 	SetHead(ctx context.Context, id, branch string) error
 

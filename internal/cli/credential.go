@@ -48,6 +48,7 @@ func (p *program) credential(ctx context.Context, args []string) error {
 		}
 		// A name in the address stays: it may be a bot of whoever signed in.
 		fmt.Fprintf(p.out, "username=%s\npassword=%s\npassword_expiry_utc=%d\n", clean(cmp.Or(in["username"], c.Username)), x.Access, x.Expires.Unix())
+		p.startAuto(c)
 	case "erase":
 		// The Cast refused this token, so the next command needs a new one.
 		if !ok || in["password"] == "" {

@@ -23,6 +23,7 @@ var icons = map[string]string{
 	"org":      `<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M15 10h3a2 2 0 0 1 2 2v9M2 21h20M8 8h3M8 12h3M8 16h3"/>`,
 	"updown":   `<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>`,
 	"down":     `<path d="m6 9 6 6 6-6"/>`,
+	"pod":      `<path d="M12 3c3 2 5 5 5 9v5H7v-5c0-4 2-7 5-9zM7 13l-3 3v3l3-2M17 13l3 3v3l-3-2M10 20.500h4"/><circle cx="12" cy="10.500" r="1.500"/>`,
 	"lock":     `<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`,
 	"person":   `<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>`,
 	"bot":      `<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 13v2M15 13v2M2 13v3M22 13v3"/>`,

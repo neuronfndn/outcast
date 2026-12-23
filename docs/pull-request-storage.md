@@ -33,12 +33,15 @@ A change commit looks like this:
       outcast-prev  ID of the previous change (absent on the first)
       outcast-actor ID of the user on this Cast
       outcast-repo  ID of the repo
+      outcast-from  the Cast it came from with Outport, such as cast.example.com
     author, committer: "Outcast" and the time of the change
 
 - Code commits are parents so that Git never garbage-collects an old revision,
   even after a force push. `outcast-prev` says which parent is the history, so
   a code commit made to look like a change cannot be mistaken for one.
 - Users are stored by ID, not name or email. Names come from SQLite.
+- Someone from another Cast is stored as `~sam@cast.example.com`, or with `?` in
+  place of `~` if that Cast did not confirm it. Neither can be the ID of a user.
 - A reader that meets an unknown version or action shows the pull request
   read-only instead of guessing.
 
@@ -149,6 +152,14 @@ unsigned objects from being taken for theirs.
   10,000 changes.
 - History is a single line per object. Merging changes made on several servers
   would need more than one `outcast-prev`, which the format allows.
+
+## Landing from another Cast
+
+[Outport](outport.md) writes every change again, because the IDs of users and the
+repo differ. Only known actions with valid fields are copied; assignments and
+requests for reviews are dropped, and a fork that a change came from becomes
+`gone`. The changes, and so the push requests, get new IDs; their numbers stay.
+A push request that makes no sense is left out, and the server log says so.
 
 ## Crashes and rebuilding
 

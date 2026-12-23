@@ -14,7 +14,7 @@ func accountSections(mail bool) []section {
 	if mail {
 		list = append(list, section{"email", "mail", "Email"})
 	}
-	return append(list, section{"sessions", "door", "Sessions"})
+	return append(list, section{"sessions", "door", "Sessions"}, section{"outport", "pod", "Outport"})
 }
 
 func initial(name string) string {
