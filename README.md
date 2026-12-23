@@ -16,6 +16,10 @@ The first start prints a one-time link for creating the admin. Admins invite
 others from the admin panel; no mail server is needed. If you lose access,
 `outcast admin-link` prints a new link.
 
+The server copies its database to `backups` in the data directory every day and
+keeps the last three. The `repos` directory is not part of that: copy both to
+another disk. The admin panel says how to go back to a backup.
+
 Settings come from a TOML file (`-config`), and `OUTCAST_*` variables override
 it. [`internal/config`](internal/config/config.go) lists all of them. Git over
 SSH listens on port 2222 unless you change it.

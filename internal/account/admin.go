@@ -2,6 +2,8 @@ package account
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -16,7 +18,21 @@ import (
 // transaction, requires a recent passkey check and writes the audit entry with
 // the change, so no admin action can skip any of the three.
 func (s *Service) AdminTx(ctx context.Context, sess *Session, action, target string, detail any, fn func(q *dbq.Queries) error) error {
-	if !sess.IsAdmin() {
+	return s.staffTx(ctx, sess, action, target, detail, func(q *dbq.Queries, by dbq.User) error {
+		if by.IsAdmin != 1 {
+			return fail.ErrNotFound
+		}
+		return fn(q)
+	})
+}
+
+// StaffTx is AdminTx for what moderators can do too.
+func (s *Service) StaffTx(ctx context.Context, sess *Session, action, target string, detail any, fn func(q *dbq.Queries) error) error {
+	return s.staffTx(ctx, sess, action, target, detail, func(q *dbq.Queries, _ dbq.User) error { return fn(q) })
+}
+
+func (s *Service) staffTx(ctx context.Context, sess *Session, action, target string, detail any, fn func(q *dbq.Queries, by dbq.User) error) error {
+	if !sess.IsStaff() {
 		return fail.ErrNotFound
 	}
 	if err := s.requireFresh(sess); err != nil {
@@ -27,10 +43,10 @@ func (s *Service) AdminTx(ctx context.Context, sess *Session, action, target str
 		if err != nil {
 			return err
 		}
-		if u.IsAdmin != 1 || u.State != "active" {
+		if u.IsAdmin != 1 && u.IsModerator != 1 || u.State != "active" {
 			return fail.ErrNotFound
 		}
-		if err := fn(q); err != nil {
+		if err := fn(q, u); err != nil {
 			return err
 		}
 		return s.audit(ctx, q, sess, action, target, detail)
@@ -39,11 +55,21 @@ func (s *Service) AdminTx(ctx context.Context, sess *Session, action, target str
 
 // adminUser runs an admin action on one user.
 func (s *Service) adminUser(ctx context.Context, sess *Session, userID, action string, detail any, fn func(q *dbq.Queries, u dbq.User) error) error {
+	return s.staffUser(ctx, sess, userID, action, detail, func(q *dbq.Queries, by, u dbq.User) error {
+		if by.IsAdmin != 1 {
+			return fail.ErrNotFound
+		}
+		return fn(q, u)
+	})
+}
+
+// staffUser runs what moderators can also do to a user.
+func (s *Service) staffUser(ctx context.Context, sess *Session, userID, action string, detail any, fn func(q *dbq.Queries, by, u dbq.User) error) error {
 	u, err := s.db.Read().UserByID(ctx, userID)
 	if err != nil {
 		return notFound(err)
 	}
-	return s.AdminTx(ctx, sess, action, u.Username, detail, func(q *dbq.Queries) error {
+	return s.staffTx(ctx, sess, action, u.Username, detail, func(q *dbq.Queries, by dbq.User) error {
 		u, err := q.UserByID(ctx, userID)
 		if err != nil {
 			return err
@@ -51,7 +77,7 @@ func (s *Service) adminUser(ctx context.Context, sess *Session, userID, action s
 		if u.State == "deleted" {
 			return fail.ErrNotFound
 		}
-		if err := fn(q, u); err != nil {
+		if err := fn(q, by, u); err != nil {
 			return err
 		}
 		n, err := q.CountActiveAdmins(ctx)
@@ -65,8 +91,9 @@ func (s *Service) adminUser(ctx context.Context, sess *Session, userID, action s
 	})
 }
 
-func (s *Service) AdminUsers(ctx context.Context, after string, n int64) ([]dbq.User, error) {
-	return s.db.Read().ListUsers(ctx, dbq.ListUsersParams{After: after, N: n})
+// AdminUsers lists people or organizations by name. only narrows them down.
+func (s *Service) AdminUsers(ctx context.Context, kind, search, only, after string, n int64) ([]dbq.User, error) {
+	return s.db.Read().ListUsers(ctx, dbq.ListUsersParams{Kind: kind, Search: strings.TrimSpace(search), Only: only, After: after, N: n})
 }
 
 func (s *Service) AdminUser(ctx context.Context, id string) (dbq.User, error) {
@@ -90,6 +117,32 @@ func (s *Service) SetAdmin(ctx context.Context, sess *Session, userID string, ad
 	})
 }
 
+// SetModerator lets someone handle reports, or stops that.
+func (s *Service) SetModerator(ctx context.Context, sess *Session, userID string, on bool) error {
+	action, v := "user.revoke-moderator", int64(0)
+	if on {
+		action, v = "user.grant-moderator", 1
+	}
+	return s.adminUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, u dbq.User) error {
+		if on && (u.State != "active" || u.Kind != "person") {
+			return fail.Invalid("Only active users can be moderators.")
+		}
+		return q.SetUserModerator(ctx, dbq.SetUserModeratorParams{IsModerator: v, ID: u.ID})
+	})
+}
+
+// Staff are the admins and moderators.
+func (s *Service) Staff(ctx context.Context) ([]dbq.User, error) { return s.db.Read().ListStaff(ctx) }
+
+// PersonNamed finds an account to give a role to.
+func (s *Service) PersonNamed(ctx context.Context, name string) (dbq.User, error) {
+	u, err := s.db.Read().UserByName(ctx, strings.TrimSpace(name))
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (u.State != "active" || u.Kind != "person") {
+		return u, fail.Invalid("There is no user with that name.")
+	}
+	return u, err
+}
+
 // SetVerified gives someone the filled checkmark, or takes it away.
 func (s *Service) SetVerified(ctx context.Context, sess *Session, userID string, verified bool) error {
 	action, at := "user.unverify", (*int64)(nil)
@@ -110,7 +163,10 @@ func (s *Service) SetSuspended(ctx context.Context, sess *Session, userID string
 	if suspended {
 		action, state = "user.suspend", "suspended"
 	}
-	return s.adminUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, u dbq.User) error {
+	return s.staffUser(ctx, sess, userID, action, nil, func(q *dbq.Queries, by, u dbq.User) error {
+		if by.IsAdmin != 1 && (u.IsAdmin == 1 || u.IsModerator == 1) {
+			return fail.Invalid("Only admins can do this to other staff.")
+		}
 		if err := q.DeleteUserSessions(ctx, dbq.DeleteUserSessionsParams{UserID: u.ID}); err != nil {
 			return err
 		}
@@ -156,6 +212,7 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.SetUserVerified(ctx, dbq.SetUserVerifiedParams{ID: userID}),
 		q.DeleteUserLinks(ctx, dbq.DeleteUserLinksParams{Kind: linkRecovery, UserID: &userID}),
 		q.SetUserAdmin(ctx, dbq.SetUserAdminParams{IsAdmin: 0, ID: userID}),
+		q.SetUserModerator(ctx, dbq.SetUserModeratorParams{IsModerator: 0, ID: userID}),
 		q.SetUserState(ctx, dbq.SetUserStateParams{State: "deleted", DeletedAt: &now, ID: userID}),
 		events.Emit(ctx, q, EventUserDeleted, "", actorID, map[string]string{"user_id": userID}),
 	} {
@@ -207,9 +264,11 @@ func (s *Service) SaveSettings(ctx context.Context, sess *Session, v settings.Va
 	return nil
 }
 
-func (s *Service) Audit(ctx context.Context, before int64, n int64) ([]dbq.AuditLog, error) {
+// Audit lists what the staff did, newest first. who is a name on either side of
+// an action, about is what it was done to.
+func (s *Service) Audit(ctx context.Context, who, about string, before, n int64) ([]dbq.AuditLog, error) {
 	if before <= 0 {
 		before = math.MaxInt64
 	}
-	return s.db.Read().ListAudit(ctx, dbq.ListAuditParams{Before: before, N: n})
+	return s.db.Read().ListAudit(ctx, dbq.ListAuditParams{Who: strings.TrimSpace(who), About: about, Before: before, N: n})
 }

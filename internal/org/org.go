@@ -93,6 +93,9 @@ func (s *Service) Create(ctx context.Context, sess *account.Session, name string
 	if err := account.CheckUsername(name); err != nil {
 		return "", err
 	}
+	if !s.settings.Get().NewOrgs && !sess.IsAdmin() {
+		return "", fail.Invalid("Only admins can create organizations on this Cast.")
+	}
 	handle := make([]byte, 32) // the column is required; no passkey ever has it
 	rand.Read(handle)
 	return name, s.db.Tx(ctx, func(q *dbq.Queries) error {

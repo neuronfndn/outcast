@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
@@ -47,6 +48,7 @@ type App struct {
 	bus      *events.Bus
 	mail     *mail.Mailer
 	accounts *account.Service
+	admin    *admin.Service
 	http     *http.Server
 	ln       net.Listener
 	store    *local.Store
@@ -127,11 +129,12 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.pulls = pull.New(a.db, a.repos, a.store, st, cfg, log, func() { a.bus.Wake() })
 	profiles := profile.New(a.db, a.store)
 	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower())
+	a.admin = admin.New(a.db, a.accounts, st, log, filepath.Join(cfg.DataDir, "backups"), a.space, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
 	}
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), GitLimit: gitLimit, Health: a.health})
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisory.New(a.db, a.repos), Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +182,8 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.mail.Run(workCtx) })
 	work.Go(func() { a.every(workCtx, 5*time.Second, "setup link", a.offerSetup) })
 	work.Go(func() { a.every(workCtx, 10*time.Minute, "prune", a.accounts.Prune) })
+	work.Go(func() { a.every(workCtx, time.Hour, "backup", a.admin.DailyBackup) })
+	work.Go(func() { a.every(workCtx, time.Hour, "prune reports", a.admin.Prune) })
 
 	work.Go(func() { a.every(workCtx, time.Minute, "reconcile", a.repos.Reconcile) })
 	work.Go(func() { a.every(workCtx, time.Minute, "index pull requests", a.pulls.Reconcile) })

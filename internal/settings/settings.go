@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -26,6 +27,14 @@ type Values struct {
 	About           string `json:"about"` // for visitors without an account
 	UsersCanInvite  bool   `json:"users_can_invite"`
 	InviteDays      int64  `json:"invite_days"`
+	Forks           bool   `json:"forks"`
+	Imports         bool   `json:"imports"`
+	NewOrgs         bool   `json:"new_orgs"`     // for people who are not admins
+	PublicRepos     bool   `json:"public_repos"` // new ones
+	Accent          string `json:"accent"`       // one of Accents, or empty for blue
+	Logo            string `json:"logo"`         // hash of the picture, or empty for the star
+	BackupDaily     bool   `json:"backup_daily"`
+	BackupKeep      int64  `json:"backup_keep"`
 	MaxReposPerUser int64  `json:"max_repos_per_user"`
 	MaxOrgsPerUser  int64  `json:"max_orgs_per_user"`
 	MaxBytesPerUser int64  `json:"max_bytes_per_user"`
@@ -43,12 +52,19 @@ func Defaults() Values {
 	procs := int64(min(max(runtime.NumCPU()*2, 4), 32))
 	return Values{
 		Name: "Outcast", InviteDays: 7,
+		Forks: true, Imports: true, NewOrgs: true, PublicRepos: true, BackupDaily: true, BackupKeep: 3,
 		MaxReposPerUser: 100, MaxOrgsPerUser: 3, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
 		GitProcs: procs, GitProcsPerRepo: max(procs*3/4, 1), GitQueue: 500, GitQueueSeconds: 900, GitRunSeconds: 3600,
 	}
 }
 
+// Accents are the colours a Cast can have, besides blue. style.css defines them.
+var Accents = []string{"teal", "green", "orange", "red", "pink", "purple"}
+
 func (v Values) Validate() error {
+	if v.Accent != "" && !slices.Contains(Accents, v.Accent) {
+		return fmt.Errorf("the accent must be one of the colours on the page")
+	}
 	if v.Name == "" || len(v.Name) > 80 {
 		return fmt.Errorf("the name must be 1 to 80 characters")
 	}
@@ -61,6 +77,7 @@ func (v Values) Validate() error {
 		min, max int64
 	}{
 		{"invite lifetime", v.InviteDays, 1, 90},
+		{"number of backups", v.BackupKeep, 1, 30},
 		{"repos per user", v.MaxReposPerUser, 0, 1e6},
 		{"organizations per user", v.MaxOrgsPerUser, 0, 1e6},
 		{"storage per user", v.MaxBytesPerUser, 0, 1 << 50},

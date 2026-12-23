@@ -1,0 +1,166 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/admin"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/settings"
+)
+
+templ switchRow(title, about, name string, on bool) {
+	<label class="setting-row">
+		<div><strong>{ title }</strong><small>{ about }</small></div>
+		<input class="switch" type="checkbox" name={ name } checked?={ on }/>
+	</label>
+}
+
+templ AdminFeatures(v settings.Values) {
+	@settingsSection("features", "Features", "Turning something off keeps what is already there.", "", "") {
+		<form class="plain" method="post" action="/-/admin/features">
+			<div class="group">
+				@switchRow("Public repos", "Off means that new repos are private, and private ones stay so.", "public_repos", v.PublicRepos)
+				@switchRow("Forks", "Everyone can make their own copy of a repo they can see.", "forks", v.Forks)
+				@switchRow("Imports", "This server downloads public repos from other places when people ask.", "imports", v.Imports)
+				@switchRow("New organizations", "Off means that only admins can create them.", "new_orgs", v.NewOrgs)
+			</div>
+			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+		</form>
+	}
+}
+
+templ AdminBranding(v settings.Values) {
+	@settingsSection("logo", "Logo", "It takes the place of the star in the corner.", "", "") {
+		<div class="group">
+			<div class="setting-row">
+				<span class="logo-now">
+					@logo()
+				</span>
+				<div><strong>{ logoTitle(v.Logo) }</strong><small>Cut to a square. One with a clear background looks best.</small></div>
+				if v.Logo != "" {
+					@remove("remove-logo", "/-/admin/branding/logo/remove", "Remove", "Remove the logo?", "The star comes back.")
+				}
+				<button type="button" class="btn btn-small" popovertarget="new-logo">Choose</button>
+			</div>
+		</div>
+		@dialog("new-logo", "Choose a logo") {
+			<form method="post" action="/-/admin/branding/logo" enctype="multipart/form-data">
+				<label class="stacked">PNG, JPEG or GIF, up to 8 MB <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/gif" required data-shrink/></label>
+				@dialogActions("new-logo", "Save", "btn-active")
+			</form>
+		}
+	}
+	@settingsSection("accent", "Accent colour", "Links and switches wear it, in light and dark.", "", "") {
+		<form class="plain" method="post" action="/-/admin/branding">
+			<fieldset class="group swatches">
+				<legend class="sr">Accent colour</legend>
+				@swatch("", v.Accent)
+				for _, a := range settings.Accents {
+					@swatch(a, v.Accent)
+				}
+			</fieldset>
+			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+		</form>
+	}
+}
+
+templ swatch(name, now string) {
+	<label class={ "swatch", templ.KV("accent-"+name, name != ""), templ.KV("accent-none", name == "") }>
+		<input type="radio" name="accent" value={ name } checked?={ name == now }/>
+		<span class="dot"></span>
+		{ upperFirst(titleOr(name, "blue")) }
+	</label>
+}
+
+templ AdminJobs(list []dbq.ListJobsRow) {
+	@settingsSection("jobs", "Jobs", "Work that happens in the background. Each is tried again a few times by itself.", "", "") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row">
+					@icon("check")
+					<div><strong>Nothing is waiting</strong></div>
+				</li>
+			}
+			for _, j := range list {
+				<li class="setting-row">
+					@icon("clock")
+					<div>
+						<strong>{ jobText(j.Consumer) }</strong>
+						<small>
+							{ triesText(j.Attempts) }, asked for
+							@when(j.CreatedAt)
+						</small>
+						if j.LastError != "" {
+							<details>
+								<summary>What went wrong</summary>
+								<pre>{ j.LastError }</pre>
+							</details>
+						}
+					</div>
+					<div class="tags">
+						if j.Dead == 1 {
+							<span class="tag is-closed">Given up</span>
+							<form method="post" action={ jobURL(j, "retry") }><button class="btn btn-small">Retry</button></form>
+							@remove("drop-"+j.Consumer+num(j.EventID), jobURL(j, "drop"), "Forget", "Forget this job?", jobWarning(j.Consumer))
+						} else {
+							<span class="tag">Waiting</span>
+						}
+					</div>
+				</li>
+			}
+		</ul>
+	}
+}
+
+templ AdminBackups(list []admin.Backup, dir, repos string, v settings.Values) {
+	<section class="setting">
+		<header>
+			<div>
+				<h2>Backups</h2>
+				<p>Copies of the database: accounts, settings, and who can see what.</p>
+			</div>
+			<form class="plain" method="post" action="/-/admin/backups"><button class="btn btn-small">Make one now</button></form>
+		</header>
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>No backups yet.</small></li>
+			}
+			for _, b := range list {
+				<li class="setting-row">
+					@icon("stack")
+					<div>
+						<strong>{ b.Name }</strong>
+						<small>
+							Made
+							@when(b.At.Unix())
+						</small>
+					</div>
+					<span class="value">{ size(b.Size) }</span>
+				</li>
+			}
+		</ul>
+	</section>
+	<section class="setting">
+		<form class="plain" method="post" action="/-/admin/backups/settings">
+			<div class="group">
+				@switchRow("Every day", "The server makes one by itself.", "daily", v.BackupDaily)
+				@numField("Keep", "The oldest goes when there are more.", "keep", v.BackupKeep, "backups")
+			</div>
+			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+		</form>
+	</section>
+	@settingsSection("elsewhere", "Keep a copy elsewhere", "If this disk breaks, these backups break with it.", "", "") {
+		<div class="group">
+			<div class="setting-row">
+				@icon("stack")
+				<div><strong>Backups</strong><small>They hold email addresses, so keep them private. They cannot be downloaded here.</small><code>{ dir }</code></div>
+			</div>
+			<div class="setting-row">
+				@icon("folder")
+				<div><strong>Repos</strong><small>They are not part of the backups. Copy this folder too, at a quiet time: a push in the middle of the copy can end up incomplete.</small><code>{ repos }</code></div>
+			</div>
+			<div class="setting-row">
+				@icon("clock")
+				<div><strong>Going back to a backup</strong><small>Stop the Cast. Put the backup in the place of outcast.db, delete outcast.db-wal and outcast.db-shm if they are there, and start it again.</small></div>
+			</div>
+		</div>
+	}
+}

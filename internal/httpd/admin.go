@@ -18,23 +18,50 @@ const pageSize = 100
 
 // renderAdmin shows an admin page. here is its path after /-/admin.
 func (s *Server) renderAdmin(c *reqCtx, here, title string, body templ.Component) error {
-	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.Admin(p, here, body) })
-}
-
-func (s *Server) adminHealth(c *reqCtx) error {
-	return s.renderAdmin(c, "", "Health", ui.AdminHealth(s.Health(c.ctx())))
-}
-
-func (s *Server) adminUsers(c *reqCtx) error {
-	list, err := s.Accounts.AdminUsers(c.ctx(), c.r.FormValue("after"), pageSize)
+	waiting, err := s.Admin.Waiting(c.ctx())
 	if err != nil {
 		return err
 	}
-	next := ""
-	if len(list) == pageSize {
-		next = list[len(list)-1].Username
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component {
+		p.Reports = waiting
+		return ui.Admin(p, here, body)
+	})
+}
+
+func (s *Server) adminHealth(c *reqCtx) error {
+	if !c.sess.IsAdmin() {
+		return c.redirect("/-/admin/reports") // all that moderators see
 	}
-	return s.renderAdmin(c, "/users", "Users", ui.AdminUsers(list, next))
+	h := s.Health(c.ctx())
+	var err error
+	if h.Totals, err = s.Admin.Totals(c.ctx()); err != nil {
+		return err
+	}
+	return s.renderAdmin(c, "", "Health", ui.AdminHealth(h))
+}
+
+func adminFilter(c *reqCtx) ui.Filter {
+	q := c.r.URL.Query()
+	return ui.Filter{Search: strings.TrimSpace(q.Get("q")), Only: q.Get("only")}
+}
+
+func (s *Server) adminUsers(c *reqCtx) error { return s.adminAccounts(c, false) }
+func (s *Server) adminOrgs(c *reqCtx) error  { return s.adminAccounts(c, true) }
+
+func (s *Server) adminAccounts(c *reqCtx, org bool) error {
+	kind, here, title := "person", "/users", "Users"
+	if org {
+		kind, here, title = "org", "/orgs", "Organizations"
+	}
+	f := adminFilter(c)
+	list, err := s.Accounts.AdminUsers(c.ctx(), kind, f.Search, f.Only, c.r.URL.Query().Get("after"), pageSize)
+	if err != nil {
+		return err
+	}
+	if len(list) == pageSize {
+		f.Next = list[len(list)-1].Username
+	}
+	return s.renderAdmin(c, here, title, ui.AdminUsers(list, org, f))
 }
 
 func (s *Server) adminUser(c *reqCtx) error {
@@ -46,7 +73,11 @@ func (s *Server) adminUser(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	return s.renderAdmin(c, "/users", u.Username, ui.AdminUser(u, repos, size, s.Settings.Get()))
+	here := "/users"
+	if u.Kind == "org" {
+		here = "/orgs"
+	}
+	return s.renderAdmin(c, here, u.Username, ui.AdminUser(u, repos, size, s.Settings.Get()))
 }
 
 func (s *Server) adminUserAction(c *reqCtx) error {
@@ -61,6 +92,10 @@ func (s *Server) adminUserAction(c *reqCtx) error {
 		if uid == c.sess.User.ID {
 			back = "/" // these pages are closed to them now
 		}
+	case "grant-moderator":
+		err = s.Accounts.SetModerator(c.ctx(), c.sess, uid, true)
+	case "revoke-moderator":
+		err = s.Accounts.SetModerator(c.ctx(), c.sess, uid, false)
 	case "verify":
 		err = s.Accounts.SetVerified(c.ctx(), c.sess, uid, true)
 	case "unverify":
@@ -109,21 +144,45 @@ func (s *Server) adminInvites(c *reqCtx) error {
 	return s.renderAdmin(c, "/invites", "Invites", ui.AdminInvites(list, s.Accounts.MailEnabled(), time.Now().Unix()))
 }
 
-func (s *Server) adminSettingsPage(c *reqCtx) error {
-	return s.renderAdmin(c, "/settings", "Cast settings", ui.AdminSettings(s.Settings.Get()))
+func (s *Server) adminGeneral(c *reqCtx) error {
+	return s.renderAdmin(c, "/settings", "Cast settings", ui.AdminGeneral(s.Settings.Get()))
 }
 
-func (s *Server) adminSettingsSave(c *reqCtx) error {
+func (s *Server) adminGeneralSave(c *reqCtx) error {
 	v := s.Settings.Get()
 	v.Name = strings.TrimSpace(c.r.PostFormValue("name"))
 	v.About = plain.Text(c.r.PostFormValue("about"))
 	v.UsersCanInvite = c.r.PostFormValue("users_can_invite") == "on"
-	for _, f := range []struct {
-		name string
-		p    *int64
-		unit int64
-	}{
-		{"invite_days", &v.InviteDays, 1},
+	if err := numbers(c, amount{"invite_days", &v.InviteDays, 1}); err != nil {
+		return err
+	}
+	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/settings")
+}
+
+func (s *Server) adminLimits(c *reqCtx) error {
+	return s.renderAdmin(c, "/limits", "Limits", ui.AdminLimits(s.Settings.Get()))
+}
+
+type amount struct {
+	name string
+	p    *int64
+	unit int64
+}
+
+func numbers(c *reqCtx, list ...amount) error {
+	for _, f := range list {
+		n, err := optional(c.r.PostFormValue(f.name), f.unit)
+		if err != nil || n == nil {
+			return fail.Invalid("Every limit must be a whole number.")
+		}
+		*f.p = *n
+	}
+	return nil
+}
+
+func (s *Server) adminLimitsSave(c *reqCtx) error {
+	v := s.Settings.Get()
+	err := numbers(c, []amount{
 		{"max_repos_per_user", &v.MaxReposPerUser, 1},
 		{"max_orgs_per_user", &v.MaxOrgsPerUser, 1},
 		{"max_mb_per_user", &v.MaxBytesPerUser, settings.MB},
@@ -134,27 +193,24 @@ func (s *Server) adminSettingsSave(c *reqCtx) error {
 		{"git_queue", &v.GitQueue, 1},
 		{"git_queue_seconds", &v.GitQueueSeconds, 1},
 		{"git_run_seconds", &v.GitRunSeconds, 1},
-	} {
-		n, err := optional(c.r.PostFormValue(f.name), f.unit)
-		if err != nil || n == nil {
-			return fail.Invalid("Every limit must be a whole number.")
-		}
-		*f.p = *n
-	}
-	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/settings")
-}
-
-func (s *Server) adminAudit(c *reqCtx) error {
-	before, _ := strconv.ParseInt(c.r.FormValue("before"), 10, 64)
-	list, err := s.Accounts.Audit(c.ctx(), before, pageSize)
+	}...)
 	if err != nil {
 		return err
 	}
-	var next int64
-	if len(list) == pageSize {
-		next = list[len(list)-1].ID
+	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/limits")
+}
+
+func (s *Server) adminAudit(c *reqCtx) error {
+	f := adminFilter(c)
+	before, _ := strconv.ParseInt(c.r.URL.Query().Get("after"), 10, 64)
+	list, err := s.Accounts.Audit(c.ctx(), f.Search, f.Only, before, pageSize)
+	if err != nil {
+		return err
 	}
-	return s.renderAdmin(c, "/audit", "Audit log", ui.AdminAudit(list, next))
+	if len(list) == pageSize {
+		f.Next = strconv.FormatInt(list[len(list)-1].ID, 10)
+	}
+	return s.renderAdmin(c, "/audit", "Audit log", ui.AdminAudit(list, f))
 }
 
 func (s *Server) adminAnnouncements(c *reqCtx) error {

@@ -487,7 +487,7 @@ func TestPullPermissions(t *testing.T) {
 				t.Errorf("GET %s tells that the repo exists: %d", path, a.status)
 			}
 		}
-		for _, act := range []string{"", "/1/comment", "/1/comment-edit", "/1/comment-delete", "/1/review", "/1/edit", "/1/close", "/1/reopen", "/1/merge", "/1/nonsense"} {
+		for _, act := range []string{"", "/1/comment", "/1/comment-edit", "/1/comment-delete", "/1/comment-report", "/1/review", "/1/edit", "/1/close", "/1/reopen", "/1/merge", "/1/nonsense"} {
 			kv := []string{"body", "x", "title", "x", "method", "squash", "head", oid, "source", "topic", "target", "main", "stack", "1"}
 			a, b := who.post("/"+r+"/pulls"+act, kv...), who.post(missing+"/pulls"+act, kv...)
 			if a.status != 404 || a.body != b.body {

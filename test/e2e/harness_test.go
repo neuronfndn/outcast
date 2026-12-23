@@ -288,15 +288,17 @@ func (b *browser) invite(username string) *browser {
 	return u
 }
 
-// userID finds a user on the admin page.
+// userID finds a user or an organization on the admin pages.
 func (b *browser) userID(name string) string {
 	b.t.Helper()
-	p := b.get("/-/admin/users").want(b.t, 200)
-	m := regexp.MustCompile(`/-/admin/users/(\w+)" aria-label="Manage ` + name + `"`).FindStringSubmatch(p.body)
-	if m == nil {
-		b.t.Fatalf("%s is not on the admin page", name)
+	re := regexp.MustCompile(`/-/admin/users/(\w+)" aria-label="Manage ` + name + `"`)
+	for _, list := range []string{"users", "orgs"} {
+		if m := re.FindStringSubmatch(b.get("/-/admin/"+list+"?q="+name).want(b.t, 200).body); m != nil {
+			return m[1]
+		}
 	}
-	return m[1]
+	b.t.Fatalf("%s is not on the admin pages", name)
+	return ""
 }
 
 // TestMain also plays the outcast binary, because Git hooks call back into the

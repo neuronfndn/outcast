@@ -22,7 +22,9 @@ func repoURL(r *repo.Repo, rest string) templ.SafeURL { return templ.URL("/" + r
 templ RepoList(list []dbq.ListReposForRow) {
 	<p class="actions">
 		<a class="btn btn-small btn-active" href="/-/repos/new">New repo</a>
-		<a class="btn btn-small" href="/-/repos/import">Import one</a>
+		if site(ctx).Imports {
+			<a class="btn btn-small" href="/-/repos/import">Import one</a>
+		}
 	</p>
 	if len(list) == 0 {
 		<div class="nothing"><p>There are no repos here yet.</p></div>
@@ -68,7 +70,7 @@ templ RepoFork(r *repo.Repo, owners []string) {
 		if r.Private == 1 {
 			<p class="caption">The fork starts out private, because this repo is.</p>
 		} else {
-			@visibilityField(false)
+			@visibilityField(!site(ctx).PublicRepos)
 		}
 		<p><button class="btn btn-active">Create fork</button></p>
 	</form>
@@ -93,5 +95,7 @@ templ RepoNew(owners []string, owner string) {
 		@visibilityField(true)
 		<p><button class="btn btn-active">Create repo</button></p>
 	</form>
-	<p>Does it exist somewhere else? <a href={ importURL(owner) }>Import it</a>.</p>
+	if site(ctx).Imports {
+		<p>Does it exist somewhere else? <a href={ importURL(owner) }>Import it</a>.</p>
+	}
 }

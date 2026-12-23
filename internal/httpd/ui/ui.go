@@ -19,6 +19,8 @@ type Page struct {
 	Title, Cast   string
 	User, Avatar  string
 	Admin, Invite bool
+	Staff         bool  // admins and moderators
+	Reports       int64 // waiting; only on admin pages
 }
 
 type Settings struct {
@@ -34,6 +36,8 @@ type Settings struct {
 }
 
 type Health struct {
+	Totals              dbq.CastTotalsRow
+	LastBackup          int64 // 0 if there is none
 	Git                 string
 	DiskFree, DiskTotal uint64
 	Database            int64

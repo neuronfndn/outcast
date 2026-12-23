@@ -79,11 +79,15 @@ templ option(name, value, iconName, title, about string, checked bool) {
 }
 
 templ visibilityField(private bool) {
-	<fieldset class="options">
-		<legend class="sr">Visibility</legend>
-		@option("visibility", "private", "lock", "Private", "Only people you give access can see it.", private)
-		@option("visibility", "public", "globe", "Public", "Everyone who can open this Cast can see and clone it.", !private)
-	</fieldset>
+	if private && !site(ctx).PublicRepos {
+		<p class="caption">It will be private: this Cast does not allow new public repos.</p>
+	} else {
+		<fieldset class="options">
+			<legend class="sr">Visibility</legend>
+			@option("visibility", "private", "lock", "Private", "Only people you give access can see it.", private)
+			@option("visibility", "public", "globe", "Public", "Everyone who can open this Cast can see and clone it.", !private)
+		</fieldset>
+	}
 }
 
 templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule) {

@@ -76,6 +76,7 @@ type Item struct {
 	Removed  []string  `json:",omitempty"`
 	Edited   bool      `json:",omitempty"`
 	Deleted  bool      `json:",omitempty"`
+	Hidden   bool      `json:"-"` // by the staff of this Cast
 }
 
 func (p *Pull) Last() Revision { return p.Revisions[len(p.Revisions)-1] }
@@ -86,6 +87,15 @@ func (p *Pull) Item(id string) *Item {
 		return nil
 	}
 	return &p.Items[i]
+}
+
+// Written finds a comment, or a review with words. Both can be reported.
+func (p *Pull) Written(id string) *Item {
+	it := p.Item(id)
+	if it == nil || it.Type != "comment" && it.Type != "review" || it.Body == "" {
+		return nil
+	}
+	return it
 }
 
 func (p *Pull) revision(id string) int {

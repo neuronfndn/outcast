@@ -69,10 +69,12 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					}
 				</nav>
 				<div class="bar-end">
-					<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
-						@icon("fork")
-						<span class="wide">Fork</span>
-					</a>
+					if site(ctx).Forks {
+						<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
+							@icon("fork")
+							<span class="wide">Fork</span>
+						</a>
+					}
 					<details class="menu">
 						<summary class="btn btn-small btn-active">
 							Clone
@@ -163,6 +165,13 @@ templ RepoCode(r *repo.Repo, v *browse.View, view string, blame []browse.Blamed)
 			@icon("commits")
 			Commits
 		</a>
+		if site(ctx).User != "" && r.Access < repo.Own {
+			<button type="button" class="btn-flat subbar-end" popovertarget="report" title="Report this repo">
+				@icon("flag")
+				<span class="wide">Report</span>
+			</button>
+			@reportDialog("report", "Report this repo", repoURL(r, "/report"))
+		}
 	</div>
 	<div class={ "code", templ.KV("has-path", v.Path != "") }>
 		<nav class="files" aria-label="Files" data-files={ r.ID }>

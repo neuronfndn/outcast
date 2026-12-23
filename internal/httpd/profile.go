@@ -109,27 +109,36 @@ func (s *Server) profileSave(c *reqCtx, m mine) error {
 }
 
 func (s *Server) avatarSave(c *reqCtx, m mine) error {
+	data, err := readPicture(c)
+	if err != nil {
+		return err
+	}
+	return c.then(s.Profiles.SetAvatar(c.ctx(), m.ID, data), m.settings())
+}
+
+// readPicture takes the file out of a form.
+func readPicture(c *reqCtx) ([]byte, error) {
 	// Read the parts one by one, so that nothing is written to disk.
 	form, err := c.r.MultipartReader()
 	if err != nil {
-		return fail.Invalid("Choose a picture first.")
+		return nil, fail.Invalid("Choose a picture first.")
 	}
 	for {
 		part, err := form.NextPart()
 		if err != nil {
-			return pictureError(err)
+			return nil, pictureError(err)
 		}
 		if part.FormName() != "picture" {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(part, profile.MaxPicture+1))
 		if err != nil {
-			return pictureError(err)
+			return nil, pictureError(err)
 		}
 		if len(data) == 0 {
-			return fail.Invalid("Choose a picture first.")
+			return nil, fail.Invalid("Choose a picture first.")
 		}
-		return c.then(s.Profiles.SetAvatar(c.ctx(), m.ID, data), m.settings())
+		return data, nil
 	}
 }
 
@@ -151,6 +160,10 @@ func (s *Server) avatar(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
+	return servePicture(c, p)
+}
+
+func servePicture(c *reqCtx, p profile.Picture) error {
 	h := c.w.Header()
 	h.Set("Content-Type", p.Type)
 	h.Set("Content-Length", strconv.Itoa(len(p.Data)))

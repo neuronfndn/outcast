@@ -1,0 +1,132 @@
+package ui
+
+import "github.com/neuronfndn/outcast/internal/db/dbq"
+
+// reportDialog tells the staff about something. fields go into the form.
+templ reportDialog(id, title string, action templ.SafeURL) {
+	@dialog(id, title) {
+		<p>The staff of this Cast will see it, together with your name. Nobody else will.</p>
+		<form method="post" action={ action }>
+			{ children... }
+			<textarea class="field" name="reason" required maxlength="1000" aria-label="What is wrong?" placeholder="What is wrong?"></textarea>
+			@dialogActions(id, "Report", "btn-active")
+		</form>
+	}
+}
+
+templ Reported(back string) {
+	<p>The staff of this Cast will look at it. You get a note on Home once they have.</p>
+	<p><a class="btn btn-small" href={ templ.URL(back) }>Go back</a></p>
+}
+
+func reportURL(id, action string) templ.SafeURL {
+	return templ.URL("/-/admin/reports/" + id + "/" + action)
+}
+
+templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, admin bool) {
+	@settingsSection("reports", "Reports", "What people asked you to look at. They learn that you did, not what you decided.", "", "") {
+		if len(open) == 0 {
+			<div class="group"><div class="setting-row">
+				@icon("check")
+				<div><strong>Nothing to look at</strong></div>
+			</div></div>
+		}
+		for _, r := range open {
+			<article class="group report">
+				<div class="setting-row">
+					@icon(reportIcon(r.Report.Kind))
+					<div>
+						<strong><a href={ templ.URL(r.Report.Url) }>{ reportTitle(r.Report.Kind, r.Report.Label) }</a></strong>
+						<small>
+							Reported by <a href={ templ.URL(profileURL(r.Reporter)) }>{ r.Reporter }</a>
+							@when(r.Report.CreatedAt)
+						</small>
+					</div>
+					if r.SubjectState == "suspended" {
+						<span class="tag is-closed">Suspended</span>
+					}
+				</div>
+				<div class="setting-block">
+					<p class="reason">{ r.Report.Reason }</p>
+					if r.Report.Excerpt != "" {
+						<blockquote>{ r.Report.Excerpt }</blockquote>
+					}
+				</div>
+				<div class="setting-row verdicts">
+					<form method="post" action={ reportURL(r.Report.ID, "dismiss") }><button class="btn btn-small">Dismiss</button></form>
+					switch r.Report.Kind {
+						case "comment":
+							@remove("hide-"+r.Report.ID, reportURL(r.Report.ID, "hide"), "Hide comment", "Hide this comment?", "Others see that the staff removed it. You can undo this.")
+						case "repo":
+							@remove("disable-"+r.Report.ID, reportURL(r.Report.ID, "disable"), "Disable repo", "Disable "+r.Report.Label+"?", "Nobody can open, clone or push to it. You can undo this.")
+					}
+					if r.SubjectState == "active" && (admin || r.SubjectStaff == 0) {
+						@remove("suspend-"+r.Report.ID, reportURL(r.Report.ID, "suspend"), "Suspend "+r.Subject, "Suspend "+r.Subject+"?", "Nobody can use the account, and its repos are hidden. You can undo this.")
+					}
+				</div>
+			</article>
+		}
+	}
+	if len(closed) > 0 {
+		@settingsSection("handled", "Handled", "The last 50. They are forgotten after 180 days.", "", "") {
+			<ul class="group">
+				for _, r := range closed {
+					<li class="setting-row">
+						@icon(reportIcon(r.Report.Kind))
+						<div>
+							<strong><a href={ templ.URL(r.Report.Url) }>{ reportTitle(r.Report.Kind, r.Report.Label) }</a></strong>
+							<small>
+								{ outcomeText(r.Report.Outcome, r.Subject) } by { r.Report.ClosedBy }
+								@when(*r.Report.ClosedAt)
+							</small>
+							<details>
+								<summary>Report</summary>
+								<pre>{ r.Report.Reason }</pre>
+							</details>
+						</div>
+						if canUndo(r.Report.Outcome) {
+							<form method="post" action={ reportURL(r.Report.ID, "undo") }><button class="btn btn-small" aria-label={ "Undo for " + r.Report.Label }>Undo</button></form>
+						}
+					</li>
+				}
+			</ul>
+		}
+	}
+}
+
+templ AdminStaff(list []dbq.User) {
+	@settingsSection("staff", "Staff", "The people who run this Cast.", "Add someone", "add-staff") {
+		<ul class="group">
+			for _, u := range list {
+				<li class="setting-row">
+					@avatar(u.Username, u.Avatar, false)
+					<div>
+						<strong>{ u.Username }</strong>
+						<small>
+							if u.IsAdmin == 1 {
+								Can change everything here
+							} else {
+								Handles reports
+							}
+						</small>
+					</div>
+					<div class="tags">
+						@userTags(u)
+					</div>
+					<a class="btn btn-small" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>Manage</a>
+				</li>
+			}
+		</ul>
+	}
+	@dialog("add-staff", "Add someone") {
+		<form method="post" action="/-/admin/staff">
+			<label class="stacked">Username <input class="field" name="username" required autofocus maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+			<fieldset class="options">
+				<legend class="sr">Role</legend>
+				@option("role", "moderator", "flag", "Moderator", "Sees only Reports. Can hide things and suspend people, but not other staff.", true)
+				@option("role", "admin", "shield", "Admin", "Can change everything, you included.", false)
+			</fieldset>
+			@dialogActions("add-staff", "Add", "btn-active")
+		</form>
+	}
+}

@@ -195,6 +195,8 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 		err = s.Pulls.Comment(c.ctx(), a, r, n, v("body"), v("reply_to"), at)
 	case "comment-edit":
 		err = s.Pulls.EditComment(c.ctx(), a, r, n, v("comment"), v("body"))
+	case "comment-report":
+		return s.reportComment(c, r, n)
 	case "comment-delete":
 		err = s.Pulls.DeleteComment(c.ctx(), a, r, n, v("comment"))
 	case "review":

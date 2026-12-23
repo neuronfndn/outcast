@@ -110,8 +110,12 @@ templ PullNew(pg PullPage, pr *pull.Proposal) {
 		}
 	</div>
 	if len(pr.Repos) == 0 {
-		<p>You cannot push to { pg.Repo.Path() }, but you can still offer changes. Fork it, push a branch to your fork, and come back here.</p>
-		<p><a class="btn btn-active" href={ repoURL(pg.Repo, "/fork") }>Fork { pg.Repo.Name }</a></p>
+		if site(ctx).Forks {
+			<p>You cannot push to { pg.Repo.Path() }, but you can still offer changes. Fork it, push a branch to your fork, and come back here.</p>
+			<p><a class="btn btn-active" href={ repoURL(pg.Repo, "/fork") }>Fork { pg.Repo.Name }</a></p>
+		} else {
+			<p>You cannot push to { pg.Repo.Path() }, and forks are turned off on this Cast. Ask its owner to add you.</p>
+		}
 	} else {
 		@pullForm(pg, pr)
 	}
@@ -606,6 +610,11 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 					<div class="bubble">
 						<header>
 							@reviewLine(v, it)
+							if pg.signedIn() && it.Actor != pg.Actor.UserID {
+								<span class="tools">
+									@reportComment(pg, v, it)
+								</span>
+							}
 						</header>
 						<div class="words">
 							@talk(v, it.Body)
@@ -671,7 +680,11 @@ templ reviewLine(v *pull.View, it *pull.Item) {
 // comment is a header and what was written. Its children go in between.
 templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 	if it.Deleted {
-		<div class="words"><p><em>This comment was deleted.</em></p></div>
+		if it.Hidden {
+			<div class="words"><p><em>The staff of this Cast removed this comment.</em></p></div>
+		} else {
+			<div class="words"><p><em>This comment was deleted.</em></p></div>
+		}
 	} else {
 		<header>
 			@person(v.Person(it.Actor))
@@ -681,8 +694,15 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 					<span>(edited)</span>
 				}
 			</small>
-			if pg.signedIn() && !v.Unreadable && (it.Actor == pg.Actor.UserID || pg.Repo.Access >= repo.Own) {
+			if pg.signedIn() && it.Actor != pg.Actor.UserID && (v.Unreadable || pg.Repo.Access < repo.Own) {
 				<span class="tools">
+					@reportComment(pg, v, it)
+				</span>
+			} else if pg.signedIn() && !v.Unreadable {
+				<span class="tools">
+					if it.Actor != pg.Actor.UserID {
+						@reportComment(pg, v, it)
+					}
 					if it.Actor == pg.Actor.UserID {
 						@flatButton("edit-"+it.ID, "Edit")
 						@dialog("edit-"+it.ID, "Edit comment") {
@@ -708,6 +728,13 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 		<div class="words">
 			@talk(v, it.Body)
 		</div>
+	}
+}
+
+templ reportComment(pg PullPage, v *pull.View, it *pull.Item) {
+	@flatButton("report-"+it.ID, "Report")
+	@reportDialog("report-"+it.ID, "Report this comment", pg.url(v.Number, "/comment-report")) {
+		<input type="hidden" name="comment" value={ it.ID }/>
 	}
 }
 

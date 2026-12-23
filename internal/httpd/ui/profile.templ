@@ -129,7 +129,11 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				}
 			</a>
 		} else if p.CanVouch {
-			@vouchButton(p)
+			<div class="person-actions">
+				@vouchButton(p)
+				@flatButton("report", "Report")
+				@reportDialog("report", "Report "+p.Username, templ.URL("/-/report/"+p.Username))
+			</div>
 		}
 	</header>
 	<section id="showcase">

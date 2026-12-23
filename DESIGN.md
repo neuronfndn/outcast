@@ -194,6 +194,14 @@ They look like Settings: a menu on the left (a row that scrolls sideways on phon
 - **Anything that takes something away asks first**, in a dialog that says what happens.
 - **The audit log reads as sentences**, with the stored name of the action next to it.
 - Admins see that a private repo exists and how large it is, and cannot open it.
+- **The menu is in groups:** Overview, Moderation, People, Content, Settings, System. On phones it is one row without the group names. The number beside Reports is what waits.
+- **Reports:** a card holds what was reported, who did, their words, a copy of the text as it was, and the verdicts. Dismiss comes first. Every verdict but Dismiss can be undone from Handled. Whoever reported gets a thank-you that does not say what was decided.
+- **Report** is a quiet text button: beside Vouch on profiles, in the bar under a repo's name, and on each comment. It is never red.
+- **Moderators** see Reports and nothing else, and cannot act on staff. The other pages do not exist for them.
+- **Lists have one line for search and a filter,** which work without a script.
+- **Branding** is one logo and one of seven accents. Each accent has a colour for fills and a darker or lighter one for links, which keeps at least 5:1 on the page. Buttons stay black and white.
+- **Features** turned off disappear from the pages. What was made before stays.
+- **Backups** cover the database, not the repos, and the page says so. They cannot be downloaded, as they hold email addresses.
 
 ## Profiles
 

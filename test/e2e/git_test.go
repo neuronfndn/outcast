@@ -334,7 +334,7 @@ func TestQuotas(t *testing.T) {
 	limits("", "")
 	save := func(push string) {
 		t.Helper()
-		root.post("/-/admin/settings", "name", "x", "invite_days", "3", "max_orgs_per_user", "3", "max_repos_per_user", "5", "max_mb_per_user", "100", "max_mb_per_repo", "100",
+		root.post("/-/admin/limits", "max_orgs_per_user", "3", "max_repos_per_user", "5", "max_mb_per_user", "100", "max_mb_per_repo", "100",
 			"max_push_mb", push, "git_procs", "2", "git_procs_per_repo", "1", "git_queue", "9", "git_queue_seconds", "60", "git_run_seconds", "60").want(t, 200)
 	}
 	save("1")

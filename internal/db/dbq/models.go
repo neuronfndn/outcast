@@ -145,6 +145,12 @@ type Fill struct {
 	CreatedAt int64
 }
 
+type HiddenComment struct {
+	RepoID    string
+	CommentID string
+	CreatedAt int64
+}
+
 type Identity struct {
 	ID        string
 	UserID    string
@@ -172,6 +178,13 @@ type Link struct {
 	EmailID   *string
 	CreatedAt int64
 	ExpiresAt int64
+}
+
+type Logo struct {
+	ID   int64
+	Hash string
+	Type string
+	Data []byte
 }
 
 type Member struct {
@@ -283,6 +296,23 @@ type RepoAccess struct {
 	Level  int64
 }
 
+type Report struct {
+	ID         string
+	ReporterID string
+	Kind       string
+	Target     string
+	RepoID     string
+	SubjectID  string
+	Label      string
+	Url        string
+	Excerpt    string
+	Reason     string
+	CreatedAt  int64
+	ClosedAt   *int64
+	ClosedBy   string
+	Outcome    string
+}
+
 type ReviewRule struct {
 	RepoID    string
 	Branch    string
@@ -354,6 +384,7 @@ type User struct {
 	ShowPrivate int64
 	VerifiedAt  *int64
 	Kind        string
+	IsModerator int64
 }
 
 type ValidVouch struct {

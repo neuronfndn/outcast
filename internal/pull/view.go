@@ -247,6 +247,9 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 		return nil, err
 	}
 	v := &View{Pull: p, InStack: stackID != "", Places: map[string]Place{}}
+	if err := s.hide(ctx, r.ID, p); err != nil {
+		return nil, err
+	}
 	names, err := s.repos.Names(ctx, a, p.From)
 	if err != nil {
 		return nil, err
@@ -304,6 +307,18 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 		return v, s.check(ctx, r.ID, st, v)
 	}
 	return v, nil
+}
+
+// hide leaves out the comments that the staff of this Cast took down.
+func (s *Service) hide(ctx context.Context, repoID string, p *Pull) error {
+	ids, err := s.db.Read().HiddenComments(ctx, repoID)
+	for _, id := range ids {
+		if it := p.Item(id); it != nil && !it.Deleted {
+			// What a review decided still counts.
+			it.Body, it.Mentions, it.Deleted, it.Hidden = "", nil, it.Type == "comment", true
+		}
+	}
+	return err
 }
 
 // problem says why the last push to a pull request or stack was not applied.

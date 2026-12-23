@@ -13,12 +13,20 @@ templ Admin(p Page, here string, body templ.Component) {
 		<main class="page" id="main">
 			<h1 class="h2">Admin</h1>
 			<div class="settings">
-				<nav class="settings-nav" aria-label="Admin">
-					for _, s := range adminPages {
-						<a href={ templ.URL("/-/admin" + s.ID) } aria-current?={ s.ID == here }>
-							@icon(s.Icon)
-							{ s.Label }
-						</a>
+				<nav class="settings-nav is-long" aria-label="Admin">
+					for _, g := range adminPages {
+						if p.Admin || g.Staff {
+							<span class="nav-group">{ g.Label }</span>
+							for _, s := range g.Pages {
+								<a href={ templ.URL("/-/admin" + s.ID) } aria-current?={ s.ID == here }>
+									@icon(s.Icon)
+									{ s.Label }
+									if s.ID == "/reports" && p.Reports > 0 {
+										<span class="count">{ num(p.Reports) }</span>
+									}
+								</a>
+							}
+						}
 					}
 				</nav>
 				<div>
@@ -64,10 +72,29 @@ templ AdminHealth(h Health) {
 			@healthRow("branch", "Git version", "", h.Git)
 		</ul>
 	}
+	@settingsSection("size", "Size", "What lives on this Cast.", "", "") {
+		<ul class="group">
+			@healthRow("person", "Users", "", num(h.Totals.People))
+			@healthRow("people", "Organizations", "", num(h.Totals.Orgs))
+			@healthRow("repo", "Repos", "", num(h.Totals.Repos))
+			@healthRow("folder", "Storage used by repos", "", size(h.Totals.Bytes))
+		</ul>
+	}
 	@settingsSection("work", "Work", "What the server is busy with.", "", "") {
 		<ul class="group">
 			@healthRow("terminal", "Git processes", num(int64(h.GitWaiting))+" waiting for a free place", num(int64(h.GitHeavy))+" heavy, "+num(int64(h.GitLight))+" light")
 			@healthRow("clock", "Background jobs", num(h.DeadJobs)+" given up", num(h.Jobs)+" waiting")
+			<li class="setting-row">
+				@icon("stack")
+				<div><strong>Last backup</strong></div>
+				<span class="value">
+					if h.LastBackup == 0 {
+						None yet
+					} else {
+						@when(h.LastBackup)
+					}
+				</span>
+			</li>
 			@healthRow("settings", "Maintenance", "Repos are tidied up when nobody is using them.", num(h.Maintenance)+" repos due")
 		</ul>
 	}
@@ -79,6 +106,8 @@ templ userTags(u dbq.User) {
 	}
 	if u.IsAdmin == 1 {
 		<span class="tag">Admin</span>
+	} else if u.IsModerator == 1 {
+		<span class="tag">Moderator</span>
 	}
 	if u.VerifiedAt != nil {
 		<span class="tag is-open">Verified</span>
@@ -88,16 +117,49 @@ templ userTags(u dbq.User) {
 	}
 }
 
-templ AdminUsers(list []dbq.User, next string) {
+// Filter is what a list on the admin pages is narrowed down to.
+type Filter struct{ Search, Only, Next string }
+
+templ filterBar(path string, f Filter, hint string, choices []choice) {
+	<form class="filter" method="get" action={ templ.URL("/-/admin" + path) }>
+		<input class="field" type="search" name="q" value={ f.Search } placeholder={ hint } aria-label={ hint } autocapitalize="none" spellcheck="false"/>
+		<select class="field" name="only" aria-label="Show">
+			for _, c := range choices {
+				<option value={ c.ID } selected?={ c.ID == f.Only }>{ c.Label }</option>
+			}
+		</select>
+		<button class="btn">Show</button>
+	</form>
+}
+
+templ nextPage(path string, f Filter, label string) {
+	if f.Next != "" {
+		<p><a class="btn btn-small" href={ nextURL(path, f) }>{ label }</a></p>
+	}
+}
+
+// AdminUsers lists people, or organizations if org is set.
+templ AdminUsers(list []dbq.User, org bool, f Filter) {
 	<section class="setting">
 		<header>
-			<div>
-				<h2>Users</h2>
-				<p>Everyone with an account, and organizations.</p>
-			</div>
-			<a class="btn btn-small" href="/-/admin/invites">Invite someone</a>
+			if org {
+				<div>
+					<h2>Organizations</h2>
+					<p>People create these to own repos together.</p>
+				</div>
+			} else {
+				<div>
+					<h2>Users</h2>
+					<p>Everyone with an account.</p>
+				</div>
+				<a class="btn btn-small" href="/-/admin/invites">Invite someone</a>
+			}
 		</header>
+		@filterBar(usersPath(org), f, "Search by name", userChoices)
 		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>{ emptyText(f) }</small></li>
+			}
 			for _, u := range list {
 				<li class="setting-row">
 					@avatar(u.Username, u.Avatar, u.Kind == "org")
@@ -116,9 +178,7 @@ templ AdminUsers(list []dbq.User, next string) {
 			}
 		</ul>
 	</section>
-	if next != "" {
-		<p><a class="btn btn-small" href={ templ.URL("/-/admin/users?after=" + next) }>Next page</a></p>
-	}
+	@nextPage(usersPath(org), f, "Next page")
 }
 
 func userAdminURL(id, action string) templ.SafeURL {
@@ -142,7 +202,13 @@ templ userAsk(id, action, title, about, button, question, warning string) {
 }
 
 templ AdminUser(u dbq.User, repos, bytes int64, v settings.Values) {
-	<p class="crumb"><a href="/-/admin/users">All users</a></p>
+	<p class="crumb">
+		if u.Kind == "org" {
+			<a href="/-/admin/orgs">All organizations</a>
+		} else {
+			<a href="/-/admin/users">All users</a>
+		}
+	</p>
 	<section class="setting person-head">
 		@avatar(u.Username, u.Avatar, u.Kind == "org")
 		<div>
@@ -169,6 +235,11 @@ templ AdminUser(u dbq.User, repos, bytes int64, v settings.Values) {
 					@userAsk(u.ID, "revoke-admin", "Admin", "Can open these pages and change everything on them.", "Remove admin", "Remove "+u.Username+" as an admin?", "The account keeps working, without these pages.")
 				} else if u.State == "active" {
 					@userAsk(u.ID, "grant-admin", "Not an admin", "Admins can open these pages and change everything on them.", "Make admin", "Make "+u.Username+" an admin?", "Admins can suspend and delete anyone, you included.")
+				}
+				if u.IsModerator == 1 {
+					@userAction(u.ID, "revoke-moderator", "Moderator", "Handles reports, and sees no other admin page.", "Remove moderator")
+				} else if u.State == "active" && u.IsAdmin == 0 {
+					@userAction(u.ID, "grant-moderator", "Not a moderator", "Moderators handle reports. They can suspend people, but not staff.", "Make moderator")
 				}
 				if u.State == "active" {
 					@userAction(u.ID, "recovery", "Recovery link", "For someone who lost every passkey. It works once, for one hour.", "Create link")
@@ -214,11 +285,12 @@ templ amountRow(title, about, name, value, hint, unit string, required bool) {
 	</div>
 }
 
-templ AdminRepos(list []dbq.ListAllReposRow, next string) {
+templ AdminRepos(list []dbq.ListAllReposRow, f Filter) {
 	@settingsSection("repos", "Repos", "Every repo on this Cast and how large it is. You cannot see into private ones.", "", "") {
+		@filterBar("/repos", f, "Search by owner or name", repoChoices)
 		<ul class="group">
 			if len(list) == 0 {
-				<li class="setting-row"><small>No repos yet.</small></li>
+				<li class="setting-row"><small>{ emptyText(f) }</small></li>
 			}
 			for _, r := range list {
 				<li class="setting-row">
@@ -252,9 +324,7 @@ templ AdminRepos(list []dbq.ListAllReposRow, next string) {
 			}
 		</ul>
 	}
-	if next != "" {
-		<p><a class="btn btn-small" href={ templ.URL("/-/admin/repos?after=" + next) }>Next page</a></p>
-	}
+	@nextPage("/repos", f, "Next page")
 }
 
 func repoAdminURL(id, action string) templ.SafeURL {
@@ -319,7 +389,7 @@ templ numField(title, about, name string, v int64, unit string) {
 	@amountRow(title, about, name, num(v), "", unit, true)
 }
 
-templ AdminSettings(v settings.Values) {
+templ AdminGeneral(v settings.Values) {
 	<form class="plain" method="post" action="/-/admin/settings">
 		@settingsSection("general", "General", "What people see, and who can invite.", "", "") {
 			<div class="group">
@@ -334,6 +404,12 @@ templ AdminSettings(v settings.Values) {
 				@numField("Invites last", "", "invite_days", v.InviteDays, "days")
 			</div>
 		}
+		<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+	</form>
+}
+
+templ AdminLimits(v settings.Values) {
+	<form class="plain" method="post" action="/-/admin/limits">
 		@settingsSection("quotas", "Quotas", "How much each account and repo can take up. You can change the first and third for one user.", "", "") {
 			<div class="group">
 				@numField("Repos per user", "", "max_repos_per_user", v.MaxReposPerUser, "")
@@ -352,13 +428,17 @@ templ AdminSettings(v settings.Values) {
 				@numField("Longest run", "", "git_run_seconds", v.GitRunSeconds, "seconds")
 			</div>
 		}
-		<div class="actions is-end"><button class="btn btn-active">Save settings</button></div>
+		<div class="actions is-end"><button class="btn btn-active">Save limits</button></div>
 	</form>
 }
 
-templ AdminAudit(list []dbq.AuditLog, next int64) {
-	@settingsSection("audit", "Audit log", "Everything admins did. Nobody can change it here.", "", "") {
+templ AdminAudit(list []dbq.AuditLog, f Filter) {
+	@settingsSection("audit", "Audit log", "Everything the staff did. Nobody can change it here.", "", "") {
+		@filterBar("/audit", f, "Who did it, or to whom", auditChoices)
 		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><small>{ emptyText(f) }</small></li>
+			}
 			for _, a := range list {
 				<li class="setting-row">
 					<div>
@@ -378,9 +458,7 @@ templ AdminAudit(list []dbq.AuditLog, next int64) {
 			}
 		</ul>
 	}
-	if next != 0 {
-		<p><a class="btn btn-small" href={ templ.URL("/-/admin/audit?before=" + num(next)) }>Older</a></p>
-	}
+	@nextPage("/audit", f, "Older")
 }
 
 func announcementURL(id, action string) templ.SafeURL {

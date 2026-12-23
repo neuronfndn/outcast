@@ -1,10 +1,20 @@
 package ui
 
-import "github.com/neuronfndn/outcast/internal/db/dbq"
+import (
+	"context"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+)
+
+func newOrgLabel(ctx context.Context) string {
+	if s := site(ctx); s.NewOrgs || s.Admin {
+		return "New organization"
+	}
+	return ""
+}
 
 // orgList is the part of the account settings about organizations.
 templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
-	@settingsSection("organizations", "Organizations", "Own repos together with other people.", "New organization", "new-org") {
+	@settingsSection("organizations", "Organizations", "Own repos together with other people.", newOrgLabel(ctx), "new-org") {
 		<ul class="group">
 			if len(list) == 0 {
 				<li class="setting-row"><small>You are not in any organization.</small></li>

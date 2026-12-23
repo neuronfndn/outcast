@@ -27,6 +27,7 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /{owner}/{repo}/branches", s.gitPage(repo.Read, s.repoBranches))
 	m.HandleFunc("GET /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkNew)))
 	m.HandleFunc("POST /{owner}/{repo}/fork", s.page(s.repo(repo.Read, s.forkCreate)))
+	m.HandleFunc("POST /{owner}/{repo}/report", s.page(s.repo(repo.Read, s.reportRepo)))
 	m.HandleFunc("GET /{owner}/{repo}/settings", s.page(s.repo(repo.Own, s.repoSettings)))
 	m.HandleFunc("POST /{owner}/{repo}/settings/{action}", s.page(s.repo(repo.Own, s.repoAction)))
 	s.pullRoutes(m)
@@ -114,6 +115,9 @@ func (s *Server) repoCreate(c *reqCtx) error {
 }
 
 func (s *Server) importNew(c *reqCtx) error {
+	if !s.Settings.Get().Imports {
+		return fail.ErrNotFound
+	}
 	owners, err := s.owners(c)
 	if err != nil {
 		return err
@@ -134,6 +138,9 @@ func (s *Server) importCreate(c *reqCtx) error {
 }
 
 func (s *Server) forkNew(c *reqCtx, r *repo.Repo) error {
+	if !s.Settings.Get().Forks {
+		return fail.ErrNotFound
+	}
 	if c.actor().Anonymous() {
 		return c.redirect("/-/login")
 	}
@@ -304,15 +311,15 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 }
 
 func (s *Server) adminRepos(c *reqCtx) error {
-	list, err := s.Repos.AdminList(c.ctx(), c.r.FormValue("after"), pageSize)
+	f := adminFilter(c)
+	list, err := s.Repos.AdminList(c.ctx(), f.Search, f.Only, c.r.URL.Query().Get("after"), pageSize)
 	if err != nil {
 		return err
 	}
-	next := ""
-	if len(list) == pageSize {
-		next = list[len(list)-1].Repo.ID
+	if len(list) == pageSize && f.Only != "largest" { // the top is what matters there
+		f.Next = list[len(list)-1].Repo.ID
 	}
-	return s.renderAdmin(c, "/repos", "Repos", ui.AdminRepos(list, next))
+	return s.renderAdmin(c, "/repos", "Repos", ui.AdminRepos(list, f))
 }
 
 func (s *Server) adminRepoAction(c *reqCtx) error {
@@ -320,9 +327,9 @@ func (s *Server) adminRepoAction(c *reqCtx) error {
 	rid := c.r.PathValue("id")
 	switch c.r.PathValue("action") {
 	case "disable":
-		err = s.Repos.AdminSetDisabled(c.ctx(), c.sess, rid, true)
+		err = s.Repos.SetDisabled(c.ctx(), c.sess, rid, true)
 	case "enable":
-		err = s.Repos.AdminSetDisabled(c.ctx(), c.sess, rid, false)
+		err = s.Repos.SetDisabled(c.ctx(), c.sess, rid, false)
 	case "delete":
 		err = s.Repos.AdminDelete(c.ctx(), c.sess, rid)
 	default:

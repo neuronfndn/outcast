@@ -10,9 +10,6 @@ SELECT * FROM users WHERE username = ?;
 -- name: UserByWebauthnID :one
 SELECT * FROM users WHERE webauthn_id = ?;
 
--- name: ListUsers :many
-SELECT * FROM users WHERE username > sqlc.arg(after) AND state <> 'deleted' ORDER BY username LIMIT sqlc.arg(n);
-
 -- name: CountActiveAdmins :one
 SELECT COUNT(*) FROM users WHERE is_admin = 1 AND state = 'active';
 
@@ -183,9 +180,6 @@ UPDATE access_tokens SET last_used_at = ? WHERE id = ?;
 
 -- name: InsertAudit :exec
 INSERT INTO audit_log (actor_id, actor_name, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?, ?);
-
--- name: ListAudit :many
-SELECT * FROM audit_log WHERE id < sqlc.arg(before) ORDER BY id DESC LIMIT sqlc.arg(n);
 
 -- name: CreateNotice :exec
 INSERT INTO notices (id, user_id, body, created_at) VALUES (?, ?, ?, ?);

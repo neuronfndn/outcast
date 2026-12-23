@@ -80,6 +80,9 @@ type Session struct {
 
 func (s *Session) IsAdmin() bool { return s.User.IsAdmin == 1 }
 
+// IsStaff also covers moderators, who handle reports.
+func (s *Session) IsStaff() bool { return s.User.IsAdmin == 1 || s.User.IsModerator == 1 }
+
 func (s *Service) Fresh(sess *Session) bool { return s.now().Sub(sess.PasskeyAt) < FreshFor }
 
 func (s *Service) requireFresh(sess *Session) error {

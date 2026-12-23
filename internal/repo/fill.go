@@ -64,6 +64,9 @@ func (m *Manager) Fork(ctx context.Context, a Actor, src *Repo, owner dbq.User, 
 	if a.Anonymous() || a.ReadOnly {
 		return fail.ErrForbidden
 	}
+	if !m.settings.Get().Forks {
+		return fail.Invalid("Forks are turned off on this Cast.")
+	}
 	err := m.create(ctx, a.UserID, owner, name, private || src.Private == 1, &filling{kind: fillFork, source: src.ID, parent: src.ID, root: family(src.Repo), size: src.SizeBytes})
 	m.wakeFills()
 	return err
@@ -71,6 +74,9 @@ func (m *Manager) Fork(ctx context.Context, a Actor, src *Repo, owner dbq.User, 
 
 // Import copies the branches and tags of a public repo elsewhere.
 func (m *Manager) Import(ctx context.Context, actorID string, owner dbq.User, name string, private bool, address string) error {
+	if !m.settings.Get().Imports {
+		return fail.Invalid("Imports are turned off on this Cast.")
+	}
 	address, err := cleanAddress(address)
 	if err != nil {
 		return err

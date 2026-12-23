@@ -165,62 +165,6 @@ func (q *Queries) FinishMaintenance(ctx context.Context, arg FinishMaintenancePa
 	return err
 }
 
-const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
-WHERE r.state <> 'deleting' AND r.id > ?1 ORDER BY r.id LIMIT ?2
-`
-
-type ListAllReposParams struct {
-	After string
-	N     int64
-}
-
-type ListAllReposRow struct {
-	Repo  Repo
-	Owner string
-}
-
-func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]ListAllReposRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllRepos, arg.After, arg.N)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListAllReposRow
-	for rows.Next() {
-		var i ListAllReposRow
-		if err := rows.Scan(
-			&i.Repo.ID,
-			&i.Repo.OwnerID,
-			&i.Repo.Name,
-			&i.Repo.Private,
-			&i.Repo.State,
-			&i.Repo.SizeBytes,
-			&i.Repo.CreatedAt,
-			&i.Repo.PushedAt,
-			&i.Repo.MaintainedAt,
-			&i.Repo.FullMaintainedAt,
-			&i.Repo.MaintainAfter,
-			&i.Repo.PullsIndex,
-			&i.Repo.Description,
-			&i.Repo.Language,
-			&i.Repo.ParentID,
-			&i.Repo.RootID,
-			&i.Owner,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCollaborators = `-- name: ListCollaborators :many
 SELECT u.id, u.username, u.avatar, c.can_write FROM collaborators c JOIN users u ON u.id = c.user_id
 WHERE c.repo_id = ? AND u.state <> 'deleted' ORDER BY u.username

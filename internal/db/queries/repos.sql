@@ -17,10 +17,6 @@ WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
 AND r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
 ORDER BY o.username, r.name;
 
--- name: ListAllRepos :many
-SELECT sqlc.embed(r), o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
-WHERE r.state <> 'deleting' AND r.id > sqlc.arg(after) ORDER BY r.id LIMIT sqlc.arg(n);
-
 -- name: SetRepoState :execrows
 UPDATE repos SET state = sqlc.arg(state) WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
 

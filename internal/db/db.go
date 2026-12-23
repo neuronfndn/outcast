@@ -73,6 +73,23 @@ func migrate(ctx context.Context, d *sql.DB) error {
 	return err
 }
 
+// Backup writes a complete copy to path, which must not exist. The database
+// stays in use meanwhile.
+func (d *DB) Backup(ctx context.Context, path string) error {
+	c, err := d.r.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	// The pool forbids writes, and SQLite counts this as one.
+	if _, err := c.ExecContext(ctx, "PRAGMA query_only = 0"); err != nil {
+		return err
+	}
+	defer c.ExecContext(context.WithoutCancel(ctx), "PRAGMA query_only = 1")
+	_, err = c.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
+}
+
 func (d *DB) Close() error { return errors.Join(d.r.Close(), d.w.Close()) }
 
 // Read returns queries on the read pool. Writes through it fail.

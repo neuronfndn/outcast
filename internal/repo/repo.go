@@ -69,6 +69,8 @@ func checkName(name string) error {
 	return nil
 }
 
+const errNoPublic = fail.Invalid("This Cast does not allow new public repos. Make it private.")
+
 const errNameTaken = fail.Invalid("There is already a repo with that name.")
 
 // verifiedOrg is how much more a verified organization can have by default.
@@ -93,6 +95,9 @@ func (m *Manager) Create(ctx context.Context, actorID string, owner dbq.User, na
 func (m *Manager) create(ctx context.Context, actorID string, owner dbq.User, name string, private bool, f *filling) error {
 	if err := checkName(name); err != nil {
 		return err
+	}
+	if !private && !m.settings.Get().PublicRepos {
+		return errNoPublic
 	}
 	rid := id.New()
 	err := m.db.Tx(ctx, func(q *dbq.Queries) error {
@@ -188,6 +193,9 @@ func (m *Manager) SetPrivate(ctx context.Context, r *Repo, private bool) error {
 	if r.Access < Own {
 		return fail.ErrForbidden
 	}
+	if !private && r.Private == 1 && !m.settings.Get().PublicRepos {
+		return errNoPublic
+	}
 	return m.db.Tx(ctx, func(q *dbq.Queries) error {
 		return q.SetRepoPrivate(ctx, dbq.SetRepoPrivateParams{Private: flag(private), ID: r.ID})
 	})
@@ -280,17 +288,43 @@ func (m *Manager) Usage(ctx context.Context, ownerID string) (repos, bytes int64
 }
 
 // AdminList shows admins that repos exist and how large they are, nothing of
-// their contents.
-func (m *Manager) AdminList(ctx context.Context, after string, n int64) ([]dbq.ListAllReposRow, error) {
-	return m.db.Read().ListAllRepos(ctx, dbq.ListAllReposParams{After: after, N: n})
+// their contents. only narrows them down; "largest" puts the largest first.
+func (m *Manager) AdminList(ctx context.Context, search, only, after string, n int64) ([]dbq.ListAllReposRow, error) {
+	search = strings.TrimSpace(search)
+	if only != "largest" {
+		return m.db.Read().ListAllRepos(ctx, dbq.ListAllReposParams{Search: search, Only: only, After: after, N: n})
+	}
+	rows, err := m.db.Read().LargestRepos(ctx, dbq.LargestReposParams{Search: search, N: n})
+	var out []dbq.ListAllReposRow
+	for _, r := range rows {
+		out = append(out, dbq.ListAllReposRow(r))
+	}
+	return out, err
 }
 
-func (m *Manager) AdminSetDisabled(ctx context.Context, sess *account.Session, rid string, disabled bool) error {
+// pathOf is the name of a repo for the audit log, where it outlives the repo.
+func (m *Manager) pathOf(ctx context.Context, rid string) (string, error) {
+	r, err := m.db.Read().RepoByID(ctx, rid)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.State == "deleting" {
+		return "", fail.ErrNotFound
+	} else if err != nil {
+		return "", err
+	}
+	o, err := m.db.Read().UserByID(ctx, r.OwnerID)
+	return o.Username + "/" + r.Name, err
+}
+
+// SetDisabled is for all staff.
+func (m *Manager) SetDisabled(ctx context.Context, sess *account.Session, rid string, disabled bool) error {
 	action, from, to := "repo.enable", "disabled", "active"
 	if disabled {
 		action, from, to = "repo.disable", "active", "disabled"
 	}
-	return m.accounts.AdminTx(ctx, sess, action, rid, nil, func(q *dbq.Queries) error {
+	path, err := m.pathOf(ctx, rid)
+	if err != nil {
+		return err
+	}
+	return m.accounts.StaffTx(ctx, sess, action, path, nil, func(q *dbq.Queries) error {
 		n, err := q.SetRepoState(ctx, dbq.SetRepoStateParams{State: to, ID: rid, FromState: from})
 		if err == nil && n == 0 {
 			return fail.ErrNotFound
@@ -300,10 +334,11 @@ func (m *Manager) AdminSetDisabled(ctx context.Context, sess *account.Session, r
 }
 
 func (m *Manager) AdminDelete(ctx context.Context, sess *account.Session, rid string) error {
-	if _, err := m.db.Read().RepoByID(ctx, rid); errors.Is(err, sql.ErrNoRows) {
-		return fail.ErrNotFound
+	path, err := m.pathOf(ctx, rid)
+	if err != nil {
+		return err
 	}
-	err := m.accounts.AdminTx(ctx, sess, "repo.delete", rid, nil, func(q *dbq.Queries) error {
+	err = m.accounts.AdminTx(ctx, sess, "repo.delete", path, nil, func(q *dbq.Queries) error {
 		return markDeleting(ctx, q, rid, sess.User.ID)
 	})
 	m.wake()

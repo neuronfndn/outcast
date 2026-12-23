@@ -21,6 +21,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/config"
@@ -41,6 +42,7 @@ type Deps struct {
 	Log        *slog.Logger
 	Config     *config.Config
 	Accounts   *account.Service
+	Admin      *admin.Service
 	Settings   *settings.Store
 	GitLimit   *ratelimit.Limiter // shared with SSH
 	Repos      *repo.Manager
@@ -169,6 +171,8 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
+	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
+	m.HandleFunc("POST /-/report/{name}", s.user(s.limit(s.limits.write, s.reportUser)))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
 	m.HandleFunc("POST /-/settings/codes", s.user(s.codesNew))
 	m.HandleFunc("POST /-/settings/keys", s.user(s.keyAdd))
@@ -193,7 +197,12 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/admin/repos", s.admin(s.adminRepos))
 	m.HandleFunc("POST /-/admin/repos/{id}/{action}", s.admin(s.adminRepoAction))
-	m.HandleFunc("GET /-/admin", s.admin(s.adminHealth))
+	m.HandleFunc("GET /-/admin", s.staff(s.adminHealth))
+	m.HandleFunc("GET /-/admin/reports", s.staff(s.adminReports))
+	m.HandleFunc("POST /-/admin/reports/{id}/{action}", s.staff(s.adminReportAction))
+	m.HandleFunc("GET /-/admin/staff", s.admin(s.adminStaff))
+	m.HandleFunc("POST /-/admin/staff", s.admin(s.adminStaffAdd))
+	m.HandleFunc("GET /-/admin/orgs", s.admin(s.adminOrgs))
 	m.HandleFunc("GET /-/admin/users", s.admin(s.adminUsers))
 	m.HandleFunc("GET /-/admin/users/{id}", s.admin(s.adminUser))
 	m.HandleFunc("POST /-/admin/users/{id}/{action}", s.admin(s.adminUserAction))
@@ -201,8 +210,21 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/admin/announcements", s.admin(s.adminAnnouncements))
 	m.HandleFunc("POST /-/admin/announcements", s.admin(s.announce))
 	m.HandleFunc("POST /-/admin/announcements/{id}/{action}", s.admin(s.announcementAction))
-	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminSettingsPage))
-	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminSettingsSave))
+	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminGeneral))
+	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminGeneralSave))
+	m.HandleFunc("GET /-/admin/limits", s.admin(s.adminLimits))
+	m.HandleFunc("POST /-/admin/limits", s.admin(s.adminLimitsSave))
+	m.HandleFunc("GET /-/admin/features", s.admin(s.adminFeatures))
+	m.HandleFunc("POST /-/admin/features", s.admin(s.adminFeaturesSave))
+	m.HandleFunc("GET /-/admin/branding", s.admin(s.adminBranding))
+	m.HandleFunc("POST /-/admin/branding", s.admin(s.adminBrandingSave))
+	m.HandleFunc(logoRoute, s.admin(s.adminLogoSave))
+	m.HandleFunc("POST /-/admin/branding/logo/remove", s.admin(s.adminLogoRemove))
+	m.HandleFunc("GET /-/admin/jobs", s.admin(s.adminJobs))
+	m.HandleFunc("POST /-/admin/jobs/{consumer}/{event}/{action}", s.admin(s.adminJobAction))
+	m.HandleFunc("GET /-/admin/backups", s.admin(s.adminBackups))
+	m.HandleFunc("POST /-/admin/backups", s.admin(s.adminBackupNow))
+	m.HandleFunc("POST /-/admin/backups/settings", s.admin(s.adminBackupsSave))
 	m.HandleFunc("GET /-/admin/audit", s.admin(s.adminAudit))
 }
 
@@ -242,7 +264,7 @@ func (s *Server) context(w http.ResponseWriter, r *http.Request) (*reqCtx, error
 		return c, fail.Invalid("This request came from another site, so it was refused.")
 	}
 	limit := int64(maxForm)
-	if r.Pattern == avatarRoute || r.Pattern == orgAvatarRoute {
+	if r.Pattern == avatarRoute || r.Pattern == orgAvatarRoute || r.Pattern == logoRoute {
 		limit += profile.MaxPicture
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -338,6 +360,16 @@ func (s *Server) admin(h handler) http.HandlerFunc {
 	})
 }
 
+// staff wraps the few pages that moderators see too.
+func (s *Server) staff(h handler) http.HandlerFunc {
+	return s.page(func(c *reqCtx) error {
+		if c.sess == nil || c.sess.Recovery || !c.sess.IsStaff() {
+			return fail.ErrNotFound
+		}
+		return h(c)
+	})
+}
+
 func (s *Server) signedIn(h handler) handler {
 	return func(c *reqCtx) error {
 		if c.sess == nil {
@@ -402,12 +434,13 @@ func (s *Server) renderStatus(c *reqCtx, status int, title string, body templ.Co
 }
 
 func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) templ.Component) error {
-	p := ui.Page{Title: title, Cast: s.Settings.Get().Name}
+	v := s.Settings.Get()
+	p := ui.Page{Title: title, Cast: v.Name}
 	if c.sess != nil && !c.sess.Recovery {
-		p.User, p.Avatar, p.Admin, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), s.Accounts.CanInvite(c.sess)
+		p.User, p.Avatar, p.Admin, p.Staff, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), c.sess.IsStaff(), s.Accounts.CanInvite(c.sess)
 	}
 	var b bytes.Buffer // render first, so a failure can still become an error page
-	if err := frame(p).Render(c.ctx(), &b); err != nil {
+	if err := frame(p).Render(ui.WithSite(c.ctx(), p, v), &b); err != nil {
 		s.Log.Error("render", "title", title, "err", err)
 		http.Error(c.w, "Something went wrong.", http.StatusInternalServerError)
 		return nil

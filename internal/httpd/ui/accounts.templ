@@ -12,6 +12,15 @@ templ head(p Page) {
 	<script src={ asset("passkey.js") } defer></script>
 }
 
+// logo is the star, unless the admins chose a picture.
+templ logo() {
+	if l := site(ctx).Logo; l != "" {
+		<img src={ "/-/logo/" + l } alt="" width="256" height="256"/>
+	} else {
+		@star()
+	}
+}
+
 templ star() {
 	<svg viewBox="0 0 127 78" aria-hidden="true"><path d="M61.800.91c.24-1.210 3.150-1.210 3.390 0l2 10.210c2.580 13.180 19.720 23.570 41.460 25.140l16.840 1.210c2.010.140 2.010 1.910 0 2.050l-16.840 1.210C86.910 42.300 69.770 52.690 67.190 65.870l-2 10.210c-.240 1.220-3.150 1.220-3.390 0l-2-10.210C57.220 52.690 40.080 42.300 18.340 40.730L1.500 39.520c-2-.140-2-1.910 0-2.050l16.840-1.210C40.080 34.690 57.220 24.300 59.800 11.120z"></path></svg>
 }
@@ -23,7 +32,7 @@ templ shell(p Page, fill bool) {
 		<head>
 			@head(p)
 		</head>
-		<body class={ "ubi", "shell", templ.KV("shell-fill", fill) }>
+		<body class={ "ubi", "shell", templ.KV("shell-fill", fill), accentClass(ctx) }>
 			<a class="skip" href="#main">Skip to the content</a>
 			{ children... }
 		</body>

@@ -10,7 +10,7 @@ import (
 // homeLink is the star that starts the bar of every page.
 templ homeLink(p Page) {
 	<a class="home" href="/" title={ p.Cast } aria-label={ p.Cast + " home" }>
-		@star()
+		@logo()
 	</a>
 }
 
@@ -32,6 +32,8 @@ templ accountMenu(p Page) {
 				}
 				if p.Admin {
 					<a href="/-/admin">Admin</a>
+				} else if p.Staff {
+					<a href="/-/admin/reports">Reports</a>
 				}
 				<form method="post" action="/-/logout"><button>Sign out</button></form>
 			</div>

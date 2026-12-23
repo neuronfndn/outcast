@@ -44,13 +44,7 @@ func (s *Service) Avatar(ctx context.Context, hash string) (Picture, error) {
 // never kept or served, so nothing hidden in it gets out: neither scripts nor
 // the place where a photo was taken.
 func (s *Service) SetAvatar(ctx context.Context, userID string, data []byte) error {
-	select {
-	case s.decoding <- struct{}{}:
-		defer func() { <-s.decoding }()
-	case <-ctx.Done():
-		return fail.ErrBusy
-	}
-	p, err := shrink(data)
+	p, err := s.Shrink(ctx, data)
 	if err != nil {
 		return err
 	}
@@ -62,6 +56,17 @@ func (s *Service) SetAvatar(ctx context.Context, userID string, data []byte) err
 		}
 		return q.SetUserAvatar(ctx, dbq.SetUserAvatarParams{Avatar: hash, ID: userID})
 	})
+}
+
+// Shrink makes a small, square and clean picture from a file.
+func (s *Service) Shrink(ctx context.Context, data []byte) (Picture, error) {
+	select {
+	case s.decoding <- struct{}{}:
+		defer func() { <-s.decoding }()
+	case <-ctx.Done():
+		return Picture{}, fail.ErrBusy
+	}
+	return shrink(data)
 }
 
 func (s *Service) RemoveAvatar(ctx context.Context, userID string) error {

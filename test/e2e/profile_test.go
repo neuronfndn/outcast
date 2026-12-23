@@ -14,14 +14,16 @@ import (
 	"time"
 )
 
-func (b *browser) upload(data []byte) page {
+func (b *browser) upload(data []byte) page { return b.uploadTo("/-/settings/avatar", data) }
+
+func (b *browser) uploadTo(path string, data []byte) page {
 	b.t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	f, _ := w.CreateFormFile("picture", "../../x.svg")
 	f.Write(data)
 	w.Close()
-	return b.do("POST", "/-/settings/avatar", w.FormDataContentType(), &body)
+	return b.do("POST", path, w.FormDataContentType(), &body)
 }
 
 // thisMonth is the row of the activity table for the current month.
