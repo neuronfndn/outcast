@@ -116,6 +116,11 @@ func (s *Server) vouch(c *reqCtx) error {
 	return c.then(s.Profiles.SetVouch(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name)+"?tab=vouches")
 }
 
+func (s *Server) distrust(c *reqCtx) error {
+	name := c.r.PathValue("name")
+	return c.then(s.Profiles.SetDistrust(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name)+"?tab=vouches")
+}
+
 func (s *Server) profileSave(c *reqCtx, m mine) error {
 	v := c.r.PostFormValue
 	bio := v("bio") // reads the form, which Links needs

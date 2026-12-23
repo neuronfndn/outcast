@@ -50,6 +50,7 @@ var icons = map[string]string{
 	"close":    `<path d="m6 6 12 12M18 6 6 18"/>`,
 	"plus":     `<path d="M12 5v14M5 12h14"/>`,
 	"shield":   `<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>`,
+	"distrust": `<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9.500 9.500l5 5M14.500 9.500l-5 5"/>`,
 	"pencil":   `<path d="m4 20 1-4L16 5a2 2 0 0 1 3 3L8 19z"/>`,
 	"place":    `<path d="M12 21c5-5 7-8 7-11a7 7 0 0 0-14 0c0 3 2 6 7 11z"/><circle cx="12" cy="10" r="2.500"/>`,
 	"calendar": `<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>`,

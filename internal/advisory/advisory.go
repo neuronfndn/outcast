@@ -223,6 +223,9 @@ func (s *Service) Get(ctx context.Context, a repo.Actor, r *repo.Repo, aid strin
 		if v.People, err = pull.People(ctx, q, ids); err != nil {
 			return nil, err
 		}
+		if err := pull.Warn(ctx, q, a.UserID, v.People); err != nil {
+			return nil, err
+		}
 	}
 	return v, nil
 }

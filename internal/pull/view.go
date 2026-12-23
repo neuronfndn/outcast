@@ -285,6 +285,9 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 	if v.People, err = s.people(ctx, ids); err != nil {
 		return nil, err
 	}
+	if err := Warn(ctx, s.db.Read(), a.UserID, v.People); err != nil {
+		return nil, err
+	}
 	if v.Problem, err = s.problem(ctx, r.ID, object); err != nil {
 		return nil, err
 	}

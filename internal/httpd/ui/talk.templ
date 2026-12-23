@@ -27,6 +27,7 @@ templ person(p pull.Person) {
 		if p.From != "" {
 			<small class="from" title={ strangerTitle(p) }>from { p.From }</small>
 		}
+		@distrustTag(p.Name, p.Distrust)
 	</span>
 }
 

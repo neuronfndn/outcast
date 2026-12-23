@@ -2,7 +2,10 @@
 // their name.
 package badge
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 type Badge string
 
@@ -46,6 +49,24 @@ func (a Affiliation) Text() string {
 		return "Affiliated with " + a.Org
 	}
 	return a.Title + " at " + a.Org
+}
+
+// Distrust names who does not trust someone: the reader, as "you", and people
+// the reader vouches for. It is empty for everyone else.
+type Distrust []string
+
+// Text says it in words.
+func (d Distrust) Text() string {
+	switch n := len(d); {
+	case n == 0:
+		return ""
+	case n == 1:
+		return "Distrusted by " + d[0]
+	case n == 2:
+		return "Distrusted by " + d[0] + " and " + d[1]
+	default:
+		return "Distrusted by " + d[0] + ", " + d[1] + " and " + strconv.Itoa(n-2) + " more"
+	}
 }
 
 // LooksLike reports whether a text that stands near a name could be taken for a

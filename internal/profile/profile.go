@@ -17,6 +17,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/plain"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/trust"
 )
 
 const (
@@ -55,6 +56,12 @@ type Profile struct {
 	CanVouch  bool // the viewer is someone else and signed in
 	CanReport bool
 	Vouched   bool // the viewer vouches for them
+
+	// Distrusters are the viewer and people they vouch for who do not trust
+	// this one. Nobody sees their own.
+	Distrusters []dbq.DistrustsSeenByRow
+	Distrust    badge.Distrust
+	Distrusted  bool // by the viewer
 
 	// Members of an organization, unless the viewer is signed out.
 	Members []dbq.MembersRow
@@ -108,6 +115,18 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	p.Vouches, p.Badge = len(vouchers), badge.Of(u.Kind, u.VerifiedAt, int64(len(vouchers)))
 	if !viewer.Anonymous() { // who has an account is not for everyone to know
 		p.Vouchers, p.CanVouch, p.Vouched = vouchers, !p.Mine && p.BotOf == "", slices.ContainsFunc(vouchers, func(v dbq.VouchersRow) bool { return v.ID == viewer.UserID })
+		seen, err := q.DistrustsSeenBy(ctx, viewer.UserID)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range seen {
+			if d.UserID != u.ID {
+				continue
+			}
+			p.Distrusters = append(p.Distrusters, d)
+			p.Distrusted = p.Distrusted || d.Mine == 1
+		}
+		p.Distrust = trust.Names(p.Distrusters)
 	}
 	p.CanReport = !viewer.Anonymous() && !p.Mine
 	member := false
@@ -250,6 +269,38 @@ func (s *Service) Update(ctx context.Context, userID string, d Details) error {
 
 // SetVouch says that by knows and trusts someone, or takes it back.
 func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error {
+	return s.judge(ctx, by, name, on, "vouch for", func(q *dbq.Queries, id string) error {
+		if !on {
+			return q.Unvouch(ctx, dbq.UnvouchParams{UserID: id, ByID: by})
+		}
+		if err := q.Undistrust(ctx, dbq.UndistrustParams{UserID: id, ByID: by}); err != nil {
+			return err
+		}
+		return q.Vouch(ctx, dbq.VouchParams{UserID: id, ByID: by, CreatedAt: time.Now().Unix()})
+	})
+}
+
+// Warning tells who does not trust someone, as far as the viewer may know.
+func (s *Service) Warning(ctx context.Context, viewer repo.Actor, userID string) (badge.Distrust, error) {
+	seen, err := trust.Warnings(ctx, s.db.Read(), viewer.UserID)
+	return seen[userID], err
+}
+
+// SetDistrust is the opposite of SetVouch. Nobody can have both.
+func (s *Service) SetDistrust(ctx context.Context, by, name string, on bool) error {
+	return s.judge(ctx, by, name, on, "distrust", func(q *dbq.Queries, id string) error {
+		if !on {
+			return q.Undistrust(ctx, dbq.UndistrustParams{UserID: id, ByID: by})
+		}
+		if err := q.Unvouch(ctx, dbq.UnvouchParams{UserID: id, ByID: by}); err != nil {
+			return err
+		}
+		return q.Distrust(ctx, dbq.DistrustParams{UserID: id, ByID: by, CreatedAt: time.Now().Unix()})
+	})
+}
+
+// judge finds whom it is about and checks that by may have an opinion on them.
+func (s *Service) judge(ctx context.Context, by, name string, on bool, verb string, save func(q *dbq.Queries, id string) error) error {
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
 		u, err := q.UserByName(ctx, name)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && u.State != "active" {
@@ -258,22 +309,19 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 			return err
 		}
 		if u.ID == by {
-			return fail.Invalid("You cannot vouch for yourself.")
+			return fail.Invalid("You cannot " + verb + " yourself.")
 		}
 		if on && u.Kind == "bot" {
-			return fail.Invalid("People vouch for people and organizations, not for bots.")
+			return fail.Invalid("You can " + verb + " people and organizations, but not bots.")
 		}
 		if on && u.Kind == "org" {
 			if m, err := q.MemberOf(ctx, dbq.MemberOfParams{OrgID: u.ID, UserID: by}); err == nil && m.AcceptedAt != nil {
-				return fail.Invalid("You cannot vouch for an organization you are in.")
+				return fail.Invalid("You cannot " + verb + " an organization you are in.")
 			} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 		}
-		if !on {
-			return q.Unvouch(ctx, dbq.UnvouchParams{UserID: u.ID, ByID: by})
-		}
-		return q.Vouch(ctx, dbq.VouchParams{UserID: u.ID, ByID: by, CreatedAt: time.Now().Unix()})
+		return save(q, u.ID)
 	})
 }
 

@@ -125,6 +125,12 @@ type Contribution struct {
 	AuthoredAt int64
 }
 
+type Distrust struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
+}
+
 type Email struct {
 	ID         string
 	UserID     string

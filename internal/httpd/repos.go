@@ -329,6 +329,9 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 	if n.Bookmarked, err = s.Repos.Bookmarked(c.ctx(), c.actor(), n.Repo); err != nil {
 		return err
 	}
+	if n.Distrust, err = s.Profiles.Warning(c.ctx(), c.actor(), n.Repo.OwnerID); err != nil {
+		return err
+	}
 	if n.Reports, err = s.Advisories.Waiting(c.ctx(), n.Repo); err != nil {
 		return err
 	}

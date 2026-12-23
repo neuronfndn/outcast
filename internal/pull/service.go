@@ -25,6 +25,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/trust"
 )
 
 const (
@@ -634,6 +635,8 @@ type Person struct {
 	Avatar string
 	Badge  badge.Badge
 	At     badge.Affiliation // beside their name, or empty
+	// Distrust warns the reader. Only pages about one thing have it, not lists.
+	Distrust badge.Distrust
 
 	// For someone on another Cast, from before the repo came here.
 	From string
@@ -651,6 +654,18 @@ func (p Person) String() string {
 // people looks up users by ID. Deleted users are missing.
 func (s *Service) people(ctx context.Context, ids map[string]bool) (map[string]Person, error) {
 	return People(ctx, s.db.Read(), slices.Collect(maps.Keys(ids)))
+}
+
+// Warn adds whom the viewer has reason not to trust.
+func Warn(ctx context.Context, q *dbq.Queries, viewer string, people map[string]Person) error {
+	seen, err := trust.Warnings(ctx, q, viewer)
+	for id, d := range seen {
+		if p, ok := people[id]; ok {
+			p.Distrust = d
+			people[id] = p
+		}
+	}
+	return err
 }
 
 // People is for other packages that name people.

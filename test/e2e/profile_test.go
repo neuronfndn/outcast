@@ -398,3 +398,84 @@ func TestCheckmarks(t *testing.T) {
 	// Nothing beside a name may look like a checkmark.
 	friends[4].post("/-/settings/profile", "pronouns", "she ✔").want(t, 422)
 }
+
+func TestDistrust(t *testing.T) {
+	c := startCast(t, nil)
+	root := c.admin()
+	mal := root.invite("mal").machine("mal")
+	r := mal.newRepo("bait", "public")
+	mal.git("", "clone", "-q", c.sshURL(r), "bait")
+	mal.commit("bait", "a.txt", "a\n", "Start")
+	mal.git("bait", "push", "-q", "origin", "HEAD:main")
+	mal.commit("bait", "b.txt", "b\n", "More")
+	mal.git("bait", "push", "-q", "origin", "HEAD:more")
+	mal.post("/"+r+"/pulls", "source", "more", "target", "main", "title", "More").want(t, 200)
+	bob, amy, eve, anon := root.invite("bob"), root.invite("amy"), root.invite("eve"), c.browser()
+	const tag = `class="distrust-tag"`
+	pages := []string{"/mal", "/" + r, "/" + r + "/pulls/1"}
+	sees := func(who string, b *browser, text string) {
+		t.Helper()
+		for _, p := range pages {
+			body := b.get(p).want(t, 200).body
+			if text == "" && (strings.Contains(body, tag) || strings.Contains(body, "istrusted by")) {
+				t.Errorf("%s sees a warning on %s", who, p)
+			} else if text != "" && !strings.Contains(body, `title="`+text+`"`) {
+				t.Errorf("%s does not see %q on %s", who, text, p)
+			}
+		}
+	}
+
+	anon.post("/-/distrust/mal", "on", "1").want(t, 200, "Sign in")
+	mal.post("/-/distrust/mal", "on", "1").want(t, 422, "yourself")
+	bob.post("/-/distrust/nobody", "on", "1").want(t, 404)
+	sees("bob", bob, "")
+
+	// Vouching and distrusting replace each other.
+	bob.post("/-/vouch/mal", "on", "1").want(t, 200, "Vouched for by 1 person")
+	if p := bob.post("/-/distrust/mal", "on", "1").want(t, 200, "Nobody vouches", "You distrust mal"); strings.Contains(p.body, "Vouched for by") {
+		t.Error("vouches for and distrusts the same person")
+	}
+	bob.post("/-/distrust/mal", "on", "1").want(t, 200) // counts once
+	sees("bob", bob, "Distrusted by you")
+
+	// Only people who vouch for bob hear of it, and never mal.
+	amy.post("/-/vouch/bob", "on", "1").want(t, 200)
+	mal.post("/-/vouch/bob", "on", "1").want(t, 200)
+	sees("amy", amy, "Distrusted by bob")
+	sees("eve", eve, "")
+	sees("mal", mal.browser, "")
+	sees("a visitor", anon, "")
+	for _, b := range []*browser{eve, mal.browser, anon} {
+		if p := b.get("/mal?tab=vouches").want(t, 200); strings.Contains(p.body, "Distrusted by") {
+			t.Error("the tab tells someone who should not know")
+		}
+	}
+	amy.get("/mal?tab=vouches").want(t, 200, "Distrusted by", ">bob</a>")
+	amy.post("/-/distrust/mal", "on", "1").want(t, 200)
+	sees("amy", amy, "Distrusted by you and bob")
+	amy.post("/-/distrust/mal", "on", "0").want(t, 200)
+
+	// A suspended account no longer counts.
+	root.post("/-/admin/users/"+root.userID("bob")+"/suspend").want(t, 200)
+	sees("amy", amy, "")
+	root.post("/-/admin/users/"+root.userID("bob")+"/unsuspend").want(t, 200)
+	sees("amy", amy, "Distrusted by bob")
+
+	// Not for one's own organization or for bots.
+	mal.post("/-/orgs", "name", "den").want(t, 200)
+	mal.post("/-/repos", "owner", "den", "name", "x", "visibility", "public").want(t, 200)
+	mal.post("/-/distrust/den", "on", "1").want(t, 422, "you are in")
+	mal.post("/-/vouch/eve", "on", "1").want(t, 200)
+	eve.post("/-/distrust/den", "on", "1").want(t, 200, "Distrusted")
+	if p := mal.get("/den").want(t, 200); strings.Contains(p.body, tag) {
+		t.Error("tells a member about their organization")
+	}
+	mal.post("/-/bots", "owner", "mal", "name", "mal-bot").want(t, 200)
+	amy.post("/-/distrust/mal-bot", "on", "1").want(t, 422)
+
+	amy.post("/-/vouch/mal", "on", "1").want(t, 200, "Vouched for by 1 person")
+	root.post("/-/admin/users/"+root.userID("bob")+"/delete").want(t, 200)
+	if n := c.row("SELECT COUNT(*) FROM distrusts WHERE user_id = '" + root.userID("mal") + "'"); n != "0" {
+		t.Errorf("%s distrusts are left after the account is gone", n)
+	}
+}

@@ -92,7 +92,7 @@ WHERE p.repo_id = sqlc.arg(repo_id) AND p.id = sqlc.arg(id) AND p.author_id = sq
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(viewer)));
 
 -- name: Vouchers :many
-SELECT w.id, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+SELECT w.id, w.username, w.avatar, w.verified_at, v.created_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
 FROM valid_vouches v JOIN users w ON w.username = v.by_name WHERE v.user_id = ? ORDER BY v.created_at DESC, w.username;
 
 -- name: Vouch :exec
@@ -103,6 +103,25 @@ DELETE FROM vouches WHERE user_id = ? AND by_id = ?;
 
 -- name: ClearVouches :exec
 DELETE FROM vouches WHERE user_id = sqlc.arg(id) OR by_id = sqlc.arg(id);
+
+-- name: Distrust :exec
+INSERT INTO distrusts (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING;
+
+-- name: Undistrust :exec
+DELETE FROM distrusts WHERE user_id = ? AND by_id = ?;
+
+-- name: ClearDistrusts :exec
+DELETE FROM distrusts WHERE user_id = sqlc.arg(id) OR by_id = sqlc.arg(id);
+
+-- name: DistrustsSeenBy :many
+-- What the viewer said, and what the people they vouch for said. Nobody learns
+-- of what was said about themselves, or about an organization they are in.
+SELECT d.user_id, d.created_at, CAST(d.by_id = sqlc.arg(viewer) AS INTEGER) AS mine, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+FROM distrusts d JOIN users w ON w.id = d.by_id
+WHERE (d.by_id = sqlc.arg(viewer) OR d.by_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(viewer)))
+AND d.user_id <> sqlc.arg(viewer) AND w.state = 'active'
+AND NOT EXISTS (SELECT 1 FROM members m WHERE m.org_id = d.user_id AND m.user_id = sqlc.arg(viewer) AND m.accepted_at IS NOT NULL)
+ORDER BY mine DESC, d.created_at DESC, w.username;
 
 -- name: SetUserVerified :exec
 UPDATE users SET verified_at = ? WHERE id = ?;

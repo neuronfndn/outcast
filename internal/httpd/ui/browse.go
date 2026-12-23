@@ -9,6 +9,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/gitobj"
@@ -37,6 +38,8 @@ type RepoNav struct {
 	// see it.
 	Parent     string
 	Bookmarked bool // by the reader, who alone sees it
+	// Distrust is of the owner, by people the reader trusts.
+	Distrust badge.Distrust
 	// Reports is how many security reports are open, for people who can write.
 	Reports int64
 	// Fill makes the page as tall as the window, with parts that scroll.

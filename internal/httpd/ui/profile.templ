@@ -71,6 +71,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				{ p.Username }
 				@checkmark(p.Badge)
 				@affiliation(p.At)
+				@distrustTag(p.Username, p.Distrust)
 				if p.Pronouns != "" {
 					<span class="pronouns">{ p.Pronouns }</span>
 				}
@@ -141,7 +142,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 		} else if p.CanVouch || p.CanReport {
 			<div class="person-actions">
 				if p.CanVouch {
-					@vouchButton(p)
+					@trustButtons(p)
 				}
 				@flatButton("report", "Report")
 				@reportDialog("report", "Report "+p.Username, templ.URL("/-/report/"+p.Username))
@@ -214,61 +215,122 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 	<div class="page-head">
 		<h1 class="h3">
 			if p.Vouches == 0 {
-				Nobody vouches for { p.Username } yet
+				Vouches
 			} else {
 				{ vouchedBy(p.Vouches) }
 			}
 		</h1>
 		if p.CanVouch {
-			@vouchButton(p)
+			<div class="person-actions">
+				@trustButtons(p)
+			</div>
 		}
 	</div>
-	<p class="quiet">
-		People vouch for those they know and trust. With { num(badge.Needed) } vouches, a checkmark appears next to the name.
-		if !signedIn && p.Vouches > 0 {
-			<a href="/-/login">Sign in</a> to see who they are.
-		}
-	</p>
-	<ul class="people">
-		for _, v := range p.Vouchers {
-			<li>
-				<a href={ templ.URL(profileURL(v.Username)) }>
-					@avatar(v.Username, v.Avatar, false)
-					<span>
-						<strong>{ v.Username }</strong>
-						@checkmark(badge.Of("person", v.VerifiedAt, v.Vouches))
-					</span>
-				</a>
-			</li>
-		}
-	</ul>
+	if p.Vouches == 0 || !signedIn {
+		<div class="nothing">
+			@icon("shield")
+			if p.Vouches == 0 {
+				<p>Nobody vouches for { p.Username } yet.</p>
+			} else {
+				<p><a href="/-/login">Sign in</a> to see who they are.</p>
+			}
+		</div>
+	} else {
+		<ul class="group rows">
+			for _, v := range p.Vouchers {
+				@voucher(v.Username, v.Avatar, badge.Of("person", v.VerifiedAt, v.Vouches), "Vouched", v.CreatedAt)
+			}
+		</ul>
+	}
+	if len(p.Distrusters) > 0 {
+		<section>
+			<h2 class="group-title">Distrusted by</h2>
+			<ul class="group rows">
+				for _, d := range p.Distrusters {
+					@voucher(d.Username, d.Avatar, badge.Of("person", d.VerifiedAt, d.Vouches), "Distrusted", d.CreatedAt)
+				}
+			</ul>
+		</section>
+	}
 }
 
-templ vouchButton(p *profile.Profile) {
-	<button type="button" class="btn btn-small" popovertarget="vouch">
-		@icon("shield")
-		if p.Vouched {
-			Vouched
-		} else {
-			Vouch
-		}
-	</button>
-	if p.Vouched {
-		@dialog("vouch", "You vouch for "+p.Username) {
-			<p>You can take it back at any time.</p>
-			<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+templ voucher(name, picture string, b badge.Badge, did string, at int64) {
+	<li>
+		@avatar(name, picture, false)
+		<div>
+			<strong><a href={ templ.URL(profileURL(name)) }>{ name }</a></strong>
+			@checkmark(b)
+			<small>
+				{ did }
+				@when(at)
+			</small>
+		</div>
+	</li>
+}
+
+// trustButtons say what the viewer thinks of someone, and change it.
+templ trustButtons(p *profile.Profile) {
+	if p.Distrusted {
+		<button type="button" class="btn btn-small is-distrusted" popovertarget="distrust">
+			@icon("distrust")
+			Distrusted
+		</button>
+		@dialog("distrust", "You distrust "+p.Username) {
+			<p>Taking it back removes your warning for you and the people who vouch for you.</p>
+			<form method="post" action={ templ.URL("/-/distrust/" + p.Username) }>
 				<input type="hidden" name="on" value="0"/>
-				@dialogActions("vouch", "Take back", "btn-evil")
+				@dialogActions("distrust", "Take back", "btn-active")
 			</form>
 		}
 	} else {
-		@dialog("vouch", "Vouch for "+p.Username+"?") {
-			<p>Do this for people you know and trust. Everyone with an account here can see that it was you.</p>
-			<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+		<button type="button" class="btn btn-small" popovertarget="vouch">
+			@icon("shield")
+			if p.Vouched {
+				Vouched
+			} else {
+				Vouch
+			}
+		</button>
+		if p.Vouched {
+			@dialog("vouch", "You vouch for "+p.Username) {
+				<p>You can take it back at any time.</p>
+				<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+					<input type="hidden" name="on" value="0"/>
+					@dialogActions("vouch", "Take back", "btn-evil")
+				</form>
+			}
+		} else {
+			@dialog("vouch", "Vouch for "+p.Username+"?") {
+				<p>Do this for people you know and trust. Everyone with an account here can see that it was you. With { num(badge.Needed) } vouches, a checkmark appears next to the name.</p>
+				<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
+					<input type="hidden" name="on" value="1"/>
+					@dialogActions("vouch", "Vouch", "btn-active")
+				</form>
+			}
+		}
+		@flatButton("distrust", "Distrust")
+		@dialog("distrust", "Distrust "+p.Username+"?") {
+			<p>
+				You and the people who vouch for you will see a warning next to this name, and that it came from you. { p.Username } is not told and can still do everything as before.
+				if p.Vouched {
+					Your vouch is taken back.
+				}
+			</p>
+			<form method="post" action={ templ.URL("/-/distrust/" + p.Username) }>
 				<input type="hidden" name="on" value="1"/>
-				@dialogActions("vouch", "Vouch", "btn-active")
+				@dialogActions("distrust", "Distrust", "btn-evil")
 			</form>
 		}
+	}
+}
+
+// distrustTag warns next to a name. It leads to who said so.
+templ distrustTag(name string, d badge.Distrust) {
+	if len(d) > 0 {
+		<a class="distrust-tag" href={ templ.URL(profileURL(name) + "?tab=vouches") } title={ d.Text() } aria-label={ d.Text() }>
+			@icon("distrust")
+			<span>Distrusted</span>
+		</a>
 	}
 }
 

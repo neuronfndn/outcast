@@ -44,7 +44,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					<a class="owner" href={ templ.URL("/" + n.Repo.Owner) }>
 						{ n.Repo.Owner }
 						@checkmark(n.Repo.OwnerBadge)
-					</a><i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
+					</a>
+					@distrustTag(n.Repo.Owner, n.Distrust)
+					<i>/</i><a href={ repoURL(n.Repo, "") }>{ n.Repo.Name }</a>
 					if n.Repo.Private == 1 {
 						<span class="private" title="Private">
 							@icon("lock")

@@ -77,6 +77,15 @@ func (q *Queries) AvatarByHash(ctx context.Context, hash string) (AvatarByHashRo
 	return i, err
 }
 
+const clearDistrusts = `-- name: ClearDistrusts :exec
+DELETE FROM distrusts WHERE user_id = ?1 OR by_id = ?1
+`
+
+func (q *Queries) ClearDistrusts(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearDistrusts, id)
+	return err
+}
+
 const clearShowcase = `-- name: ClearShowcase :exec
 DELETE FROM showcase WHERE user_id = ?
 `
@@ -144,6 +153,73 @@ DELETE FROM avatars WHERE user_id = ?
 func (q *Queries) DeleteAvatar(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, deleteAvatar, userID)
 	return err
+}
+
+const distrust = `-- name: Distrust :exec
+INSERT INTO distrusts (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type DistrustParams struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
+}
+
+func (q *Queries) Distrust(ctx context.Context, arg DistrustParams) error {
+	_, err := q.db.ExecContext(ctx, distrust, arg.UserID, arg.ByID, arg.CreatedAt)
+	return err
+}
+
+const distrustsSeenBy = `-- name: DistrustsSeenBy :many
+SELECT d.user_id, d.created_at, CAST(d.by_id = ?1 AS INTEGER) AS mine, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+FROM distrusts d JOIN users w ON w.id = d.by_id
+WHERE (d.by_id = ?1 OR d.by_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = ?1))
+AND d.user_id <> ?1 AND w.state = 'active'
+AND NOT EXISTS (SELECT 1 FROM members m WHERE m.org_id = d.user_id AND m.user_id = ?1 AND m.accepted_at IS NOT NULL)
+ORDER BY mine DESC, d.created_at DESC, w.username
+`
+
+type DistrustsSeenByRow struct {
+	UserID     string
+	CreatedAt  int64
+	Mine       int64
+	Username   string
+	Avatar     string
+	VerifiedAt *int64
+	Vouches    int64
+}
+
+// What the viewer said, and what the people they vouch for said. Nobody learns
+// of what was said about themselves, or about an organization they are in.
+func (q *Queries) DistrustsSeenBy(ctx context.Context, viewer string) ([]DistrustsSeenByRow, error) {
+	rows, err := q.db.QueryContext(ctx, distrustsSeenBy, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DistrustsSeenByRow
+	for rows.Next() {
+		var i DistrustsSeenByRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.CreatedAt,
+			&i.Mine,
+			&i.Username,
+			&i.Avatar,
+			&i.VerifiedAt,
+			&i.Vouches,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const hiddenByMonth = `-- name: HiddenByMonth :many
@@ -568,6 +644,20 @@ func (q *Queries) Showcase(ctx context.Context, userID string) ([]Showcase, erro
 	return items, nil
 }
 
+const undistrust = `-- name: Undistrust :exec
+DELETE FROM distrusts WHERE user_id = ? AND by_id = ?
+`
+
+type UndistrustParams struct {
+	UserID string
+	ByID   string
+}
+
+func (q *Queries) Undistrust(ctx context.Context, arg UndistrustParams) error {
+	_, err := q.db.ExecContext(ctx, undistrust, arg.UserID, arg.ByID)
+	return err
+}
+
 const unvouch = `-- name: Unvouch :exec
 DELETE FROM vouches WHERE user_id = ? AND by_id = ?
 `
@@ -598,7 +688,7 @@ func (q *Queries) Vouch(ctx context.Context, arg VouchParams) error {
 }
 
 const vouchers = `-- name: Vouchers :many
-SELECT w.id, w.username, w.avatar, w.verified_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+SELECT w.id, w.username, w.avatar, w.verified_at, v.created_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
 FROM valid_vouches v JOIN users w ON w.username = v.by_name WHERE v.user_id = ? ORDER BY v.created_at DESC, w.username
 `
 
@@ -607,6 +697,7 @@ type VouchersRow struct {
 	Username   string
 	Avatar     string
 	VerifiedAt *int64
+	CreatedAt  int64
 	Vouches    int64
 }
 
@@ -624,6 +715,7 @@ func (q *Queries) Vouchers(ctx context.Context, userID string) ([]VouchersRow, e
 			&i.Username,
 			&i.Avatar,
 			&i.VerifiedAt,
+			&i.CreatedAt,
 			&i.Vouches,
 		); err != nil {
 			return nil, err
