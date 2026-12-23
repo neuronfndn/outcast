@@ -69,6 +69,12 @@ func migrate(ctx context.Context, d *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	// Up would say nothing about migrations that it does not know.
+	if have, know, err := p.GetVersions(ctx); err != nil {
+		return err
+	} else if have > know {
+		return fmt.Errorf("a newer version of Outcast made this database (%d, this one knows %d): use that version, or go back to a backup from before the update", have, know)
+	}
 	_, err = p.Up(ctx)
 	return err
 }
