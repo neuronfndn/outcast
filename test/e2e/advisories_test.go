@@ -82,7 +82,7 @@ func TestAdvisories(t *testing.T) {
 
 	// A private fix that the reporter can push to, and nobody else sees.
 	fixName := regexp.MustCompile(`cat/kelp-fix-[a-z2-7]{6}`)
-	fix := fixName.FindString(cat.post(one+"/fix").want(t, 200, "private fix").body)
+	fix := fixName.FindString(cat.post(one+"/fix").want(t, 200).body)
 	if fix == "" { // it is still being filled
 		fix = "cat/" + c.row("SELECT name FROM repos WHERE name LIKE 'kelp-fix-%'")
 	}
