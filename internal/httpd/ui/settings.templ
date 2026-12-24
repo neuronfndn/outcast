@@ -228,7 +228,7 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 
 templ SettingsPage(s Settings) {
 	<div class="settings">
-		@settingsNav(accountSections(s.Mail))
+		@settingsNav(accountSections(s.Mail, s.Connects()))
 		<div>
 			@profileSettings(s.User)
 			@settingsSection("appearance", "Appearance", "Only for you.", "", "") {
@@ -241,6 +241,31 @@ templ SettingsPage(s Settings) {
 					</fieldset>
 					<button class="btn btn-small btn-active">Save</button>
 				</form>
+			}
+			if s.Connects() {
+				@settingsSection("connected", "Connected account", "From Bluesky, Tangled or a server of your own. Your profile shows that it is yours.", "", "") {
+					<div class="group">
+						if s.Connected != nil {
+							<div class="setting-row">
+								@siteIcon("bluesky")
+								if s.Connected.Handle != "" {
+									<div><strong>{ "@" + s.Connected.Handle }</strong></div>
+								} else {
+									<div>
+										<strong class="clip">{ s.Connected.Did }</strong>
+										<small>Its name does not lead back to it, so your profile does not show it.</small>
+									</div>
+								}
+								@remove("disconnect", "/-/settings/connected/remove", "Disconnect", "Disconnect this account?", "Your profile no longer shows it. Nothing changes in the account itself.")
+							</div>
+						} else {
+							<form class="setting-block" method="post" action="/-/settings/connected">
+								<label class="stacked">Its name <input class="field" name="name" required maxlength="300" placeholder="sam.bsky.social" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+								<button class="btn">Connect</button>
+							</form>
+						}
+					</div>
+				}
 			}
 			@settingsSection("passkeys", "Passkeys", "", "", "") {
 				<ul class="group">
@@ -424,4 +449,10 @@ templ SettingsPage(s Settings) {
 			@outportSettings()
 		</div>
 	</div>
+}
+
+// Leaving is shown for the moment until the browser is at an account provider.
+templ Leaving(host, to string) {
+	<p class="lead">Taking you to <strong>{ host }</strong>, where you can approve it.</p>
+	<p><a class="btn btn-active" href={ templ.URL(to) }>Continue</a></p>
 }

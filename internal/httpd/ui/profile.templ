@@ -105,7 +105,17 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						{ p.Location }
 					</li>
 				}
-				for _, l := range profile.Links(p.User) {
+				if p.Connected != nil {
+					<li>
+						<a href={ templ.URL("https://bsky.app/profile/" + p.Connected.Did) } rel="nofollow noopener noreferrer" title="Proved to be theirs">
+							@siteIcon("bluesky")
+							<span class="clip">{ "@" + p.Connected.Handle }</span>
+							@icon("check")
+							<span class="sr">(proved to be theirs)</span>
+						</a>
+					</li>
+				}
+				for _, l := range p.ShownLinks() {
 					<li>
 						<a href={ templ.URL(l.URL) } rel="nofollow noopener noreferrer" title={ l.URL }>
 							@siteIcon(l.Site)

@@ -322,5 +322,8 @@ func TestMain(m *testing.M) {
 	if os.Getenv("OUTCAST_TEST_PROGRAM") != "" {
 		os.Exit(cli.Main(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
-	os.Exit(m.Run())
+	stop := startNetwork()
+	code := m.Run()
+	stop()
+	os.Exit(code)
 }

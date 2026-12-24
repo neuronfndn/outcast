@@ -80,6 +80,13 @@ type Announcement struct {
 	EditedAt  *int64
 }
 
+type AtprotoAccount struct {
+	IdentityID string
+	UserID     string
+	Handle     string
+	CheckedAt  int64
+}
+
 type AuditLog struct {
 	ID        int64
 	ActorID   *string

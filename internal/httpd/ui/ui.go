@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 )
 
@@ -41,7 +42,12 @@ type Settings struct {
 	Orgs         []dbq.OrgsOfRow
 	Bots         []dbq.User
 	Affiliations []dbq.AffiliationsOfRow
+	Connected    *atproto.Account // on the AT Protocol, or nil
+	CanConnect   bool             // providers can reach this Cast
 }
+
+// Connects tells whether there is anything to show about connected accounts.
+func (s Settings) Connects() bool { return s.CanConnect || s.Connected != nil }
 
 type Health struct {
 	Totals              dbq.CastTotalsRow

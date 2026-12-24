@@ -114,6 +114,8 @@ own network, allow their addresses the same way. Those may use plain HTTP and po
 
     federation_networks = ["10.0.0.0/24"]
 
+The same goes for servers of Bluesky and Tangled accounts that people connect.
+
 **Port 22** makes for shorter clone addresses, but the server's own SSH uses it.
 Move that one first, check that you can still log in, and then set
 `ssh_addr = ":22"`.

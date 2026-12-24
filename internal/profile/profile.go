@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
@@ -79,6 +80,10 @@ type Profile struct {
 	Cast, CastURL string
 	There         int  // how many vouch for them on that Cast
 	Refused       bool // that Cast did not want to hear of the vouch of the viewer
+
+	// Connected is an account on the AT Protocol that is proved to be theirs, and
+	// has a name, or nil.
+	Connected *atproto.Account
 
 	Hidden bool // some work is in private repos, and its owner wants it counted
 }
@@ -168,6 +173,11 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 	}
 	if p.Orgs, err = q.PublicOrgsOf(ctx, u.ID); err != nil {
 		return nil, err
+	}
+	if p.Connected, err = atproto.Of(ctx, q, u.ID); err != nil {
+		return nil, err
+	} else if p.Connected != nil && p.Connected.Handle == "" {
+		p.Connected = nil
 	}
 	at, err := q.PublicAffiliationsOf(ctx, u.ID)
 	if err != nil {

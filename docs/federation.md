@@ -113,10 +113,12 @@ their own account. Tangled keeps code, issues and push requests on servers calle
 
 1. You connect the account you have in your settings, from Bluesky, Tangled or a server
    of your own. Your provider asks you to approve it, and your Cast never sees the
-   password. It gets permission for the Tangled records only, not your posts.
+   password. *Built.* For now this only proves that the account is yours, and your
+   profile shows it. The Cast asks for no access to it and keeps none.
 2. Tangled people and repos open in your Cast, at `/sam.example.com@tangled/kelp`.
 3. Following, vouching and bookmarking there writes the same records that Tangled uses,
-   so they show up in Tangled too. These are public, so your Cast says so first.
+   so they show up in Tangled too. These are public, so your Cast says so first. The
+   first time, your provider asks you to allow exactly these records and not your posts.
 4. Then comments and push requests. Their pages do not describe a way to open one from
    outside, so this needs a trial first.
 
@@ -129,7 +131,11 @@ connect accounts from there like any other.
 - Connecting is optional. People still sign in to their Cast with a passkey.
 - Each Cast asks for permission by itself, so there is no central Outcast server. It
   needs a public HTTPS address for that.
-- What a Cast stores to act for someone is encrypted, and goes when they disconnect.
+- A name counts only while it leads to the account and the account names it. The Cast
+  looks once a day, because someone else can get a name that was given up.
+- An account belongs to one person on a Cast, and each person has one.
+- What a Cast stores to act for someone (from step 3 on) is encrypted, and goes when
+  they disconnect.
 - Everything written to a connected account is public. The Cast says so first, and never
   writes anything about private repos.
 

@@ -9,6 +9,7 @@ admin panel of Casts that can update to it.
 - Themes, under Appearance in your settings: UBI as before, UBI Flat without shadows and gradients, and Mono with everything in a monospace font. Only you see yours.
 - Code is in Geist Mono on every device, served by the Cast.
 - Fixed: links on profiles were cut off on phones, and long lines made the changes of a push request scroll sideways there.
+- Connect your account from Bluesky, Tangled or a server of your own, under Connected account in your settings. Your profile then shows that it is yours. The Cast gets no access to it. This needs a public HTTPS address without a port.
 - Follow people, here and on other Casts, and repos on other Casts. What they do shows up on your home page, and nobody else sees whom you follow. News from other Casts can take 15 minutes.
 - Vouch for people on other Casts. It shows on both, apart from local vouches and without counting towards the checkmark. You can hide ones about you.
 - An API for programs: read code, open, review and merge push requests, report checks and publish releases. `docs/api.md` describes it.

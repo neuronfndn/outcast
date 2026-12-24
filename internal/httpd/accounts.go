@@ -308,6 +308,10 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Affiliations, err = s.Orgs.AffiliationsOf(c.ctx(), uid); err != nil {
 		return err
 	}
+	if v.Connected, err = s.Atproto.Account(c.ctx(), uid); err != nil {
+		return err
+	}
+	v.CanConnect = s.Atproto.Available()
 	return s.render(c, "Settings", ui.SettingsPage(v))
 }
 

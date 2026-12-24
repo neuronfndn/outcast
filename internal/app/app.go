@@ -19,6 +19,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/advisory"
+	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/casts"
 	"github.com/neuronfndn/outcast/internal/config"
@@ -66,6 +67,7 @@ type App struct {
 	inbox    *inbox.Service
 	hooks    *webhook.Service
 	casts    *casts.Service
+	atproto  *atproto.Service
 	offered  bool // a setup link was printed; used only by offerSetup
 }
 
@@ -182,7 +184,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	}
 	a.pods = pods
 	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign)
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, GitLimit: gitLimit, Health: a.health})
+	a.atproto = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks())
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, Atproto: a.atproto, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +247,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.repos.RunFills(workCtx) })
 	work.Go(func() { a.hooks.Run(workCtx) })
 	work.Go(func() { a.casts.Run(workCtx) })
+	work.Go(func() { a.every(workCtx, time.Hour, "check connected accounts", a.atproto.Recheck) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune webhooks", a.hooks.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune checks", a.pulls.PruneChecks) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune inboxes", a.inbox.Prune) })

@@ -95,26 +95,7 @@ func (s *Service) Host(name string) (string, error) {
 
 // near tells whether a Cast is on this machine or named by an address in the
 // private networks. Those have no certificates.
-func (s *Service) near(host string) bool {
-	u, err := url.Parse("http://" + host)
-	if err != nil || u.Host != host || u.User != nil || host == "" {
-		return false
-	}
-	name := u.Hostname()
-	if name == "localhost" {
-		name = "127.0.0.1"
-	}
-	ip, err := netip.ParseAddr(name)
-	if err != nil {
-		return false
-	}
-	for _, n := range s.networks {
-		if n.Contains(ip.Unmap()) {
-			return true
-		}
-	}
-	return false
-}
+func (s *Service) near(host string) bool { return netsafe.Near(s.networks, host) }
 
 func (s *Service) base(host string) string {
 	if s.near(host) {

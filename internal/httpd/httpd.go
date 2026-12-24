@@ -23,6 +23,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/advisory"
+	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/casts"
 	"github.com/neuronfndn/outcast/internal/config"
@@ -67,6 +68,7 @@ type Deps struct {
 	Webhooks   *webhook.Service
 	Inbox      *inbox.Service
 	Casts      *casts.Service
+	Atproto    *atproto.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -86,6 +88,7 @@ type limits struct {
 	packs, uploads                            *ratelimit.Limiter // per user: pods, which are large
 	files                                     *ratelimit.Limiter // per user: files of releases
 	casts                                     *ratelimit.Limiter // per user: pages of other Casts
+	connect                                   *ratelimit.Limiter // per user: servers of accounts they typed in
 	api                                       *ratelimit.Limiter // per user: every request to the API
 	apiOpen                                   *ratelimit.Limiter // the same, without a token
 }
@@ -106,6 +109,7 @@ func newLimits() limits {
 		uploads:  ratelimit.New(10, 5*time.Minute),
 		files:    ratelimit.New(60, time.Minute),
 		casts:    ratelimit.New(60, time.Second),
+		connect:  ratelimit.New(10, time.Minute),
 		api:      ratelimit.New(300, 200*time.Millisecond),
 		apiOpen:  ratelimit.New(120, 500*time.Millisecond), // another Cast asks for all of its people
 	}
@@ -256,6 +260,10 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/search", s.user(s.search))
 	m.HandleFunc("GET /-/inbox", s.user(s.inboxPage))
 	m.HandleFunc("POST /-/inbox/read", s.user(s.inboxRead))
+	m.HandleFunc("GET "+atproto.MetadataPath, s.connectMetadata)
+	m.HandleFunc("GET "+atproto.CallbackPath, s.user(s.connected))
+	m.HandleFunc("POST /-/settings/connected", s.user(s.connect))
+	m.HandleFunc("POST /-/settings/connected/remove", s.user(s.disconnect))
 	m.HandleFunc("POST /-/settings/theme", s.user(func(c *reqCtx) error {
 		return c.then(s.Profiles.SetTheme(c.ctx(), c.sess.User.ID, c.r.PostFormValue("theme")), "/-/settings#appearance")
 	}))

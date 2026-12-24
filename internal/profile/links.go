@@ -3,6 +3,7 @@ package profile
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -39,6 +40,13 @@ func Links(u dbq.User) []Link {
 		}
 	}
 	return out
+}
+
+// ShownLinks leaves out the one that the connected account already is.
+func (p *Profile) ShownLinks() []Link {
+	return slices.DeleteFunc(Links(p.User), func(l Link) bool {
+		return p.Connected != nil && l.Site == "bluesky" && strings.EqualFold(l.Label, p.Connected.Handle)
+	})
 }
 
 // Describe recognizes the page of a person on a known site and shows their
