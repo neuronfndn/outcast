@@ -63,6 +63,11 @@ func askAccess(back string) templ.SafeURL {
 	return templ.SafeURL("/-/connect?" + url.Values{"write": {"1"}, "back": {back}}.Encode())
 }
 
+// AskToTake leads to the same, for push requests.
+func AskToTake(back string) string {
+	return "/-/connect?" + url.Values{"write": {"1"}, "take": {"1"}, "back": {back}}.Encode()
+}
+
 func fileURL(r *repo.Repo, branch, file string) templ.SafeURL {
 	return templ.SafeURL(browse.TreeURL(r, branch, file))
 }

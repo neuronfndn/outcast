@@ -336,9 +336,15 @@ templ SettingsPage(s Settings) {
 						if s.Connected != nil && (s.Allowed || s.Tangled && s.CanConnect) {
 							<div class="setting-row">
 								@icon("star")
-								<div><strong>Follow, star and vouch on Tangled</strong></div>
+								<div>
+									if s.Takes {
+										<strong>Follow, star, vouch and take part in push requests on Tangled</strong>
+									} else {
+										<strong>Follow, star and vouch on Tangled</strong>
+									}
+								</div>
 								if s.Allowed {
-									@remove("stop", "/-/connect/stop", "Disallow", "Stop using Tangled from here?", site(ctx).Name+" can no longer write to your account. What you follow, star and vouch for stays on Tangled.")
+									@remove("stop", "/-/connect/stop", "Disallow", "Stop using Tangled from here?", site(ctx).Name+" can no longer write to your account. What you did on Tangled stays there.")
 								} else {
 									<a class="btn-flat" href={ askAccess("/-/settings") }>
 										@icon("check")

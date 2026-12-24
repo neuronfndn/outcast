@@ -35,6 +35,7 @@ const connectTitle = "Link your account"
 // wants reads what someone wants besides linking, from an address or a form.
 func (s *Server) wants(get func(string) string) atproto.Want {
 	w := atproto.Want{Write: get("write") == "1" && s.Tangled.On()}
+	w.Take = w.Write && get("take") == "1"
 	if back := safeNext(get("back")); back != "/" {
 		w.Back = back
 	}
@@ -57,6 +58,11 @@ func (s *Server) connectStep(c *reqCtx, status int, name, problem string, want a
 	allowed, err := s.Atproto.Allowed(c.ctx(), c.sess.User.ID)
 	if err != nil {
 		return err
+	}
+	if want.Take && allowed {
+		if allowed, err = s.Atproto.Takes(c.ctx(), c.sess.User.ID); err != nil {
+			return err
+		}
 	}
 	if want.Write && !allowed && s.Atproto.Available() || problem != "" {
 		return s.renderConnect(c, status, "Use Tangled from here", ui.ConnectAllow(a, problem, want))

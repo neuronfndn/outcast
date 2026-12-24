@@ -47,6 +47,7 @@ type Settings struct {
 	CanConnect   bool             // providers can reach this Cast
 	Tangled      bool             // people can open it from here
 	Allowed      bool             // this Cast can follow, star and vouch there for them
+	Takes        bool             // and take part in push requests
 }
 
 // Connects tells whether there is anything to show about connected accounts.

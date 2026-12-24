@@ -87,6 +87,15 @@ func (s *Service) person(ctx context.Context, name string) (*Person, error) {
 	return &Person{did, name, strings.TrimSuffix(doc.server(), "/")}, nil
 }
 
+// Host is the address of the server that has the account, as its owner says.
+func (s *Service) Host(ctx context.Context, did string) (string, error) {
+	doc, err := s.document(ctx, did)
+	if err != nil {
+		return "", say(err, "Tangled does not say where this repo is.")
+	}
+	return strings.TrimSuffix(doc.server(), "/"), nil
+}
+
 // PictureOf is a small and clean copy of a picture in the account of someone.
 func (s *Service) PictureOf(ctx context.Context, did, cid string) (kind string, data []byte, err error) {
 	if !cidRE.MatchString(cid) || !s.ValidDID(did) {

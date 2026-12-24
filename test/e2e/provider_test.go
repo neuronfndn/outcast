@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/id"
 )
@@ -18,6 +20,19 @@ import (
 // The part of the provider that lets a Cast write to an account.
 
 const wideScope = "atproto repo:org.tangled.graph.follow repo:org.tangled.graph.vouch repo:org.tangled.feed.star"
+
+const widestScope = wideScope + " repo:org.tangled.graph.attestation repo:org.tangled.repo.declaration" +
+	" rpc:com.atproto.repo.createRecord?aud=* rpc:com.atproto.repo.putRecord?aud=* rpc:com.atproto.repo.deleteRecord?aud=*" +
+	" rpc:org.tangled.repo.createRepo?aud=* rpc:org.tangled.repo.deleteRepo?aud=* rpc:org.tangled.review.submitPatch?aud=* rpc:org.tangled.git.receivePack?aud=*"
+
+// pass is a token for another server.
+type pass struct {
+	did, aud, method string
+	until            time.Time
+}
+
+// passes are shared by all, as other servers check them.
+var passes sync.Map
 
 // grant is what someone allowed.
 type grant struct {
@@ -135,7 +150,7 @@ func (p *provider) accounts(m *http.ServeMux) {
 		p.json(w, 200, map[string]any{"records": list})
 	})
 	nonce := "s1"
-	m.HandleFunc("POST /xrpc/{method}", func(w http.ResponseWriter, r *http.Request) {
+	write := func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.broken {
@@ -159,6 +174,18 @@ func (p *provider) accounts(m *http.ServeMux) {
 			return
 		}
 		nonce += "x"
+		if r.Method == http.MethodGet {
+			q := r.URL.Query()
+			until, _ := strconv.ParseInt(q.Get("exp"), 10, 64)
+			if !strings.Contains(g.scope+" ", " rpc:"+q.Get("lxm")+"?aud=* ") || until < time.Now().Unix()+60 || until > time.Now().Unix()+3600 {
+				p.json(w, 403, map[string]any{"error": "ScopeMissingError"})
+				return
+			}
+			token := "h." + id.New() + ".s"
+			passes.Store(token, pass{g.sub, q.Get("aud"), q.Get("lxm"), time.Unix(until, 0)})
+			p.json(w, 200, map[string]any{"token": token})
+			return
+		}
 		var in struct {
 			Repo, Collection, Rkey string
 			Record                 json.RawMessage
@@ -182,5 +209,7 @@ func (p *provider) accounts(m *http.ServeMux) {
 			delete(p.records[at], in.Rkey)
 		}
 		p.json(w, 200, map[string]any{"uri": "at://" + in.Repo + "/" + in.Collection + "/" + in.Rkey, "cid": cid("e")})
-	})
+	}
+	m.HandleFunc("POST /xrpc/{method}", write)
+	m.HandleFunc("GET /xrpc/com.atproto.server.getServiceAuth", write)
 }

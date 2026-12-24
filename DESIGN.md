@@ -213,9 +213,10 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 
 ### Tangled
 
-- **The same pages again**, at `/sam.example.com@tangled/kelp`. The badge has the sheep of Tangled and the word Tangled, and the name is only the handle. A repo has only Code and Branches; what Outcast cannot show has a link to Tangled.
+- **The same pages again**, at `/sam.example.com@tangled/kelp`. The badge has the sheep of Tangled and the word Tangled, and the name is only the handle. A repo has Code, Branches and Push Requests, drawn with the same templates as here; what Outcast cannot show has a link to Tangled.
 - **A star instead of the bookmark**, filled when it is yours. A bookmark is private and a star is public, so they never share an icon. Starred repos stand among the bookmarks.
 - **Asking late:** Follow, Vouch and the star are there from the start. Without permission they lead to `/-/connect`, and Done leads back to where the person was.
+- **Taking part asks separately**, with "Take part from here" where the comment box would be, because it allows more than following does. Reviews and replies are missing there, not disabled: Tangled has none.
 - **Public things say so**, in the dialog for a vouch and in the hint of the other buttons.
 - **Search** has Tangled as a third choice beside Repos and People. It has no number, because nothing is sent there before someone chooses it.
 

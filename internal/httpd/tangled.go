@@ -4,15 +4,18 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/a-h/templ"
 
 	"github.com/neuronfndn/outcast/internal/atproto"
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/profile"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/tangled"
 )
 
@@ -35,6 +38,17 @@ func (s *Server) tangledRoutes(m *http.ServeMux) {
 	at("GET /{owner}/{repo}/commits/{branch...}", s.tangledCommits)
 	at("GET /{owner}/{repo}/commit/{oid}", s.tangledCommit)
 	at("GET /{owner}/{repo}/branches", s.tangledBranches)
+	at("GET /{owner}/{repo}/pulls", s.tangledPulls)
+	at("GET /{owner}/{repo}/pulls/{number}", s.tangledPull)
+	at("GET /{owner}/{repo}/pulls/{number}/files", s.tangledPullFiles)
+	at("GET /{owner}/{repo}/pulls/{number}/commits/{oid}", s.tangledPullCommit)
+	m.HandleFunc("POST /{owner}/{repo}/pulls/{number}/{action}", s.user(func(c *reqCtx) error {
+		r, err := s.Tangled.Repo(c.ctx(), c.r.PathValue("owner"), c.r.PathValue("repo"))
+		if err != nil {
+			return err
+		}
+		return s.tangledPullAction(c, r)
+	}))
 	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.user(func(c *reqCtx) error {
 		owner, name := c.r.PathValue("owner"), c.r.PathValue("repo")
 		back := refererPath(c.r)
@@ -57,6 +71,14 @@ func isTangled(path string) bool {
 func (s *Server) wrote(c *reqCtx, err error, back string) error {
 	if errors.Is(err, atproto.ErrNoAccess) {
 		return c.redirect("/-/connect?" + url.Values{"write": {"1"}, "back": {back}}.Encode())
+	}
+	return c.then(err, back)
+}
+
+// took is wrote for taking part in push requests, which takes more.
+func (s *Server) took(c *reqCtx, err error, back string) error {
+	if errors.Is(err, atproto.ErrNoAccess) {
+		return c.redirect(ui.AskToTake(back))
 	}
 	return c.then(err, back)
 }
@@ -117,10 +139,16 @@ func (s *Server) tangledFiles(c *reqCtx, r *tangled.Repo) error {
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || view == "code") {
 		s.allowInlineStyles(c)
 	}
+	var blame []browse.Blamed
+	if view == "blame" {
+		if blame, err = s.Tangled.Blame(c.ctx(), r, v); err != nil {
+			return err
+		}
+	}
 	nav.Fill, nav.Branch = true, v.Branch.Name
 	latest := ui.Latest{Commit: v.Tip}
 	latest.By.Name = v.Tip.AuthorName()
-	return s.renderTangled(c, r, nav, title, ui.RepoCode(r.Repo, false, v, latest, view, nil))
+	return s.renderTangled(c, r, nav, title, ui.RepoCode(r.Repo, false, v, latest, view, blame))
 }
 
 func (s *Server) tangledCommits(c *reqCtx, r *tangled.Repo) error {
@@ -164,6 +192,122 @@ func (s *Server) tangledBranches(c *reqCtx, r *tangled.Repo) error {
 		body = templ.Join(body, ui.CastMore(r.URL+"/branches", r.Cast))
 	}
 	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabBranches}, "Branches · "+ui.Plain(r.Path()), body)
+}
+
+func (s *Server) tangledPullPage(c *reqCtx, r *tangled.Repo) (ui.PullPage, error) {
+	a, err := s.Tangled.Actor(c.ctx(), c.sess.User.ID)
+	return ui.PullPage{Repo: r.Repo, Actor: a, There: r.URL, NoMute: true, CanTake: s.Atproto.Available()}, err
+}
+
+func (s *Server) tangledPullAction(c *reqCtx, r *tangled.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, back, me := c.r.PostFormValue, pullURL(r.Repo, n), c.sess.User.ID
+	switch c.r.PathValue("action") {
+	case "comment":
+		var at *pull.LineRef
+		if v("reply_to") != "" {
+			return fail.Invalid("Tangled has no replies in push requests.")
+		}
+		if v("rev") != "" {
+			if at, err = lineRef(v); err != nil {
+				return err
+			}
+			err = s.Tangled.Comment(c.ctx(), me, r, n, v("body"), at)
+			return s.took(c, err, back+"/files?rev="+strconv.Itoa(at.Revision))
+		}
+		err = s.Tangled.Comment(c.ctx(), me, r, n, v("body"), nil)
+	case "comment-edit":
+		err = s.Tangled.EditComment(c.ctx(), me, r, n, v("comment"), v("body"))
+	case "comment-delete":
+		err = s.Tangled.DeleteComment(c.ctx(), me, r, n, v("comment"))
+	case "edit":
+		err = s.Tangled.Edit(c.ctx(), me, r, n, v("title"), v("body"))
+	case "close", "reopen": // what is in the comment box goes along
+		if strings.TrimSpace(v("body")) != "" {
+			err = s.Tangled.Comment(c.ctx(), me, r, n, v("body"), nil)
+		}
+		if err == nil {
+			err = s.Tangled.SetOpen(c.ctx(), me, r, n, c.r.PathValue("action") == "reopen")
+		}
+	default:
+		return fail.ErrNotFound
+	}
+	return s.took(c, err, back)
+}
+
+func (s *Server) tangledPulls(c *reqCtx, r *tangled.Repo) error {
+	q := c.r.URL.Query()
+	open := q.Get("state") != "closed"
+	list, older, err := s.Tangled.Pulls(c.ctx(), r, open, q.Get("cursor"))
+	if err != nil {
+		return err
+	}
+	pg, err := s.tangledPullPage(c, r)
+	if err != nil {
+		return err
+	}
+	pg.Older = older
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, "Push requests · "+ui.Plain(r.Path()), ui.PullList(pg, list, open))
+}
+
+func (s *Server) tangledPull(c *reqCtx, r *tangled.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, err := s.Tangled.Pull(c.ctx(), r, n)
+	if err != nil {
+		return err
+	}
+	pg, err := s.tangledPullPage(c, r)
+	if err != nil {
+		return err
+	}
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, v.Title+" · "+ui.Plain(r.Path()), ui.PullShow(pg, v))
+}
+
+func (s *Server) tangledPullFiles(c *reqCtx, r *tangled.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	rev, err := count(c.r.URL.Query().Get("rev"))
+	if err != nil {
+		return err
+	}
+	from, err := count(c.r.URL.Query().Get("from"))
+	if err != nil {
+		return err
+	}
+	if rev > 0 && from >= rev {
+		return fail.Invalid("Compare a revision with an older one.")
+	}
+	ch, err := s.Tangled.PullFiles(c.ctx(), r, n, rev, from)
+	if err != nil {
+		return err
+	}
+	pg, err := s.tangledPullPage(c, r)
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, ch.Title+" · "+ui.Plain(r.Path()), ui.PullFiles(pg, ch))
+}
+
+func (s *Server) tangledPullCommit(c *reqCtx, r *tangled.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, x, err := s.Tangled.PullCommit(c.ctx(), r, n, c.r.PathValue("oid"))
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, x.Subject()+" · "+ui.Plain(r.Path()), ui.RepoCommit(r.Repo, x, v, nil))
 }
 
 // tangledStars are the repos that the user starred there.

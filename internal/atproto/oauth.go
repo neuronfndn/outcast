@@ -93,7 +93,9 @@ type attempt struct {
 
 // scope is what an attempt asks for.
 func (a *attempt) scope() string {
-	if a.want.Write {
+	if a.want.Take {
+		return widest
+	} else if a.want.Write {
 		return wide
 	}
 	return scope
@@ -232,12 +234,12 @@ func (s *Service) redeem(ctx context.Context, a *attempt, code string) (did stri
 	if !strings.EqualFold(v.TokenType, "DPoP") || !slices.Contains(strings.Fields(v.Scope), scope) {
 		return "", nil, errNone
 	}
-	if a.want.Write && v.Subject == a.did && covers(v.Scope) {
+	if a.want.Write && v.Subject == a.did && covers(v.Scope, a.scope()) {
 		key, err := a.key.Bytes()
 		if err != nil {
 			return "", nil, err
 		}
-		got = &access{Key: key, Server: a.server, Issuer: a.provider.Issuer, Token: a.provider.Token, Revoke: a.provider.Revoke}
+		got = &access{Key: key, Server: a.server, Issuer: a.provider.Issuer, Token: a.provider.Token, Revoke: a.provider.Revoke, Take: a.want.Take}
 		if got.take(v) {
 			return v.Subject, got, nil
 		}

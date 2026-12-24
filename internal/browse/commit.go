@@ -30,6 +30,14 @@ type Change struct {
 	TooLarge       bool
 }
 
+// Count adds up the lines of all files.
+func (x *Change) Count() {
+	x.Added, x.Removed = 0, 0
+	for _, f := range x.Files {
+		x.Added, x.Removed = x.Added+f.Added, x.Removed+f.Removed
+	}
+}
+
 // Commit shows a commit that a branch or tag leads to. Any other is missing,
 // even if the repo still has it: its author may have taken it back.
 func (s *Service) Commit(ctx context.Context, r *repo.Repo, oid string) (*Change, error) {

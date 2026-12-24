@@ -8,6 +8,8 @@ admin panel of Casts that can update to it.
 - Other Casts: take part from your own. Comment, reply, review, fork a repo, and open push requests or stacks from your fork. New commits follow, and answers and merges arrive in your inbox. Both Casts need this version.
 - Owners choose per repo whether people from other Casts can take part, under Other Casts in its settings. It is on at first, for the Casts that the admin allows. They can also block one person or a whole Cast. Approvals from elsewhere show and do not count.
 - Repos on other Casts now also have Stacks, Security, Blame and a search in their code.
+- Repos on Tangled now show their push requests with the conversation, revisions and comments on lines, and blame.
+- Take part in push requests on Tangled from your own Cast: comment, also on lines, change or delete your comments, and edit, close or reopen what you opened. Your provider asks once more for this, the first time you do it. Tangled has no approvals and no replies there, so those are missing.
 
 ## 0.1.3
 

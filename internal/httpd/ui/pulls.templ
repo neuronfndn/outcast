@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"net/url"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -64,7 +65,15 @@ templ PullList(pg PullPage, list []pull.Listed, open bool) {
 			}
 		</ul>
 	}
-	if len(list) == pull.ListSize {
+	if pg.Older != "" {
+		<p>
+			if open {
+				<a href={ repoURL(pg.Repo, "/pulls?cursor="+url.QueryEscape(pg.Older)) }>Older</a>
+			} else {
+				<a href={ repoURL(pg.Repo, "/pulls?state=closed&cursor="+url.QueryEscape(pg.Older)) }>Older</a>
+			}
+		</p>
+	} else if len(list) == pull.ListSize && !onTangled(pg.Repo) {
 		<p>
 			if open {
 				<a href={ repoURL(pg.Repo, "/pulls?before="+num(list[len(list)-1].Number)) }>Older</a>
@@ -308,6 +317,7 @@ templ pullRail(pg PullPage, v *pull.View) {
 				}
 			</section>
 		}
+		if !onTangled(pg.Repo) {
 		<section>
 			<h3>Reviews</h3>
 			if len(v.Verdicts()) == 0 && len(v.Requested) == 0 {
@@ -336,6 +346,7 @@ templ pullRail(pg PullPage, v *pull.View) {
 				@peopleDialog(pg, v, "ask-review", "Ask for a review", "/request", pg.Review, v.Requested)
 			}
 		</section>
+		}
 		if pg.Ask || len(v.Assignees) > 0 {
 			<section>
 				<h3>Assigned to</h3>
@@ -499,7 +510,7 @@ templ composer(pg PullPage, v *pull.View) {
 }
 
 func (pg PullPage) canReview(v *pull.View) bool {
-	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Keeper != pg.Actor.UserID
+	return pg.signedIn() && !v.Unreadable && v.State == pull.Open && v.Keeper != pg.Actor.UserID && !onTangled(pg.Repo)
 }
 
 templ verdictOption(value, title, about string) {
@@ -796,7 +807,7 @@ templ reportComment(pg PullPage, v *pull.View, it *pull.Item) {
 }
 
 templ replyForm(pg PullPage, v *pull.View, id, back string) {
-	if pg.signedIn() && !v.Unreadable {
+	if pg.signedIn() && !v.Unreadable && !onTangled(pg.Repo) {
 		<details class="reply-form">
 			<summary>Reply</summary>
 			<form method="post" action={ pg.url(v.Number, "/comment") }>
@@ -864,8 +875,11 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 			<button class="btn btn-small">Show</button>
 		</form>
 	}
-	if c.From > 0 {
+	if c.From > 0 && !c.Rebased {
 		<p>This is what changed between revision { num(int64(c.From)) } and revision { num(int64(c.Revision)) }, without changes that came from elsewhere.</p>
+	}
+	if c.Rebased {
+		<p class="warn">The target branch moved in between, so these files can also show changes from there.</p>
 	}
 	if len(c.Markers) > 0 {
 		<p class="warn">Revision { num(int64(c.From)) } conflicts with the new base, so the removed side has conflict markers in:</p>
@@ -875,7 +889,9 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 			}
 		</ul>
 	}
-	if c.TooLarge {
+	if c.TooLarge && onTangled(pg.Repo) {
+		<p class="warn">This diff cannot be shown here. <a href={ templ.URL(pg.There + "/pulls/" + num(c.Number)) } rel="noopener noreferrer">Open it on Tangled</a>.</p>
+	} else if c.TooLarge {
 		<p class="warn">This diff is too large to show here. Fetch the branch and look at it with Git.</p>
 	} else if len(c.Files) == 0 {
 		<div class="nothing"><p>No changes.</p></div>

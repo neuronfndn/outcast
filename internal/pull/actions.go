@@ -14,7 +14,8 @@ import (
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
-func cleanTitle(s string) (string, error) {
+// CleanTitle and CleanBody are also for push requests on Tangled.
+func CleanTitle(s string) (string, error) {
 	s = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(s, "\uFFFD"), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if s == "" {
 		return "", fail.Invalid("Give the push request a title.")
@@ -25,7 +26,7 @@ func cleanTitle(s string) (string, error) {
 	return s, nil
 }
 
-func cleanBody(s string, need bool) (string, error) {
+func CleanBody(s string, need bool) (string, error) {
 	s = plain.Text(s)
 	if len(s) > maxBody {
 		return "", fail.Invalidf("Text can be up to %d KB.", maxBody>>10)
@@ -93,11 +94,11 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, fork, so
 	if err != nil {
 		return 0, err
 	}
-	title, err = cleanTitle(title)
+	title, err = CleanTitle(title)
 	if err != nil {
 		return 0, err
 	}
-	if body, err = cleanBody(body, false); err != nil {
+	if body, err = CleanBody(body, false); err != nil {
 		return 0, err
 	}
 	if ctx, err = s.ahead(ctx, a.UserID, r.Repo, from, source); err != nil {
@@ -192,11 +193,11 @@ func CanEdit(a repo.Actor, r *repo.Repo, p *Pull) bool {
 }
 
 func (s *Service) Edit(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, title, body, target string) error {
-	title, err := cleanTitle(title)
+	title, err := CleanTitle(title)
 	if err != nil {
 		return err
 	}
-	if body, err = cleanBody(body, false); err != nil {
+	if body, err = CleanBody(body, false); err != nil {
 		return err
 	}
 	return s.on(ctx, a, r, number, func(ctx context.Context, b *batch, p *Pull, stackID string) error {
@@ -251,7 +252,7 @@ type LineRef struct {
 
 // Comment adds a comment, on lines if at is set, or a reply to another.
 func (s *Service) Comment(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, body, replyTo string, at *LineRef) error {
-	body, err := cleanBody(body, true)
+	body, err := CleanBody(body, true)
 	if err != nil {
 		return err
 	}
@@ -281,7 +282,7 @@ func (s *Service) Comment(ctx context.Context, a repo.Actor, r *repo.Repo, numbe
 			if at.Old {
 				loc.Commit, loc.Side = rev.Base, "old"
 			}
-			if !shown(files, at) {
+			if !Shown(files, at) {
 				return fail.Invalid("You can only comment on lines that the diff shows.")
 			}
 			act.Revision, act.Location = rev.ID, loc
@@ -290,7 +291,8 @@ func (s *Service) Comment(ctx context.Context, a repo.Actor, r *repo.Repo, numbe
 	})
 }
 
-func shown(files []diff.File, at *LineRef) bool {
+// Shown tells whether a diff has some lines.
+func Shown(files []diff.File, at *LineRef) bool {
 	i := slices.IndexFunc(files, func(f diff.File) bool {
 		return at.Old && f.Status != "added" && f.Old == at.Path || !at.Old && f.Status != "deleted" && f.New == at.Path
 	})
@@ -307,7 +309,7 @@ func shown(files []diff.File, at *LineRef) bool {
 
 // EditComment replaces the text of a comment. Only its author can.
 func (s *Service) EditComment(ctx context.Context, a repo.Actor, r *repo.Repo, number int64, id, body string) error {
-	body, err := cleanBody(body, true)
+	body, err := CleanBody(body, true)
 	if err != nil {
 		return err
 	}
@@ -353,7 +355,7 @@ func (s *Service) Review(ctx context.Context, a repo.Actor, r *repo.Repo, number
 			return fail.Invalid("Bots cannot review. They can comment.")
 		}
 	}
-	body, err := cleanBody(body, false)
+	body, err := CleanBody(body, false)
 	if err != nil {
 		return err
 	}

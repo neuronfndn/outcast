@@ -29,6 +29,16 @@ type weave struct {
 	answer map[string]string
 	asked  map[string]int
 	feed   []any
+
+	fork      string // the DID of a fork by someone else
+	forkOwner string
+	tickets   map[int]*ticket
+
+	made   int      // records that were written
+	tokens []string // that were used
+	old    bool     // an older knot
+	twist  bool     // it stores other things than it was sent
+	no     string   // what it says to everything
 }
 
 func (w *weave) git(args ...string) string {
@@ -80,7 +90,7 @@ func (w *weave) manifest() map[string]any {
 }
 
 func startWeave(t *testing.T, owner string) *weave {
-	w := &weave{t: t, dir: t.TempDir(), owner: owner, repo: newDID(), answer: map[string]string{}, asked: map[string]int{}}
+	w := &weave{t: t, dir: t.TempDir(), owner: owner, repo: newDID(), fork: newDID(), tickets: map[int]*ticket{}, answer: map[string]string{}, asked: map[string]int{}}
 	w.git("init", "-q")
 	m := http.NewServeMux()
 	m.HandleFunc("GET /xrpc/{method}", func(out http.ResponseWriter, r *http.Request) {
@@ -102,6 +112,10 @@ func startWeave(t *testing.T, owner string) *weave {
 			w.serveGit(method, q, out, none, say)
 			return
 		}
+		if strings.HasPrefix(method, "temp.git.") {
+			w.serveWide(method, q, out, none, say)
+			return
+		}
 		switch method {
 		case "repo.getRepoByName":
 			if q.Get("owner") != w.owner || q.Get("name") != "kelp" {
@@ -118,6 +132,13 @@ func startWeave(t *testing.T, owner string) *weave {
 			}
 			say(map[string]any{"items": items, "total": len(items)})
 		case "repo.getReposByRepoDids":
+			if q.Get("dids") == w.fork {
+				v := w.manifest()
+				v["uri"] = "at://" + w.fork + "/org.tangled.repo.manifest/self"
+				v["value"].(map[string]any)["declaration"] = map[string]string{"name": "tide-pool", "owner": w.forkOwner}
+				say(map[string]any{"items": []any{v}})
+				return
+			}
 			say(map[string]any{"items": []any{w.manifest()}})
 		case "actor.getProfile":
 			if q.Get("actor") != "at://"+w.owner+"/org.tangled.actor.profile/self" {
@@ -132,9 +153,10 @@ func startWeave(t *testing.T, owner string) *weave {
 		case "feed.getTimeline":
 			say(map[string]any{"feed": w.feed})
 		default:
-			none(404)
+			w.servePulls(method, q, none, say)
 		}
 	})
+	m.HandleFunc("POST /xrpc/{method}", w.take)
 	w.Server = httptest.NewServer(m)
 	w.knot = strings.TrimPrefix(w.URL, "http://")
 	was := tangled.Index
@@ -217,17 +239,23 @@ func (w *weave) serveGit(method string, q url.Values, out http.ResponseWriter, n
 			h := strings.Fields(f[i])
 			old, new := f[i+1], f[i+1]
 			switch h[4][0] {
-			case 'A':
-				old = ""
-			case 'D':
-				new = ""
-			case 'R':
+			case 'R': // new and deleted files have a path on both sides
 				new = f[i+2]
 				i++
 			}
 			list = append(list, map[string]any{"lhsSrc": map[string]any{"path": old, "oid": h[2], "size": 10}, "rhsSrc": map[string]any{"path": new, "oid": h[3], "size": 10}, "hunks": []any{}})
 		}
 		say(map[string]any{"diffs": list})
+	case "git.getBranch":
+		if _, ok := run("rev-parse", "--verify", "-q", "refs/heads/"+q.Get("name")); !ok {
+			none(404)
+			return
+		}
+		v := log("refs/heads/"+q.Get("name"), 1)[0].(map[string]any)
+		v["name"], v["oid"] = q.Get("name"), v["hash"]
+		say(v)
+	case "git.getBlame":
+		w.serveBlame(q, none, say)
 	default:
 		none(404)
 	}
@@ -241,6 +269,7 @@ func startReef(t *testing.T) (c *cast, w *weave, p *provider, root, amy *browser
 	w, p = startWeave(t, sam), startProvider(t)
 	name("sam.reef.net", sam)
 	document(sam, "sam.reef.net", p.URL)
+	document(w.repo, "kelp.reef.net", w.URL)
 	w.commit("Plant kelp", map[string]string{"README.md": "# Kelp\n\nSee [the code](src/main.go). <script>alert(1)</script>\n", "src/main.go": "package main // forest\n", "src/deep/er/leaf.txt": "leaf\n"})
 	c = startCast(t, nearby)
 	root = c.admin()
@@ -293,7 +322,7 @@ func TestTangled(t *testing.T) {
 	}
 	amy.get(kelp).want(t, 200, "<title>sam.reef.net/kelp on Tangled")
 	home := amy.get(kelp).want(t, 200, "Move the forest", `href="`+kelp+`/tree/main/src/main.go"`, "https://tangled.org/sam.reef.net/kelp", "git@tangled.org:sam.reef.net/kelp", "Star on Tangled")
-	lacks(t, "the repo", home, "<script>alert", `/watch"`, `/fork"`, `/follow"`, "/pulls", "/releases", "/stacks")
+	lacks(t, "the repo", home, "<script>alert", `/watch"`, `/fork"`, `/follow"`, "/releases", "/stacks")
 	amy.get(kelp+"/tree/main/src/main.go").want(t, 200, "func main")
 	amy.get(kelp+"/tree/main/src").want(t, 200, "main.go")
 	amy.get(kelp+"/tree/tide/high/src/main.go").want(t, 200, "func main")
@@ -304,7 +333,7 @@ func TestTangled(t *testing.T) {
 	amy.get(kelp+"/commit/"+oid).want(t, 200, "Move the forest", "+func main() {}", "new.txt", "leaf.txt")
 	first := strings.TrimSpace(w.git("rev-parse", "HEAD~1"))
 	amy.get(kelp+"/commit/"+first).want(t, 200, "Plant kelp", "Open it on Tangled", "https://tangled.org/sam.reef.net/kelp/commit/"+first)
-	for _, bad := range []string{"/tree/main/nope", "/tree/nope", "/tree/main/..%2f..%2fetc", "/tree/main/src/main.go/x", "/commit/HEAD", "/commit/" + strings.Repeat("0", 40), "/commits/nope", "/commits/main?page=99", "/pulls", "/settings"} {
+	for _, bad := range []string{"/tree/main/nope", "/tree/nope", "/tree/main/..%2f..%2fetc", "/tree/main/src/main.go/x", "/commit/HEAD", "/commit/" + strings.Repeat("0", 40), "/commits/nope", "/commits/main?page=99", "/pulls/1", "/settings"} {
 		amy.get(kelp+bad).want(t, 404)
 	}
 	amy.get(samAt+"/none").want(t, 404)

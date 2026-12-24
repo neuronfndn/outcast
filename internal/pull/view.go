@@ -488,6 +488,7 @@ type Changes struct {
 	From     int // the older one of an interdiff, or 0
 	Files    []diff.File
 	Markers  []string // files where the interdiff contains conflict markers
+	Rebased  bool     // Files can also have changes of the target branch; only from Tangled
 	TooLarge bool
 	Threads  []Thread
 }
@@ -550,7 +551,7 @@ func (s *Service) changes(ctx context.Context, a repo.Actor, r *repo.Repo, numbe
 			return nil, err
 		}
 		if !t.Place.Outdated && !(from > 0 && t.Place.Old) { // the old side of an interdiff is not the base
-			t.Inline = shown(c.Files, &LineRef{Path: t.Place.Path, Old: t.Place.Old, Start: t.Place.Start, End: t.Place.End})
+			t.Inline = Shown(c.Files, &LineRef{Path: t.Place.Path, Old: t.Place.Old, Start: t.Place.Start, End: t.Place.End})
 		}
 		byID[it.ID] = len(c.Threads)
 		c.Threads = append(c.Threads, t)

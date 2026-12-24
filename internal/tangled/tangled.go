@@ -65,7 +65,8 @@ type Service struct {
 	mu    sync.Mutex
 	all   int
 	hosts map[string]*load
-	seen  time.Time // the newest event that was looked at
+	seen  time.Time        // the newest event that was looked at
+	turns map[string]int64 // of repos, see age
 }
 
 // load is what goes on with a server right now.
@@ -76,7 +77,7 @@ type load struct {
 
 func New(d *db.DB, st *settings.Store, log *slog.Logger, people *atproto.Service, networks []netip.Prefix) *Service {
 	return &Service{
-		db: d, settings: st, log: log, people: people, networks: networks, cache: cache.New(16 << 20), hosts: map[string]*load{},
+		db: d, settings: st, log: log, people: people, networks: networks, cache: cache.New(16 << 20), hosts: map[string]*load{}, turns: map[string]int64{},
 		client: &http.Client{Transport: netsafe.Transport(netsafe.Within(networks), nil), CheckRedirect: netsafe.Stay, Timeout: timeout},
 	}
 }

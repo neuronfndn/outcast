@@ -21,7 +21,9 @@ type PullPage struct {
 	Actor repo.Actor
 	Hook  string // address of the commit-msg hook
 
-	There string // address of the repo, if it is on another Cast
+	There   string // address of the repo, if it is on another Cast
+	CanTake bool   // the viewer could allow this Cast to take part on Tangled
+	Older   string // what leads to older ones in a list from Tangled
 
 	NoMute         bool // there is nothing to mute
 	Muted          bool // the viewer hears nothing more of it
@@ -141,6 +143,8 @@ func stateText(it pull.Item) string {
 		return "closed this: the change is no longer in the stack (dropped, or squashed into another)"
 	case it.State == pull.Closed:
 		return "closed this"
+	case it.State == pull.Merged: // on Tangled, which does not tell as what
+		return "merged this"
 	case it.Reason == "returned":
 		return "reopened this: the change is back in the stack"
 	}
@@ -228,7 +232,10 @@ func sourceName(v *pull.View) string {
 }
 
 func pullLine(p pull.Listed) string {
-	s := "#" + num(p.Number) + " by " + shortName(orDeleted(p.AuthorName)) + ", from " + p.Source + fromFork(p.SourceRepo)
+	s := "#" + num(p.Number) + " by " + shortName(orDeleted(p.AuthorName))
+	if p.Source != "" { // Tangled does not tell in a list
+		s += ", from " + p.Source + fromFork(p.SourceRepo)
+	}
 	if p.State != pull.Open {
 		s += ", " + p.State
 	}

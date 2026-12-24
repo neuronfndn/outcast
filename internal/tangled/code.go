@@ -26,12 +26,13 @@ type who struct {
 // wireCommit is a commit as knots describe it. The branch list and the others
 // have different names for its ID.
 type wireCommit struct {
-	Hash      string `json:"hash"`
-	OID       string `json:"oid"`
-	Name      string `json:"name"` // of the branch
-	Message   string `json:"message"`
-	Author    who    `json:"author"`
-	Committer *who   `json:"committer"`
+	Hash      string   `json:"hash"`
+	OID       string   `json:"oid"`
+	Name      string   `json:"name"` // of the branch
+	Message   string   `json:"message"`
+	Author    who      `json:"author"`
+	Committer *who     `json:"committer"`
+	Parents   []string `json:"parents"` // only the index tells
 }
 
 // commit has only what the pages need. ok is false if it cannot be shown.
@@ -46,7 +47,13 @@ func commit(c wireCommit) (gitobj.Commit, bool) {
 	if c.Committer == nil {
 		c.Committer = &c.Author
 	}
-	return gitobj.Commit{OID: oid, Message: strings.ToValidUTF8(c.Message, "\uFFFD"), Headers: []gitobj.Header{{Key: "author", Value: by(c.Author)}, {Key: "committer", Value: by(*c.Committer)}}}, true
+	g := gitobj.Commit{OID: oid, Message: strings.ToValidUTF8(c.Message, "\uFFFD"), Headers: []gitobj.Header{{Key: "author", Value: by(c.Author)}, {Key: "committer", Value: by(*c.Committer)}}}
+	for _, p := range first(c.Parents, 20) {
+		if oidRE.MatchString(p) {
+			g.Headers = append(g.Headers, gitobj.Header{Key: "parent", Value: p})
+		}
+	}
+	return g, true
 }
 
 // knot asks the server of a repo. What belongs to a commit never changes, so
@@ -300,7 +307,11 @@ func (s *Service) file(ctx context.Context, r *Repo, b browse.Branch, p string, 
 
 // blob is never nil without an error.
 func (s *Service) blob(ctx context.Context, r *Repo, oid, p string, most int64) ([]byte, error) {
-	at := r.knot + "/xrpc/org.tangled.git.getBlob?" + url.Values{"repo": {r.ID}, "ref": {oid}, "path": {p}}.Encode()
+	return s.blobFrom(ctx, r.knot+"/xrpc/org.tangled.git.getBlob", r.ID, oid, p, most)
+}
+
+func (s *Service) blobFrom(ctx context.Context, at, did, oid, p string, most int64) ([]byte, error) {
+	at += "?" + url.Values{"repo": {did}, "ref": {oid}, "path": {p}}.Encode()
 	return cache.Through(s.cache, at, func() ([]byte, int, error) {
 		b, err := s.fetch(ctx, at, most)
 		return b, len(b), err
@@ -400,68 +411,79 @@ func (s *Service) Commit(ctx context.Context, r *Repo, oid string) (*browse.Chan
 	}
 	x := &browse.Change{Commit: g}
 	before := oid + "~1"
-	d, err := knot[struct {
-		Diffs []struct {
-			Old side `json:"lhsSrc"`
-			New side `json:"rhsSrc"`
-		} `json:"diffs"`
-	}](ctx, s, r, "getDiff", url.Values{"base": {before}, "head": {oid}}, true)
+	d, err := knot[wireDiff](ctx, s, r, "getDiff", url.Values{"base": {before}, "head": {oid}}, true)
 	if missing(err) || err == errLarge { // the first commit has nothing to compare it to
 		x.TooLarge = true
 		return x, nil
 	} else if err != nil {
 		return nil, err
 	}
+	x.Files, x.TooLarge, err = makeDiff(d.Diffs, func(p pair) (a, b diff.Side, err error) {
+		if a, err = s.side(ctx, r, before, p.Old); err == nil {
+			b, err = s.side(ctx, r, oid, p.New)
+		}
+		return a, b, err
+	})
+	x.Count()
+	return x, err
+}
+
+// pair is a file before and after, as an answer tells it.
+type pair struct {
+	Old side `json:"lhsSrc"`
+	New side `json:"rhsSrc"`
+}
+
+type wireDiff struct {
+	Diffs []pair `json:"diffs"`
+}
+
+// makeDiff gets both versions of each file and compares them, unless that is
+// too much.
+func makeDiff(list []pair, load func(pair) (a, b diff.Side, err error)) (files []diff.File, large bool, err error) {
 	all := int64(0)
-	for _, f := range d.Diffs {
+	for _, f := range list {
 		for _, e := range []side{f.Old, f.New} {
 			if !e.Binary {
 				all += max(e.Size, 0)
 			}
 			if e.Path != "" && !clean.Branch(e.Path) || !e.Binary && e.Size > maxSide {
-				x.TooLarge = true
+				large = true
 			}
 		}
 	}
-	if x.TooLarge = x.TooLarge || len(d.Diffs) > maxChanged || all > maxSides; x.TooLarge {
-		return x, nil
+	if large || len(list) > maxChanged || all > maxSides {
+		return nil, true, nil
 	}
-	x.Files = make([]diff.File, len(d.Diffs))
-	err = each(len(d.Diffs), 3, func(i int) error {
-		f := d.Diffs[i]
-		old, err := s.side(ctx, r, before, f.Old)
-		if err != nil {
-			return err
+	files = make([]diff.File, len(list))
+	err = each(len(list), 3, func(i int) error {
+		a, b, err := load(list[i])
+		if err == nil {
+			files[i] = diff.Make(a, b)
 		}
-		new, err := s.side(ctx, r, oid, f.New)
-		if err != nil {
-			return err
-		}
-		x.Files[i] = diff.Make(old, new)
-		return nil
+		return err
 	})
 	if err == errLarge {
-		x.TooLarge, x.Files = true, nil
-		return x, nil
+		return nil, true, nil
 	} else if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	x.Files = slices.DeleteFunc(x.Files, func(f diff.File) bool { return f.New == "" })
-	for _, f := range x.Files {
-		x.Added, x.Removed = x.Added+f.Added, x.Removed+f.Removed
-	}
-	return x, nil
+	return slices.DeleteFunc(files, func(f diff.File) bool { return f.New == "" }), false, nil
 }
 
 func (s *Service) side(ctx context.Context, r *Repo, ref string, e side) (diff.Side, error) {
+	return s.sideFrom(ctx, r.knot+"/xrpc/org.tangled.git.getBlob", r.ID, ref, e)
+}
+
+func (s *Service) sideFrom(ctx context.Context, at, did, ref string, e side) (diff.Side, error) {
 	switch {
-	case e.Path == "": // it is new, or gone
+	case e.Path == "" || e.OID != "" && strings.Trim(e.OID, "0") == "": // it is new, or gone
 		return diff.Side{}, nil
 	case e.Binary:
 		return diff.Side{Path: e.Path, Data: append([]byte{0}, e.OID...)}, nil
 	case e.Module:
 		return diff.Side{Path: e.Path, Data: []byte("Subproject commit " + clean.Line(e.OID, 64) + "\n")}, nil
 	}
-	data, err := s.blob(ctx, r, ref, e.Path, maxSide)
+	data, err := s.blobFrom(ctx, at, did, ref, e.Path, maxSide)
 	return diff.Side{Path: e.Path, Data: data}, err
 }

@@ -320,6 +320,9 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Allowed, err = s.Atproto.Allowed(c.ctx(), uid); err != nil {
 		return err
 	}
+	if v.Takes, err = s.Atproto.Takes(c.ctx(), uid); err != nil {
+		return err
+	}
 	return s.render(c, "Settings", ui.SettingsPage(v))
 }
 

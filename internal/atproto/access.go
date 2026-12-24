@@ -11,7 +11,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,12 +28,26 @@ const (
 	Follow = "org.tangled.graph.follow"
 	Vouch  = "org.tangled.graph.vouch"
 	Star   = "org.tangled.feed.star"
+	Attest = "org.tangled.graph.attestation" // that something in a repo is by them
+	Fork   = "org.tangled.repo.declaration"  // that a repo is theirs
 )
 
 var collections = []string{Follow, Vouch, Star}
 
 // wide is the scope that covers them.
 var wide = scope + " repo:" + strings.Join(collections, " repo:")
+
+// more is only asked for when someone wants to take part in push requests on
+// Tangled. Those are in the account of the repo, not in theirs, so this Cast
+// gets tokens from their server that let it do single things there.
+var (
+	more  = []string{Attest, Fork}
+	calls = []string{
+		"com.atproto.repo.createRecord", "com.atproto.repo.putRecord", "com.atproto.repo.deleteRecord",
+		"org.tangled.repo.createRepo", "org.tangled.repo.deleteRepo", "org.tangled.review.submitPatch", "org.tangled.git.receivePack",
+	}
+	widest = wide + " repo:" + strings.Join(more, " repo:") + " rpc:" + strings.Join(calls, "?aud=* rpc:") + "?aud=*"
+)
 
 // ErrNoAccess means that someone did not allow this Cast to write to their
 // account, or took that back.
@@ -49,6 +65,7 @@ type access struct {
 	Access  string    `json:"access"`
 	Refresh string    `json:"refresh"`
 	Until   time.Time `json:"until"`
+	Take    bool      `json:"take"` // it covers push requests, too
 }
 
 func (a *access) prover() (*prover, error) {
@@ -112,6 +129,15 @@ func (l *Locks) Lock(ctx context.Context, user string) (unlock func(), err error
 // Allowed tells whether this Cast can write to the account of someone.
 func (s *Service) Allowed(ctx context.Context, userID string) (bool, error) {
 	return s.db.Read().HasAtprotoAccess(ctx, userID)
+}
+
+// Takes tells whether this Cast can also take part in push requests for someone.
+func (s *Service) Takes(ctx context.Context, userID string) (bool, error) {
+	_, a, err := s.load(ctx, userID)
+	if errors.Is(err, ErrNoAccess) {
+		return false, nil
+	}
+	return err == nil && a.Take, err
 }
 
 func (s *Service) load(ctx context.Context, userID string) (did string, a *access, err error) {
@@ -187,7 +213,7 @@ func (s *Service) giveBack(ctx context.Context, p *prover, issuer, at, token str
 func (s *Service) refresh(ctx context.Context, userID, did string, a *access, p *prover) error {
 	ctx = context.WithoutCancel(ctx)
 	v, err := s.post(ctx, p, a.Issuer, a.Token, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {a.Refresh}})
-	if errors.Is(err, errNone) || err == nil && (v.Subject != did || !covers(v.Scope) || !a.take(v)) {
+	if errors.Is(err, errNone) || err == nil && (v.Subject != did || !covers(v.Scope, a.scope()) || !a.take(v)) {
 		return errors.Join(ErrNoAccess, s.forget(ctx, userID))
 	} else if err != nil {
 		return say(err, "")
@@ -212,14 +238,54 @@ func (a *access) take(v *answer) bool {
 	return true
 }
 
-// covers tells whether a scope allows all that this Cast asks for.
-func covers(got string) bool {
-	have := strings.Fields(got)
-	return !slices.ContainsFunc(strings.Fields(wide), func(want string) bool { return !slices.Contains(have, want) })
+func (a *access) scope() string {
+	if a.Take {
+		return widest
+	}
+	return wide
+}
+
+// covers tells whether a scope allows all that this Cast asked for.
+func covers(got, asked string) bool {
+	have := strings.Fields(strings.ReplaceAll(got, "%2A", "*"))
+	return !slices.ContainsFunc(strings.Fields(asked), func(want string) bool { return !slices.Contains(have, want) })
 }
 
 // call sends one request to the server of an account, as its owner.
 func (s *Service) call(ctx context.Context, userID, method string, in func(did string) map[string]any, out any) error {
+	return s.ask(ctx, userID, method, nil, in, out)
+}
+
+// Token is a proof for another server that a request is from someone here. It
+// is good for one method there, and only for some minutes.
+func (s *Service) Token(ctx context.Context, userID, audience, method string) (string, error) {
+	if !slices.Contains(calls, method) {
+		return "", errors.New("not something that a Cast does")
+	}
+	if ok, err := s.Takes(ctx, userID); err != nil {
+		return "", err
+	} else if !ok {
+		return "", ErrNoAccess
+	}
+	var out struct {
+		Token string `json:"token"`
+	}
+	q := url.Values{"aud": {audience}, "lxm": {method}, "exp": {strconv.FormatInt(time.Now().Add(tokenLasts).Unix(), 10)}}
+	if err := s.ask(ctx, userID, "com.atproto.server.getServiceAuth", q, nil, &out); err != nil {
+		return "", err
+	}
+	if len(out.Token) > 8000 || !tokenRE.MatchString(out.Token) {
+		return "", errRefused
+	}
+	return out.Token, nil
+}
+
+const tokenLasts = 5 * time.Minute
+
+var tokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+
+// ask gets something if there is no in.
+func (s *Service) ask(ctx context.Context, userID, method string, q url.Values, in func(did string) map[string]any, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	unlock, err := s.locks.Lock(ctx, userID)
@@ -235,9 +301,11 @@ func (s *Service) call(ctx context.Context, userID, method string, in func(did s
 	if err != nil {
 		return err
 	}
-	body, err := json.Marshal(in(did))
-	if err != nil {
-		return err
+	var body []byte
+	if in != nil {
+		if body, err = json.Marshal(in(did)); err != nil {
+			return err
+		}
 	}
 	renewed := false
 	renew := func() error {
@@ -252,7 +320,7 @@ func (s *Service) call(ctx context.Context, userID, method string, in func(did s
 	}
 	at := a.Server + "/xrpc/" + method
 	for nonces := 0; ; {
-		status, code, data, err := s.send(ctx, p, a, at, body)
+		status, code, data, err := s.send(ctx, p, a, at, q, body)
 		switch {
 		case err != nil:
 			return say(err, "")
@@ -277,17 +345,26 @@ func (s *Service) call(ctx context.Context, userID, method string, in func(did s
 	}
 }
 
-func (s *Service) send(ctx context.Context, p *prover, a *access, at string, body []byte) (status int, code string, data []byte, err error) {
+func (s *Service) send(ctx context.Context, p *prover, a *access, at string, q url.Values, body []byte) (status int, code string, data []byte, err error) {
 	sum := sha256.Sum256([]byte(a.Access))
-	proof, err := p.proof(http.MethodPost, at, map[string]any{"ath": b64(sum[:])})
+	verb := http.MethodPost
+	if body == nil {
+		verb = http.MethodGet
+	}
+	proof, err := p.proof(verb, at, map[string]any{"ath": b64(sum[:])})
 	if err != nil {
 		return 0, "", nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, at, bytes.NewReader(body))
+	if len(q) > 0 {
+		at += "?" + q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, verb, at, bytes.NewReader(body))
 	if err != nil {
 		return 0, "", nil, errNone
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("User-Agent", "Outcast")
 	req.Header.Set("Authorization", "DPoP "+a.Access)
 	req.Header.Set("DPoP", proof)
@@ -308,7 +385,9 @@ func (s *Service) send(ctx context.Context, p *prover, a *access, at string, bod
 	return res.StatusCode, v.Error, data, nil
 }
 
-func known(collection string) bool { return slices.Contains(collections, collection) }
+func known(collection string) bool {
+	return slices.Contains(collections, collection) || slices.Contains(more, collection)
+}
 
 // Put writes a record with a key, over the one that may be there.
 func (s *Service) Put(ctx context.Context, userID, collection, key string, record map[string]any) error {

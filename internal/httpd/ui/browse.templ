@@ -66,8 +66,8 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 				<nav class="tabs" aria-label="Repo">
 					@tab(n, TabCode, "", "code", "Code")
 					@tab(n, TabBranches, "/branches", "branch", "Branches")
+					@tab(n, TabPulls, "/pulls", "push", "Push Requests")
 					if !onTangled(n.Repo) {
-						@tab(n, TabPulls, "/pulls", "push", "Push Requests")
 						@tab(n, TabStacks, "/stacks", "stack", "Stacks")
 						@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
 					}
@@ -381,7 +381,7 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, 
 				} else {
 					@fileView(r, v, f, "", view != "blame", "Code")
 				}
-				if !v.Folder && !onTangled(r) {
+				if !v.Folder {
 					@fileView(r, v, f, "blame", view == "blame", "Blame")
 				}
 			</nav>

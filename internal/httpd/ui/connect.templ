@@ -25,6 +25,9 @@ templ connectWants(w atproto.Want) {
 	if w.Write {
 		<input type="hidden" name="write" value="1"/>
 	}
+	if w.Take {
+		<input type="hidden" name="take" value="1"/>
+	}
 	if w.Back != "" {
 		<input type="hidden" name="back" value={ w.Back }/>
 	}
@@ -48,7 +51,9 @@ templ ConnectForm(name, problem string, w atproto.Want) {
 	</form>
 	<p class="link-legal">
 		By connecting, you confirm that this account is yours and that your profile here may show it. { site(ctx).Name } keeps a copy of its name and picture until you unlink it. It never sees your password and cannot post for you.
-		if w.Write {
+		if w.Take {
+			@takeTerms()
+		} else if w.Write {
 			When you follow, star or vouch on Tangled, it writes that to your account, where everyone can see it.
 		} else {
 			Tangled and other AT Protocol accounts work too.
@@ -58,21 +63,33 @@ templ ConnectForm(name, problem string, w atproto.Want) {
 
 // ConnectAllow asks for more than the link that someone already has.
 templ ConnectAllow(a *atproto.Account, problem string, w atproto.Want) {
-	<h1 class="h2">Follow, star and vouch on Tangled</h1>
+	<h1 class="h2">
+		if w.Take {
+			Take part in push requests on Tangled
+		} else {
+			Follow, star and vouch on Tangled
+		}
+	</h1>
 	@linkedPerson(a)
 	<form method="post" action="/-/connect" data-looking="Finding your account…">
-		<input type="hidden" name="write" value="1"/>
-		if w.Back != "" {
-			<input type="hidden" name="back" value={ w.Back }/>
-		}
+		@connectWants(atproto.Want{Write: true, Take: w.Take, Back: w.Back})
 		if problem != "" {
 			<p class="is-warning" role="alert">{ problem }</p>
 		}
 		<button class="btn btn-active btn-block">Allow</button>
 	</form>
 	<p class="link-legal">
-		{ site(ctx).Name } writes these to your account, where everyone can see them. It cannot post for you, and you can take this back in your settings.
+		if w.Take {
+			@takeTerms()
+		} else {
+			{ site(ctx).Name } writes these to your account, where everyone can see them.
+		}
+		It cannot post for you, and you can take this back in your settings.
 	</p>
+}
+
+templ takeTerms() {
+	What you write in push requests goes to Tangled in your name, and so do your follows, stars and vouches. Everyone can see it. When you open a push request, { site(ctx).Name } makes a fork in your account there and pushes your branch to it.
 }
 
 // ConnectLeaving is shown for the moment until the browser is at an account

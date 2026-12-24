@@ -68,10 +68,20 @@ templ someone(name string) {
 // takePart leads to the page on the other Cast, for those that do not let
 // people take part from here.
 templ takePart(pg PullPage, v *pull.View) {
-	<p>
-		<a class="btn" href={ templ.URL(pg.There + "/pulls/" + num(v.Number)) } rel="noopener noreferrer">
+	<p class="actions">
+		if pg.CanTake {
+			<a class="btn btn-active" href={ templ.URL(AskToTake(string(pg.url(v.Number, "")))) }>
+				@icon("comment")
+				Take part from here
+			</a>
+		}
+		<a class={ templ.KV("btn", !pg.CanTake), templ.KV("btn-flat", pg.CanTake) } href={ templ.URL(pg.There + "/pulls/" + num(v.Number)) } rel="noopener noreferrer">
 			@icon("globe")
-			Take part on { pg.Repo.Cast }
+			if pg.CanTake {
+				Open on { pg.Repo.Cast }
+			} else {
+				Take part on { pg.Repo.Cast }
+			}
 		</a>
 	</p>
 }

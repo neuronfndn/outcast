@@ -139,7 +139,7 @@ func startProvider(t *testing.T) *provider {
 	})
 	m.HandleFunc("POST /par", p.form(func(w http.ResponseWriter, f url.Values, key string) {
 		meta := p.client(f.Get("client_id"))
-		if meta == nil || f.Get("redirect_uri") != meta["redirect_uris"].([]any)[0] || f.Get("scope") != "atproto" && f.Get("scope") != wideScope || f.Get("response_type") != "code" || f.Get("code_challenge_method") != "S256" || len(f.Get("code_challenge")) != 43 || len(f.Get("state")) < 32 {
+		if meta == nil || f.Get("redirect_uri") != meta["redirect_uris"].([]any)[0] || f.Get("scope") != "atproto" && f.Get("scope") != wideScope && f.Get("scope") != widestScope || f.Get("response_type") != "code" || f.Get("code_challenge_method") != "S256" || len(f.Get("code_challenge")) != 43 || len(f.Get("state")) < 32 {
 			p.json(w, 400, map[string]any{"error": "invalid_request", "error_description": f.Encode()})
 			return
 		}
@@ -187,7 +187,7 @@ func (p *provider) client(id string) (v map[string]any) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") || json.NewDecoder(res.Body).Decode(&v) != nil ||
-		v["client_id"] != id || v["dpop_bound_access_tokens"] != true || v["scope"] != wideScope || v["token_endpoint_auth_method"] != "private_key_jwt" {
+		v["client_id"] != id || v["dpop_bound_access_tokens"] != true || v["scope"] != widestScope || v["token_endpoint_auth_method"] != "private_key_jwt" {
 		return nil
 	}
 	return v

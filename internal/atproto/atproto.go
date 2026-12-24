@@ -101,7 +101,7 @@ func (s *Service) Available() bool {
 func (s *Service) Metadata(name string) map[string]any {
 	return map[string]any{
 		"client_id": s.clientID, "client_name": name, "client_uri": s.self.String(), "application_type": "web",
-		"redirect_uris": []string{s.callback}, "scope": wide, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"},
+		"redirect_uris": []string{s.callback}, "scope": widest, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"},
 		"token_endpoint_auth_method": "private_key_jwt", "token_endpoint_auth_signing_alg": "ES256", "jwks": map[string]any{"keys": []any{s.keys.jwk()}}, "dpop_bound_access_tokens": true,
 	}
 }
@@ -142,6 +142,7 @@ func say(err error, none string) error {
 // Want is what someone who links an account wants besides.
 type Want struct {
 	Write bool   // let this Cast follow, star and vouch on Tangled
+	Take  bool   // and take part in push requests there; not without Write
 	Back  string // the page to return to
 }
 
@@ -238,7 +239,10 @@ func (s *Service) take(userID, state string) *attempt {
 	return a
 }
 
-const errNarrow = fail.Invalid("Your account is linked, but its server did not allow this Cast to follow, star and vouch for you.")
+const (
+	errNarrow   = fail.Invalid("Your account is linked, but its server did not allow this Cast to follow, star and vouch for you.")
+	errNarrower = fail.Invalid("The server of your account did not allow this Cast to take part in push requests for you.")
+)
 
 // Finish reads the answer that the browser brought from the provider. It
 // returns what they wanted, also with an error.
@@ -276,6 +280,14 @@ func (s *Service) Finish(ctx context.Context, userID string, get func(string) st
 		return want, err
 	}
 	defer unlock()
+	var before *access // that this replaces
+	if sealed != nil {
+		if of, a, err := s.load(ctx, userID); err == nil && of == did {
+			before = a
+		} else if err != nil && !errors.Is(err, ErrNoAccess) {
+			return want, err
+		}
+	}
 	err = s.db.Tx(ctx, func(q *dbq.Queries) error {
 		old, err := Of(ctx, q, userID)
 		if err != nil {
@@ -300,7 +312,14 @@ func (s *Service) Finish(ctx context.Context, userID string, get func(string) st
 		}
 		return want, err
 	}
-	if a.want.Write && got == nil {
+	if before != nil {
+		if p, err := before.prover(); err == nil {
+			s.giveBack(ctx, p, before.Issuer, before.Revoke, before.Refresh)
+		}
+	}
+	if a.want.Take && got == nil {
+		return want, errNarrower
+	} else if a.want.Write && got == nil {
 		return want, errNarrow
 	}
 	return want, nil

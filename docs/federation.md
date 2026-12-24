@@ -184,6 +184,12 @@ someone chooses to search there. News comes from its public feed every five minu
 the Cast picks what its people follow by itself, so Tangled does not learn whom that is.
 Names are the handles of people; if one changes, its pages move along.
 
+**How taking part on Tangled works.** Push requests and comments are in the account of the
+repo, on its knot. For each one, your Cast asks your account server for a token that is
+good for one kind of change on that knot and for five minutes. The repo itself has to name
+the same knot as the index does, or no token is sent. Your account then gets a note that
+the comment is yours, but only when the knot stored exactly what you wrote.
+
 Follows, stars and vouches that someone makes on Tangled itself are copied here too. When
 someone has denounced a person there, a vouch here does not replace it.
 
@@ -211,7 +217,8 @@ those of Tangled, so that they translate one to one.
 1. Look at repos and people of other Casts, bookmark and search them. **Done.**
 2. Follow and vouch. **Done.**
 3. Comment, review, fork and open push requests. **Done.**
-4. Tangled: connect an account, look, follow, vouch and star. **Done.** Then taking part.
+4. Tangled: connect an account, look, follow, vouch and star. **Done**, and so is reading
+   push requests, blame, and commenting. Then opening push requests.
 5. Radicle, to look. Then following from Mastodon.
 
 Signing in on another Cast with your home account can come later as an extra, for
