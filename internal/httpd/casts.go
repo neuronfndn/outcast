@@ -13,6 +13,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/casts"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -54,6 +55,9 @@ func (s *Server) castRoutes(m *http.ServeMux) {
 	at("POST /{owner}/{repo}/pulls", s.castPullOpen)
 	at("POST /{owner}/{repo}/pulls/{number}/{action}", s.castPullAction)
 	at("GET /{owner}/{repo}/stacks", s.castStacks)
+	at("GET /{owner}/{repo}/search", s.castSearch)
+	at("GET /{owner}/{repo}/security", s.castSecurity)
+	at("GET /{owner}/{repo}/security/{id}", s.castAdvisory)
 	at("GET /{owner}/{repo}/fork", s.castForkNew)
 	at("POST /{owner}/{repo}/fork", s.castForkCreate)
 	at("GET /{owner}/{repo}/releases", s.castReleases)
@@ -129,6 +133,12 @@ func (s *Server) castFiles(c *reqCtx, r *casts.Repo) error {
 	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || view == "code") {
 		s.allowInlineStyles(c)
 	}
+	var blame []browse.Blamed
+	if view == "blame" {
+		if blame, err = s.Casts.Blame(c.ctx(), r, v); err != nil {
+			return err
+		}
+	}
 	nav.Fill, nav.Branch = true, v.Branch.Name
 	latest := ui.Latest{Commit: v.Tip, Checks: checks}
 	latest.By.Name = v.Tip.AuthorName()
@@ -136,7 +146,32 @@ func (s *Server) castFiles(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, nav, title, ui.RepoCode(r.Repo, followed, v, latest, view, nil))
+	return s.renderCast(c, r, nav, title, ui.RepoCode(r.Repo, followed, v, latest, view, blame))
+}
+
+func (s *Server) castSearch(c *reqCtx, r *casts.Repo) error {
+	q := c.r.URL.Query()
+	f, err := s.Casts.SearchCode(c.ctx(), r, q.Get("branch"), q.Get("q"))
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, "Search · "+ui.Plain(r.Path()), ui.RepoSearch(r.Repo, f))
+}
+
+func (s *Server) castSecurity(c *reqCtx, r *casts.Repo) error {
+	l, err := s.Casts.Advisories(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabSecurity}, "Security · "+ui.Plain(r.Path()), ui.AdvisoryList(r.Repo, l, nil, nil, r.URL))
+}
+
+func (s *Server) castAdvisory(c *reqCtx, r *casts.Repo) error {
+	v, err := s.Casts.Advisory(c.ctx(), r, c.r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabSecurity}, v.Title, ui.AdvisoryShow(r.Repo, v, repo.Actor{}, "", r.URL))
 }
 
 func (s *Server) castCommits(c *reqCtx, r *casts.Repo) error {

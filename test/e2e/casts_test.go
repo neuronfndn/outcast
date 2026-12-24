@@ -56,7 +56,7 @@ func TestOtherCasts(t *testing.T) {
 	}
 
 	home := amy.get(kelp).want(t, 200, "Plant kelp", `href="`+kelp+`/tree/main/src/main.go"`, "Open on "+b.host(), "tide", b.url+"/sam/kelp.git", `aria-label="Bookmark"`)
-	lacks(t, "the repo page", home, "<script>alert", `/watch"`, "/security")
+	lacks(t, "the repo page", home, "<script>alert", `/watch"`)
 	named := func(p page) {
 		t.Helper()
 		p.want(t, 200, `<span class="origin" title="On `+b.host()+`">`, "<title>")
@@ -79,6 +79,31 @@ func TestOtherCasts(t *testing.T) {
 	amy.get(kelp+"/pulls/1/files").want(t, 200, "src/tide.go")
 	amy.get(kelp+"/releases").want(t, 200, "No releases yet")
 	amy.get(at+"/empty").want(t, 200, "Nobody has pushed")
+
+	// Code is found and blamed as at home.
+	amy.get(kelp+"/search?q=forest").want(t, 200, "main.go", kelp+"/tree/main/src/main.go?view=code&amp;line=1")
+	amy.get(kelp+"/search?q=tide&branch=tide").want(t, 200, "src/tide.go")
+	amy.get(kelp+"/search?q=tide&branch=none").want(t, 404)
+	amy.get(kelp+"/search?q=x").want(t, 422, "at least 2")
+	amy.get(at+"/empty/search").want(t, 200)
+	amy.get(kelp+"/tree/main/src/main.go?view=blame").want(t, 200, "Plant kelp", `class="blame"`)
+	amy.get(kelp+"/tree/main/src?view=blame").want(t, 404)
+
+	// Of security reports, only published ones leave b.
+	sec := "/sam/kelp/security"
+	hole := sam.post(sec, "title", "Leaky net", "details", "Fish **escape**", "severity", "high", "ecosystem", "npm", "package", "kelp", "affected", "<1.5.0", "patched", "1.5.0").want(t, 200).path
+	quiet := sam.post(sec, "title", "Quiet hole", "details", "x", "severity", "low").want(t, 200).path
+	amy.get(at+"/empty/security").want(t, 200, "None published", b.url+"/sam/empty/security/new")
+	sam.post(hole+"/publish").want(t, 200)
+	lacks(t, "advisories", amy.get(kelp+"/security").want(t, 200, "Leaky net"), "Quiet")
+	amy.get(at+"/kelp"+strings.TrimPrefix(hole, "/sam/kelp")).want(t, 200, "<strong>escape</strong>", "High", "1.5.0")
+	amy.get(at+"/kelp"+strings.TrimPrefix(quiet, "/sam/kelp")).want(t, 404)
+	token := sam.newToken("repo:write")
+	req, _ := http.NewRequest("GET", b.url+"/-/api/v1/repos/sam/kelp/advisories/"+strings.TrimPrefix(quiet, sec+"/"), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 404 {
+		t.Errorf("the API shows a private report: %v %v", res, err)
+	}
 	who := amy.get(at).want(t, 200, "Diver", "they/them", "github.com/sam", "underwater", `href="`+kelp+`"`)
 	lacks(t, "the profile", who, "secretkelp", "/-/distrust/")
 
@@ -225,6 +250,7 @@ func TestHostileCast(t *testing.T) {
 		"timeline": []m{{"id": evil, "type": "comment", "author": "sam", "body": "bad id"}, {"id": "a1", "type": "comment", "author": evil, "body": evil + " [x](javascript:alert(1)) ![x](https://pictures.example/x.png)", "revision": 99, "on": place},
 			{"id": "a2", "type": "comment", "author": "sam@" + c.host(), "body": "loop", "reply_to": "a2"}, {"id": "a3", "type": "review", "author": "sam", "verdict": evil}, {"id": "a4", "type": "merge", "author": "sam"},
 			{"id": "a5", "type": "state", "author": "sam", "state": evil, "reason": evil}, {"id": "a6", "type": evil}, {"id": "a7", "type": "assign", "author": "sam", "added": []string{evil, "sam"}}, {"id": "a8", "type": "edit", "revision": -7}}}
+	hole := m{"id": "h1", "title": evil, "details": evil + " [x](javascript:alert(1))", "state": evil, "severity": evil, "cvss": evil, "cve": evil, "reporter": evil, "introduced": "--all", "fixed": "x", "published_at": "2026-01-01T00:00:00Z", "products": []m{{"ecosystem": evil, "package": evil, "affected": evil, "patched": evil}}}
 	hostile := func(change m) m {
 		p := m{"number": 1, "title": evil, "body": evil, "state": "open", "author": evil, "fork": evil + "/x", "base": oid, "head": oid, "target": evil, "source": evil, "conflicts": []string{evil}, "missing": []string{evil}, "commits": []m{commit}, "checks": []m{{"name": evil, "state": evil, "url": "javascript:alert(1)"}}, "view": view}
 		for k, v := range change {
@@ -241,6 +267,14 @@ func TestHostileCast(t *testing.T) {
 		"/repos/sam/a/pulls":                      m{"pulls": []m{{"number": 1, "title": evil, "state": evil, "author": evil}, {"number": -1, "title": "negative"}}},
 		"/repos/sam/a/stacks":                     m{"stacks": []m{{"target": evil, "source": evil, "author": evil, "updated_at": evil, "pulls": view["rows"]}, {}}},
 		"/repos/sam/a/pulls/1":                    hostile(nil),
+		"/repos/sam/a/search":                     m{"branch": "main", "branches": []string{evil, "../x"}, "files": []string{"../x", evil}, "code": []m{{"path": evil, "lines": []m{{"line": -1, "text": evil}, {"line": 2, "text": evil}}}, {"path": "/etc/x", "lines": []m{{"line": 1}}}}},
+		"/repos/sam/a/advisories":                 m{"advisories": []m{{"id": "../x", "title": evil, "published_at": "2026-01-01T00:00:00Z"}, hole, {}}},
+		"/repos/sam/a/advisories/h1":              hole,
+		"/repos/sam/a/advisories/h2":              hole,
+		"/repos/sam/a/files/main/ok":              files("kind", "file", "path", "ok", "text", "one\ntwo\n"),
+		"/repos/sam/a/blame/main/ok":              m{"parts": []m{{"commit": oid, "start": 1, "lines": 2, "author": evil, "subject": evil}}},
+		"/repos/sam/a/files/main/odd":             files("kind", "file", "path", "odd", "text", "one\ntwo\n"),
+		"/repos/sam/a/blame/main/odd":             m{"parts": []m{{"commit": oid, "start": 1, "lines": 1 << 40}}},
 		"/repos/sam/a/pulls/3":                    hostile(m{"number": 3, "head": "--all"}),
 		"/repos/sam/a/pulls/4":                    hostile(m{"number": 4, "view": m{}}),
 		"/repos/sam/a/pulls/5":                    hostile(m{"number": 6}),
@@ -266,7 +300,7 @@ func TestHostileCast(t *testing.T) {
 	}
 	answers.Store(all)
 
-	for _, path := range []string{"", "/a", "/a/branches", "/a/commits/main", "/a/commit/" + oid, "/a/pulls", "/a/pulls/1", "/a/pulls/2", "/a/pulls/1/files", "/a/pulls/1/commits/" + oid, "/a/stacks", "/a/releases", "/a/releases/v1", "/a/releases/v3"} {
+	for _, path := range []string{"", "/a", "/a/branches", "/a/commits/main", "/a/commit/" + oid, "/a/pulls", "/a/pulls/1", "/a/pulls/2", "/a/pulls/1/files", "/a/pulls/1/commits/" + oid, "/a/stacks", "/a/search?q=xx", "/a/security", "/a/security/h1", "/a/tree/main/ok?view=blame", "/a/releases", "/a/releases/v1", "/a/releases/v3"} {
 		p := root.get(at+path).want(t, 200)
 		lacks(t, path, p, "<script>alert", `href="javascript:`, "onerror=alert", "tracker.example", "ProxyCommand", "/etc/x", "../", "\u202e", `src="http`)
 	}
@@ -275,6 +309,9 @@ func TestHostileCast(t *testing.T) {
 	for i := range 7 {
 		root.get(fmt.Sprint(at, "/bad", i)).want(t, 422, "does not answer")
 	}
+	root.get(at+"/a/security/h2").want(t, 422, "does not answer")
+	root.get(at+"/a/tree/main/odd?view=blame").want(t, 422, "does not answer")
+	root.get(at+"/b/stacks").want(t, 404)
 	for i := range 3 {
 		root.get(fmt.Sprint(at, "/a/pulls/", i+3)).want(t, 422, "does not answer")
 	}

@@ -1,8 +1,7 @@
 # Federation
 
-**Built so far:** looking, bookmarking, searching, following and vouching, on other
-Casts and on Tangled. These are steps 1, 2 and most of 4 of the [order](#order).
-Everything else on this page is a plan.
+**Built so far:** everything between Casts, and on Tangled looking, searching, starring,
+following and vouching. These are steps 1 to 3 and most of 4 of the [order](#order).
 
 Your own Cast is where you see everything. You open repos and people of other Casts
 there, in the same pages, with your own account. You never sign in anywhere else.
@@ -16,7 +15,8 @@ Typing only `kelp` finds it as well, once your Cast knows `b.example`.
 
 | | |
 |---|---|
-| **Look** | Code, commits, branches, push requests, releases, profiles |
+| **Look** | Code, blame, commits, branches, push requests, stacks, releases, published security advisories, profiles |
+| **Search** | Repos and people, and the code of one repo |
 | **Bookmark** | Next to your other bookmarks |
 | **Follow** | People and repos. What they do shows up on your home page |
 | **Vouch** | For people anywhere. It shows on their profile, with your Cast's name |
@@ -25,6 +25,10 @@ Typing only `kelp` finds it as well, once your Cast knows `b.example`.
 | **Open a push request** | From your fork to their repo |
 
 Answers, mentions and merges arrive in your normal inbox.
+
+Owners decide per repo whether people from other Casts may take part. It is on at first,
+under **Other Casts** in the settings of the repo. There they can also block one person
+or a whole Cast, from all of their repos at once.
 
 ## How it works
 
@@ -47,16 +51,19 @@ in it and who may do what. This is what keeps two servers from disagreeing.
   the other one does not answer. Taking a vouch back works the same way.
 - **Doing something:** your Cast sends a signed note, such as "amy comments this on
   push request 5". The other Cast checks the signature and its own rules, and says yes
-  or no right away. If it cannot be reached, you keep your text and can try again.
-- **Push requests:** the note says where your fork is. The other Cast fetches the
-  commits from it, like an import, and keeps its own copy of them.
+  or no right away. If it cannot be reached, nothing is written and you can try again.
+- **Push requests:** the note says where your fork is. The other Cast asks yours which
+  commit the branch is at, fetches the commits like an import, and keeps its own copy of
+  them. When you push to the branch again, your Cast tells it so.
+- **News:** the other Cast sends a note about answers, reviews and merges to the Casts of
+  those who take part. It waits and tries again if one is away.
 
 Each Cast signs with the key that it has for Outport. Notes name people by username,
 which is safe because a username never changes and is never given to someone else.
 
 ### Notes
 
-A note is a `POST` to `/-/api/v1/notes`:
+A note is a `POST` to `/-/api/v1/notes`. This one vouches for someone:
 
 ```json
 {"type": "vouch", "from": "a.example", "to": "b.example", "sent": 1798106400,
@@ -69,12 +76,34 @@ is refused if it is for another Cast, was sent more than 10 minutes ago, or come
 Cast that is blocked. Of two about the same people, the one with the higher `changed`
 counts, so an old one cannot be replayed.
 
-### What does not work across Casts at first
+Taking part in a push request has `type` `pull`, an `id` that is used only once, `by`,
+`repo` and what to `do`:
 
-- Private repos. Only what is public leaves a Cast.
+| `do` | With |
+|---|---|
+| `open`, `open-stack` | `fork`, `source`, `target`, `title`, `body`. The answer has the `number` |
+| `comment` | `number`, `body`, `reply_to`, or for lines `revision`, `path`, `side`, `start`, `end` |
+| `comment-edit`, `comment-delete` | `number`, `comment`, `body` |
+| `review` | `number`, `verdict`, `body`, `head` |
+| `edit`, `close`, `reopen` | `number`, `title`, `body`, `target` |
+| `pushed` | `number`. The source branch has new commits |
+
+`news` goes the other way: `for`, `repo`, `number`, `title`, `state`, `what` happened and
+`actor`. It counts only for someone who takes part in that push request.
+
+A refused note gets a status and `{"error": "…"}`: 422 for what does not fit, 403 for what
+the person may not do, 404 if there is nothing like it, 429 for too many.
+
+### What does not work across Casts
+
+- Private repos and private security reports. Only what is public leaves a Cast. Report
+  a problem opens on the Cast of the repo.
 - Merging, or pushing to a repo on another Cast. Approvals from elsewhere are shown but
   do not count towards required ones.
-- Searching Casts that yours has never met, and searching in the code of others.
+- Asking for reviews, assigning people and other things that need write access.
+- Reporting to the staff. It goes to those of the Cast that the repo is on, there. They can
+  hide what someone from elsewhere wrote, and block the Cast.
+- Searching Casts that yours has never met.
 
 ## Trust and abuse
 
@@ -92,6 +121,8 @@ counts, so an old one cannot be replayed.
 - A hacked Cast can speak for its own people, never for those of others. Admins can
   block a Cast, which hides everything from it, and repo owners can block a person or
   a whole Cast.
+- One person can do 30 things at once and then one every 10 seconds, and open 10 push
+  requests and then one every 5 minutes. There are limits for each Cast as well.
 - Your Cast remembers the key that another one first signed with. If it comes back with
   a different one, its notes are refused until an admin accepts the new key under
   **Other Casts**. Reading it goes on, as that relies on its HTTPS certificate.
@@ -179,7 +210,7 @@ those of Tangled, so that they translate one to one.
 
 1. Look at repos and people of other Casts, bookmark and search them. **Done.**
 2. Follow and vouch. **Done.**
-3. Comment, review, fork and open push requests.
+3. Comment, review, fork and open push requests. **Done.**
 4. Tangled: connect an account, look, follow, vouch and star. **Done.** Then taking part.
 5. Radicle, to look. Then following from Mastodon.
 

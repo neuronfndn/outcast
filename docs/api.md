@@ -60,9 +60,14 @@ The first five stand alone. All others start with `/repos/{owner}/{repo}`.
 | `POST /commits/{id}/checks` | `name`, `state`, `summary`, `url` |
 | `GET /pulls?state=&before=` | `open` or `closed`, 50 at a time, below the number `before` |
 | `POST /pulls` | `source`, `target`, `title`, `body`, `fork`, `stack` |
-| `GET /pulls/{number}` | With commits, checks, reviews and comments, and what a merge still needs |
+| `GET /pulls/{number}` | With commits, checks, reviews and comments, and what a merge still needs. `?view=1` adds what a page about it needs |
 | `PATCH /pulls/{number}` | `title`, `body`, `target`, `state` (`open` or `closed`) |
-| `GET /pulls/{number}/files?revision=` | The changes |
+| `GET /pulls/{number}/files?revision=&from=` | The changes of a revision, or since an older one |
+| `GET /pulls/{number}/commits/{id}` | One of its commits |
+| `GET /stacks` | The open ones |
+| `GET /blame/{branch}/{path}` | Which commit last changed which lines |
+| `GET /search?q=&branch=` | Files and code of one branch |
+| `GET /advisories`, `GET /advisories/{id}` | Published ones |
 | `POST /pulls/{number}/comments` | `body`, `reply_to`, or for lines `revision`, `path`, `side`, `start`, `end` |
 | `POST /pulls/{number}/reviews` | `verdict` (`approve` or `request-changes`), `body`, `head` |
 | `POST /pulls/{number}/merge` | `method` (`merge`, `squash` or `rebase`), `head`, `above` |

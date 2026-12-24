@@ -68,11 +68,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@tab(n, TabBranches, "/branches", "branch", "Branches")
 					if !onTangled(n.Repo) {
 						@tab(n, TabPulls, "/pulls", "push", "Push Requests")
-					}
-					if !onTangled(n.Repo) {
 						@tab(n, TabStacks, "/stacks", "stack", "Stacks")
-					}
-					if n.Repo.Cast == "" {
 						@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
 					}
 					if n.Repo.Access >= repo.Own {
@@ -251,7 +247,7 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 				<span class="wide">Releases</span>
 			</a>
 		}
-		if r.Cast == "" {
+		if !onTangled(r) {
 			<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
 				@icon("search")
 				<span class="wide">Search</span>
@@ -385,7 +381,7 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, 
 				} else {
 					@fileView(r, v, f, "", view != "blame", "Code")
 				}
-				if !v.Folder && r.Cast == "" {
+				if !v.Folder && !onTangled(r) {
 					@fileView(r, v, f, "blame", view == "blame", "Blame")
 				}
 			</nav>

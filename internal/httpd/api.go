@@ -93,6 +93,10 @@ func (s *Server) apiRoutes(m *http.ServeMux) {
 	in("GET", "/pulls/{number}/files", toRead, repo.Read, s.apiPullFiles)
 	in("GET", "/pulls/{number}/commits/{oid}", toRead, repo.Read, s.apiPullCommit)
 	in("GET", "/stacks", toRead, repo.Read, s.apiStacks)
+	in("GET", "/blame/{rest...}", toRead, repo.Read, s.costly(s.apiBlame))
+	in("GET", "/search", toRead, repo.Read, s.costly(s.apiSearch))
+	in("GET", "/advisories", toRead, repo.Read, s.apiAdvisories)
+	in("GET", "/advisories/{id}", toRead, repo.Read, s.apiAdvisory)
 	in("POST", "/pulls/{number}/comments", toWrite, repo.Read, s.apiComment)
 	in("POST", "/pulls/{number}/reviews", toWrite, repo.Read, s.apiReview)
 	in("POST", "/pulls/{number}/merge", toDecide, repo.Write, s.apiMerge)
@@ -631,6 +635,64 @@ func (s *Server) apiStacks(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	return ok(c, wire.NewStacks(list))
+}
+
+// costly limits what can keep Git busy, after the access check.
+func (s *Server) costly(h func(*reqCtx, *repo.Repo) error) func(*reqCtx, *repo.Repo) error {
+	return func(c *reqCtx, r *repo.Repo) error {
+		return s.limit(s.limits.compare, func(c *reqCtx) error { return h(c, r) })(c)
+	}
+}
+
+func (s *Server) apiBlame(c *reqCtx, r *repo.Repo) error {
+	v, err := s.Browse.Open(c.ctx(), r, c.r.PathValue("rest"))
+	if err != nil {
+		return err
+	}
+	list, err := s.Browse.Blame(c.ctx(), r, v)
+	if err != nil {
+		return err
+	}
+	return ok(c, wire.NewBlame(list))
+}
+
+func (s *Server) apiSearch(c *reqCtx, r *repo.Repo) error {
+	q := c.r.URL.Query()
+	f, err := s.Browse.Search(c.ctx(), r, q.Get("branch"), q.Get("q"))
+	if err != nil {
+		return err
+	}
+	return ok(c, wire.NewFound(f))
+}
+
+// apiAdvisories has only what is public, whoever asks.
+func (s *Server) apiAdvisories(c *reqCtx, r *repo.Repo) error {
+	l, err := s.Advisories.List(c.ctx(), repo.Actor{}, r)
+	if err != nil {
+		return err
+	}
+	out := wire.Advisories{Advisories: []wire.Advisory{}}
+	for _, x := range l.Published {
+		a := wire.NewAdvisory(x)
+		a.Details = ""
+		out.Advisories = append(out.Advisories, a)
+	}
+	return ok(c, out)
+}
+
+func (s *Server) apiAdvisory(c *reqCtx, r *repo.Repo) error {
+	seen := *r
+	seen.Access = repo.Read // even for people who can see private ones
+	v, err := s.Advisories.Get(c.ctx(), repo.Actor{}, &seen, c.r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	out := wire.NewAdvisory(v.Advisory)
+	out.Details = v.Details
+	if v.ReporterID != "" {
+		out.Reporter = v.Person(v.ReporterID).Full()
+	}
+	return ok(c, out)
 }
 
 // latest finds what the caller just added to a push request.

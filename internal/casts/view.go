@@ -304,7 +304,7 @@ func (s *Service) PullCommit(ctx context.Context, r *Repo, number int64, oid str
 func (s *Service) Stacks(ctx context.Context, r *Repo) ([]pull.StackListed, error) {
 	list, err := get[wire.Stacks](ctx, s, r.host, r.path+"/stacks")
 	if err != nil {
-		return nil, err
+		return nil, newer(err, r.host)
 	}
 	who := crowd{s, r.host, map[string]pull.Person{}}
 	var out []pull.StackListed

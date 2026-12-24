@@ -106,7 +106,7 @@ func (s *Server) advisoryList(c *reqCtx, r *repo.Repo) error {
 			return err
 		}
 	}
-	return s.renderRepo(c, r, ui.TabSecurity, "Security · "+r.Path(), ui.AdvisoryList(r, l, alerts, dismissed))
+	return s.renderRepo(c, r, ui.TabSecurity, "Security · "+r.Path(), ui.AdvisoryList(r, l, alerts, dismissed, "/"+r.Path()))
 }
 
 func (s *Server) advisoryNew(c *reqCtx, r *repo.Repo) error {
@@ -132,7 +132,7 @@ func (s *Server) advisoryShow(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	if !asJSON {
-		return s.renderRepo(c, r, ui.TabSecurity, v.Title, ui.AdvisoryShow(r, v, c.actor(), s.cloneOf(v.Fix).SSH))
+		return s.renderRepo(c, r, ui.TabSecurity, v.Title, ui.AdvisoryShow(r, v, c.actor(), s.cloneOf(v.Fix).SSH, "/"+r.Path()))
 	}
 	o := v.OSV(s.Config.PublicURL+"/"+r.Path(), s.clone(r).HTTP)
 	if o == nil {

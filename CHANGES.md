@@ -3,6 +3,12 @@
 What is new for people who run a Cast. The list of a version shows up in the
 admin panel of Casts that can update to it.
 
+## Next
+
+- Other Casts: take part from your own. Comment, reply, review, fork a repo, and open push requests or stacks from your fork. New commits follow, and answers and merges arrive in your inbox. Both Casts need this version.
+- Owners choose per repo whether people from other Casts can take part, under Other Casts in its settings. It is on at first, for the Casts that the admin allows. They can also block one person or a whole Cast. Approvals from elsewhere show and do not count.
+- Repos on other Casts now also have Stacks, Security, Blame and a search in their code.
+
 ## 0.1.3
 
 - Tangled: open its people and public repos from your own Cast. Paste a link or a handle such as `@sam.example.com` in the search, or choose Tangled beside Repos and People to search it for words. Those words then go to Tangled.

@@ -219,10 +219,12 @@ templ alertRows(r *repo.Repo, list []dbq.ListAlertsRow) {
 	</ul>
 }
 
-templ AdvisoryList(r *repo.Repo, l *advisory.List, alerts, dismissed []dbq.ListAlertsRow) {
+// AdvisoryList can be of a repo on another Cast. What is private stays on its
+// own Cast, so home is where one reports problems.
+templ AdvisoryList(r *repo.Repo, l *advisory.List, alerts, dismissed []dbq.ListAlertsRow, home string) {
 	<div class="page-head">
 		<h2 class="h3">Security</h2>
-		<a class="btn btn-small btn-active" href={ repoURL(r, "/security/new") }>Report a problem</a>
+		<a class="btn btn-small btn-active" href={ templ.URL(home + "/security/new") }>Report a problem</a>
 	</div>
 	if len(alerts) > 0 {
 		<h3 class="group-title">Problems in what this uses</h3>
@@ -401,7 +403,7 @@ templ advisoryCommit(r *repo.Repo, name, oid string) {
 	}
 }
 
-templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL string) {
+templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL, home string) {
 	<div class="page-head">
 		<h2 class="h3">{ v.Title }</h2>
 		if r.Access >= repo.Write {
@@ -461,7 +463,7 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL string) 
 				<h3>ID</h3>
 				<code>{ v.ID }</code>
 				if v.PublishedAt != nil {
-					<a href={ advisoryURL(r, v.ID, ".json") }>OSV file for scanners</a>
+					<a href={ templ.URL(home + "/security/" + v.ID + ".json") }>OSV file for scanners</a>
 				}
 			</section>
 		</aside>
