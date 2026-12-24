@@ -732,9 +732,16 @@ small:empty, .setting > header p:empty { display: none; }
 @media (min-width: 60rem) and (max-width: 96rem) {
 	.repo-name { flex: 0 0 auto; max-width: 30%; }
 	.tabs { gap: 0; }
-	.tabs a { gap: 6px; padding: 0 8px; font-size: 14px; }
-	.tabs [aria-current]::after { inset-inline: 8px; }
+	.tabs a { padding: 0 6px; font-size: 14px; }
+	.tabs [aria-current]::after { inset-inline: 6px; }
+	.tabs .icon { display: none; }
 	.bar-end > a:is(.btn, .btn-flat) .wide { display: none; }
+}
+/* With a badge that says where it is from, the tabs get their own row. */
+@media (min-width: 60rem) and (max-width: 84rem) {
+	.bar:has(.origin) { flex-wrap: wrap; gap: 0 20px; height: auto; }
+	.bar:has(.origin) :is(.home, .bar-end), .bar .repo-name:has(.origin) { height: 52px; max-width: none; }
+	.bar:has(.origin) .tabs { order: 1; width: 100%; height: 40px; margin-left: -6px; }
 }
 @media (max-width: 60rem) {
 	.bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px; }
@@ -784,6 +791,7 @@ small:empty, .setting > header p:empty { display: none; }
 	.bar-end .wide { display: none; }
 	.bar-end .narrow { display: flex; }
 	.bar-end { gap: 6px; }
+	.bar:has(.origin) .bar-end { gap: 0; }
 	.bar:has(> .tabs) > .repo-name { flex: 1 0 100%; order: 1; height: 32px; } /* a row of its own */
 	.bar > .tabs { order: 2; }
 	.shell .bar-end > a.btn-flat, .shell .bar-end > form > .btn-flat, .bar-end > a.btn, .bar-end summary.btn { padding: 6px 8px; }
