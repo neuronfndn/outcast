@@ -194,6 +194,7 @@ templ latestCommit(r *repo.Repo, l Latest) {
 			<span class="latest-by">{ l.By.Name }</span>
 		}
 		<a class="clip" href={ commitURL(r, l.Commit.OID) } title={ subjectOr(l.Commit) }>{ subjectOr(l.Commit) }</a>
+		@checkMark(l.Checks)
 	</div>
 }
 
@@ -409,7 +410,7 @@ templ RepoCommits(r *repo.Repo, l *browse.Log) {
 }
 
 // RepoCommit shows a commit, as part of a push request if v is not nil.
-templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View) {
+templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View, checks []pull.Check) {
 	<script src={ asset("diff/diff.js") } type="module"></script>
 	if v != nil {
 		@goBack(repoURL(r, "/pulls/"+num(v.Number)), "#"+num(v.Number)+" "+v.Title)
@@ -447,6 +448,11 @@ templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View) {
 			</span>
 		</div>
 	</div>
+	if len(checks) > 0 {
+		<section class="checks" aria-label="Checks">
+			@checkList(checks)
+		</section>
+	}
 	if len(x.Parents) > 1 {
 		<p class="caption">This is a merge, compared to its first parent.</p>
 	}
@@ -468,8 +474,8 @@ templ branchRow(r *repo.Repo, b, main BranchRow, signedIn bool) {
 			if b.Default {
 				<span class="tag">default</span>
 			}
-			if b.Approvals > 0 {
-				<span class="tag" title={ "Changes need " + plural(int(b.Approvals), "approval") }>needs review</span>
+			if b.Rule != "" {
+				<span class="tag" title={ "Changes need " + b.Rule }>protected</span>
 			}
 			if b.Commit.OID != "" {
 				<small>

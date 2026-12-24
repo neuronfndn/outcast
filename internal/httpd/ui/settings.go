@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 )
 
@@ -73,8 +74,13 @@ func expiry(unix *int64) string {
 }
 
 func scopeName(scope string) string {
-	if scope == "repo:write" {
+	switch scope {
+	case account.ScopeWrite:
 		return "Read and write"
+	case account.ScopeMerge:
+		return "Read, write, approve and merge"
+	case account.ScopeChecks:
+		return "Read and report checks"
 	}
 	return "Read"
 }

@@ -28,7 +28,7 @@ func (q *Queries) RemoveReviewRule(ctx context.Context, arg RemoveReviewRulePara
 }
 
 const reviewRules = `-- name: ReviewRules :many
-SELECT repo_id, branch, approvals FROM review_rules WHERE repo_id = ? ORDER BY branch
+SELECT repo_id, branch, approvals, checks FROM review_rules WHERE repo_id = ? ORDER BY branch
 `
 
 func (q *Queries) ReviewRules(ctx context.Context, repoID string) ([]ReviewRule, error) {
@@ -40,7 +40,12 @@ func (q *Queries) ReviewRules(ctx context.Context, repoID string) ([]ReviewRule,
 	var items []ReviewRule
 	for rows.Next() {
 		var i ReviewRule
-		if err := rows.Scan(&i.RepoID, &i.Branch, &i.Approvals); err != nil {
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Branch,
+			&i.Approvals,
+			&i.Checks,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -55,18 +60,24 @@ func (q *Queries) ReviewRules(ctx context.Context, repoID string) ([]ReviewRule,
 }
 
 const setReviewRule = `-- name: SetReviewRule :exec
-INSERT INTO review_rules (repo_id, branch, approvals) VALUES (?, ?, ?)
-ON CONFLICT (repo_id, branch) DO UPDATE SET approvals = excluded.approvals
+INSERT INTO review_rules (repo_id, branch, approvals, checks) VALUES (?, ?, ?, ?)
+ON CONFLICT (repo_id, branch) DO UPDATE SET approvals = excluded.approvals, checks = excluded.checks
 `
 
 type SetReviewRuleParams struct {
 	RepoID    string
 	Branch    string
 	Approvals int64
+	Checks    string
 }
 
 func (q *Queries) SetReviewRule(ctx context.Context, arg SetReviewRuleParams) error {
-	_, err := q.db.ExecContext(ctx, setReviewRule, arg.RepoID, arg.Branch, arg.Approvals)
+	_, err := q.db.ExecContext(ctx, setReviewRule,
+		arg.RepoID,
+		arg.Branch,
+		arg.Approvals,
+		arg.Checks,
+	)
 	return err
 }
 

@@ -73,6 +73,13 @@ Teach coding agents such as Claude Code and Codex how to use a Cast:
 
     outcast skill install
 
+### CI and other programs
+
+A repo can tell your CI about pushes with a webhook, and CI reports back what
+passed. A protected branch can require that before anything is merged.
+
+[The API, checks and webhooks](docs/api.md)
+
 ### Outport
 
 Take your repos, push requests and profile with you in one file, and land them on

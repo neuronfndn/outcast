@@ -2,8 +2,8 @@
 SELECT * FROM review_rules WHERE repo_id = ? ORDER BY branch;
 
 -- name: SetReviewRule :exec
-INSERT INTO review_rules (repo_id, branch, approvals) VALUES (?, ?, ?)
-ON CONFLICT (repo_id, branch) DO UPDATE SET approvals = excluded.approvals;
+INSERT INTO review_rules (repo_id, branch, approvals, checks) VALUES (?, ?, ?, ?)
+ON CONFLICT (repo_id, branch) DO UPDATE SET approvals = excluded.approvals, checks = excluded.checks;
 
 -- name: RemoveReviewRule :execrows
 DELETE FROM review_rules WHERE repo_id = ? AND branch = ?;

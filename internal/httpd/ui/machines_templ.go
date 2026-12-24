@@ -145,7 +145,7 @@ func machineCard(r account.MachineRequest, username string) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if r.Scope == account.ScopeWrite {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<strong>Read and push</strong> <small>In every repo that you can, private ones too. It cannot change your account or settings.</small>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<strong>Read and push</strong> <small>In every repo that you can, private ones too. It can also open push requests and comment, but not approve, merge or change your account.</small>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

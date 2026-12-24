@@ -29,7 +29,8 @@ type Values struct {
 	InviteDays      int64  `json:"invite_days"`
 	Forks           bool   `json:"forks"`
 	Imports         bool   `json:"imports"`
-	NewOrgs         bool   `json:"new_orgs"`     // for people who are not admins
+	NewOrgs         bool   `json:"new_orgs"` // for people who are not admins
+	Webhooks        bool   `json:"webhooks"`
 	PublicRepos     bool   `json:"public_repos"` // new ones
 	Accent          string `json:"accent"`       // one of Accents, or empty for blue
 	Logo            string `json:"logo"`         // hash of the picture, or empty for the star
@@ -54,7 +55,7 @@ func Defaults() Values {
 	procs := int64(min(max(runtime.NumCPU()*2, 4), 32))
 	return Values{
 		Name: "Outcast", InviteDays: 7,
-		Forks: true, Imports: true, NewOrgs: true, PublicRepos: true, BackupDaily: true, BackupKeep: 3, UpdateCheck: true,
+		Forks: true, Imports: true, NewOrgs: true, Webhooks: true, PublicRepos: true, BackupDaily: true, BackupKeep: 3, UpdateCheck: true,
 		MaxReposPerUser: 100, MaxOrgsPerUser: 3, MaxBytesPerUser: 5 * GB, MaxBytesPerRepo: 2 * GB, MaxPushBytes: 1 * GB,
 		GitProcs: procs, GitProcsPerRepo: max(procs*3/4, 1), GitQueue: 500, GitQueueSeconds: 900, GitRunSeconds: 3600,
 	}

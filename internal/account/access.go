@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"crypto/rsa"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 const (
 	ScopeRead   = "repo:read"
 	ScopeWrite  = "repo:write"
+	ScopeMerge  = "repo:merge"   // also approve and merge, over the API
+	ScopeChecks = "checks:write" // read, and report checks
 	tokenPrefix = "outcast_"
 )
 
@@ -119,8 +122,8 @@ func (s *Service) CreateToken(ctx context.Context, sess *Session, name, scope st
 	if err != nil {
 		return "", err
 	}
-	if scope != ScopeRead && scope != ScopeWrite {
-		return "", fail.Invalid("Choose read or write access.")
+	if !slices.Contains([]string{ScopeRead, ScopeChecks, ScopeWrite, ScopeMerge}, scope) {
+		return "", fail.Invalid("Choose what the token can do.")
 	}
 	if days < 0 || days > 3650 {
 		return "", fail.Invalid("Tokens can last up to 3650 days.")

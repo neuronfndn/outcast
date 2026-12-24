@@ -337,6 +337,14 @@ func (s *Service) Review(ctx context.Context, a repo.Actor, r *repo.Repo, number
 	if verdict != Approve && verdict != RequestChanges {
 		return fail.Invalid("Choose to approve or to request changes.")
 	}
+	if a.Anonymous() {
+		return fail.ErrForbidden
+	}
+	if u, err := s.db.Read().UserByID(ctx, a.UserID); err != nil {
+		return err
+	} else if u.Kind == "bot" {
+		return fail.Invalid("Bots cannot review. They can comment.")
+	}
 	body, err := cleanBody(body, false)
 	if err != nil {
 		return err

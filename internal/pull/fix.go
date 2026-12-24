@@ -22,7 +22,7 @@ type Fix struct {
 	Head    string
 	Commits []gitobj.Commit // oldest first
 	More    bool
-	Reviews bool // Target needs approvals, so the fix has to be a push request
+	Reviews bool // Target is protected, so the fix has to be a push request
 }
 
 // Fix compares a private fork, which the reader must be able to see, with its
@@ -38,7 +38,7 @@ func (s *Service) Fix(ctx context.Context, repoID, fork string) (*Fix, error) {
 	if err != nil {
 		return nil, busy(ctx, err)
 	}
-	f.Reviews = repo.Approvals(rules, f.Target) > 0
+	f.Reviews = repo.Guarded(rules, f.Target)
 	ctx = repo.WithObjectsOf(ctx, fork)
 	base, err := s.mergeBase(ctx, repoID, onto, f.Head)
 	if err != nil || base == "" || base == f.Head {

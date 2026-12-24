@@ -9,9 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,13 +17,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/id"
+	"github.com/neuronfndn/outcast/internal/netsafe"
 	"github.com/neuronfndn/outcast/internal/pod"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -173,19 +171,7 @@ func (s *Service) confirm(ctx context.Context, p *pod.Pod) (bool, error) {
 func (s *Service) ask(ctx context.Context, cast string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	d := net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		a, err := netip.ParseAddrPort(address)
-		if err != nil || !s.reach(a) {
-			return errors.New("not on the public internet")
-		}
-		return nil
-	}}
-	t := &http.Transport{}
-	if s.tls != nil {
-		t = s.tls.Clone()
-	}
-	t.Proxy, t.DialContext, t.DisableKeepAlives, t.MaxResponseHeaderBytes = nil, d.DialContext, true, 16<<10
-	c := http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	c := http.Client{Transport: netsafe.Transport(s.reach, s.tls), CheckRedirect: netsafe.Stay}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cast+KeyPath, nil)
 	if err != nil {
 		return nil, err

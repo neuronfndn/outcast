@@ -59,7 +59,8 @@ func (q *Queries) LastMergedFrom(ctx context.Context, arg LastMergedFromParams) 
 }
 
 const listPulls = `-- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at FROM pulls
+SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at,
+       CAST(COALESCE(json_extract(data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls
 WHERE repo_id = ?1 AND (state = 'open') = CAST(?2 AS INTEGER) AND number < ?3
 ORDER BY number DESC LIMIT ?4
 `
@@ -81,6 +82,7 @@ type ListPullsRow struct {
 	SourceRepo string
 	StackID    string
 	UpdatedAt  int64
+	Head       string
 }
 
 func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPullsRow, error) {
@@ -107,6 +109,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPul
 			&i.SourceRepo,
 			&i.StackID,
 			&i.UpdatedAt,
+			&i.Head,
 		); err != nil {
 			return nil, err
 		}

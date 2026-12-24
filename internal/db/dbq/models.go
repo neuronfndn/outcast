@@ -111,6 +111,18 @@ type Ceremony struct {
 	ExpiresAt int64
 }
 
+type Check struct {
+	RepoID    string
+	CommitOid string
+	Name      string
+	State     string
+	Summary   string
+	Url       string
+	ActorID   string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Collaborator struct {
 	RepoID    string
 	UserID    string
@@ -456,6 +468,7 @@ type ReviewRule struct {
 	RepoID    string
 	Branch    string
 	Approvals int64
+	Checks    string
 }
 
 type Session struct {
@@ -543,4 +556,32 @@ type Watch struct {
 	UserID  string
 	RepoID  string
 	Watched int64
+}
+
+type Webhook struct {
+	ID           string
+	RepoID       string
+	Url          string
+	Secret       string
+	Events       string
+	CreatedAt    int64
+	Failures     int64
+	FailingSince *int64
+	HoldUntil    int64
+	PausedAt     *int64
+}
+
+type WebhookDelivery struct {
+	ID        string
+	WebhookID string
+	EventID   *int64
+	Part      int64
+	Type      string
+	Body      string
+	CreatedAt int64
+	Attempts  int64
+	NextAt    *int64
+	Status    int64
+	Note      string
+	SentAt    *int64
 }

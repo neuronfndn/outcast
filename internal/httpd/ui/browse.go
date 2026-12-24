@@ -137,6 +137,7 @@ type Latest struct {
 	Commit gitobj.Commit
 	By     pull.Person
 	Known  bool
+	Checks string // state of all, or empty
 }
 
 // Day is a run of commits from the same day.
@@ -164,14 +165,14 @@ func byDay(list []gitobj.Commit) []Day {
 // BranchRow is a branch with what goes on around it.
 type BranchRow struct {
 	browse.Tip
-	Approvals int64 // that changes to it need
-	Pull      int64 // number of an open push request from it, or 0
+	Rule string // what changes to it need, in words, if it is protected
+	Pull int64  // number of an open push request from it, or 0
 }
 
 func BranchRows(tips []browse.Tip, rules []dbq.ReviewRule, open []pull.Listed) []BranchRow {
-	need, from := map[string]int64{}, map[string]int64{}
+	need, from := map[string]string{}, map[string]int64{}
 	for _, r := range rules {
-		need[r.Branch] = r.Approvals
+		need[r.Branch] = ruleText(r)
 	}
 	for _, p := range open {
 		if p.SourceRepo == "" {

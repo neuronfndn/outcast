@@ -35,21 +35,34 @@ type Change struct {
 func (s *Service) Commit(ctx context.Context, r *repo.Repo, oid string) (*Change, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if !oidRE.MatchString(oid) {
-		return nil, fail.ErrNotFound
-	}
-	c, err := s.commit(ctx, r.ID, oid)
+	c, err := s.visible(ctx, r, oid)
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.published(ctx, r.ID, oid)
-	if err != nil {
-		return nil, busy(err)
-	}
-	if !ok {
-		return nil, fail.ErrNotFound
-	}
 	return s.change(ctx, r.ID, c)
+}
+
+// Visible is fail.ErrNotFound for commits that Commit would not show.
+func (s *Service) Visible(ctx context.Context, r *repo.Repo, oid string) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	_, err := s.visible(ctx, r, oid)
+	return err
+}
+
+func (s *Service) visible(ctx context.Context, r *repo.Repo, oid string) (gitobj.Commit, error) {
+	if !oidRE.MatchString(oid) {
+		return gitobj.Commit{}, fail.ErrNotFound
+	}
+	c, err := s.commit(ctx, r.ID, oid)
+	if err != nil {
+		return c, err
+	}
+	ok, err := s.published(ctx, r.ID, oid)
+	if err == nil && !ok {
+		err = fail.ErrNotFound
+	}
+	return c, busy(err)
 }
 
 // Change shows a commit that the caller knows the reader may see.

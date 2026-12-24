@@ -327,11 +327,17 @@ An organization has the same page as a person, with these differences (`internal
 - A push request from a fork shows the full `owner/repo:branch`. If the reader cannot see the fork, it says that instead of naming it.
 - **Import it** is a link under "New repo". It takes public `https` addresses only, and never asks for a password.
 
-## Required reviews
+## Protected branches
 
-- Set per branch in the repo settings. Nobody can push to such a branch directly, owners included; an owner can take the rule away.
+- Set per branch in the repo settings, with a number of approvals, names of checks, or both. Nobody can push to such a branch directly, owners included; an owner can take the rule away.
 - Approvals count from people who can write, for the current code only. The author's and the last pusher's do not. The rule never asks for more approvals than there are other people who can write, so someone who works alone can merge their own push requests. One open "request changes" from someone who can write blocks the merge.
 - The push request page says how many approvals it has and needs. The merge buttons are gone until it has them. In a stack, everything below needs them too.
+- **Checks** are one line of the merge box, with a list under it: icon, name, what it said, who reported it, and a tag for required ones. Elsewhere they are only an icon with a label for screen readers: in the list of push requests and beside the newest commit.
+
+## Webhooks
+
+- A section of the repo settings with one row each: the host, what it hears, and a tag when it is failing or paused. The secret is shown once.
+- Each has a page with its settings and a list of what was sent. "Send again" is on the page of a delivery, not on every row.
 
 ## Security advisories
 

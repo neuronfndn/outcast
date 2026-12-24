@@ -1,0 +1,190 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/webhook"
+)
+
+func hookURL(r *repo.Repo, id, rest string) templ.SafeURL {
+	return repoURL(r, "/settings/webhooks/"+id+rest)
+}
+
+templ webhookList(r *repo.Repo, list []webhook.Hook) {
+	@settingsSection("webhooks", "Webhooks", "Tell another program, such as CI or a chat, what happens here.", "Add webhook", "add-webhook") {
+		<ul class="group">
+			if len(list) == 0 {
+				<li class="setting-row"><div><strong>None</strong></div></li>
+			}
+			for _, h := range list {
+				<li class="setting-row">
+					@icon("link")
+					<div>
+						<strong><a href={ hookURL(r, h.ID, "") }>{ h.Host() }</a></strong>
+						<small>{ eventNames(h) }</small>
+					</div>
+					@webhookState(h)
+				</li>
+			}
+		</ul>
+		@dialog("add-webhook", "Add webhook") {
+			<form method="post" action={ repoURL(r, "/settings/webhooks") }>
+				@webhookFields(webhook.Hook{Events: []string{webhook.Pushes, webhook.Pulls}}, true)
+				@dialogActions("add-webhook", "Add", "btn-active")
+			</form>
+		}
+	}
+}
+
+templ webhookFields(h webhook.Hook, focus bool) {
+	<label class="stacked">Address <input class="field" type="url" name="url" required maxlength="1000" value={ h.Url } placeholder="https://ci.example.com/hook" autofocus?={ focus } autocomplete="off" spellcheck="false"/></label>
+	<fieldset class="ticks">
+		<legend>Send</legend>
+		for _, g := range webhook.Groups {
+			<label class="line"><input class="check" type="checkbox" name="events" value={ g } checked?={ h.Wants(g) }/> <span>{ groupName(g) }</span></label>
+		}
+	</fieldset>
+}
+
+templ webhookState(h webhook.Hook) {
+	if h.PausedAt != nil {
+		<span class="tag is-closed">Paused</span>
+	} else if h.Failures > 0 {
+		<span class="tag is-moderate">Failing</span>
+	}
+}
+
+templ RepoWebhook(r *repo.Repo, h webhook.Hook, sent []dbq.DeliveriesRow, enabled bool) {
+	<div class="column">
+		@goBack(repoURL(r, "/settings#webhooks"), "Settings")
+		<div class="page-head">
+			<h2 class="h3">{ h.Host() }</h2>
+			@webhookState(h)
+		</div>
+		if !enabled {
+			<p class="warn">Webhooks are turned off on this Cast, so nothing is sent.</p>
+		} else if h.PausedAt != nil {
+			<p class="warn">Nothing is sent while this is paused. Webhooks that fail for days are paused by themselves.</p>
+		}
+		<div class="group">
+			<form class="setting-block" method="post" action={ hookURL(r, h.ID, "/edit") } data-dirty>
+				@webhookFields(h, false)
+				<button class="btn">Save</button>
+			</form>
+			<div class="setting-row">
+				<div><strong>Secret</strong><small>Everything sent is signed with it.</small></div>
+				@remove("new-secret", hookURL(r, h.ID, "/secret"), "Replace", "Replace the secret?", "The program at that address needs the new one, or it will refuse what it gets.")
+			</div>
+			<form class="setting-row" method="post" action={ hookURL(r, h.ID, pauseAction(h)) }>
+				if h.PausedAt != nil {
+					<div><strong>Turn it on again</strong><small>What waited is sent then.</small></div>
+					<button class="btn btn-small btn-active">Turn on</button>
+				} else {
+					<div><strong>Pause</strong><small>Nothing that happens in the meantime is sent.</small></div>
+					<button class="btn btn-small">Pause</button>
+				}
+			</form>
+			<div class="setting-row">
+				<div><strong>Remove this webhook</strong></div>
+				@remove("remove-webhook", hookURL(r, h.ID, "/remove"), "Remove", "Remove this webhook?", "The list of what was sent goes away, too.")
+			</div>
+		</div>
+		<div class="page-head" id="sent">
+			<h2 class="h3">Sent</h2>
+			if enabled && h.PausedAt == nil {
+				<form method="post" action={ hookURL(r, h.ID, "/test") }><button class="btn btn-small">Send a test</button></form>
+			}
+		</div>
+		if len(sent) == 0 {
+			<div class="nothing"><p>Nothing yet.</p></div>
+		} else {
+			<ul class="group rows">
+				for _, d := range sent {
+					<li>
+						<span class={ "state-icon", deliveryClass(d) }>
+							@icon(deliveryIcon(d))
+							<span class="sr">{ deliveryWord(d) }</span>
+						</span>
+						<div>
+							<strong><a href={ hookURL(r, h.ID, "/sent/"+d.ID) }>{ d.Type }</a></strong>
+							<small>
+								@when(d.CreatedAt)
+								if d.Note != "" {
+									<span>· { d.Note }</span>
+								}
+								if d.NextAt != nil && d.Attempts > 0 {
+									<span>· tries again</span>
+								}
+							</small>
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+templ RepoWebhookSent(r *repo.Repo, h webhook.Hook, d dbq.WebhookDelivery, enabled bool) {
+	<div class="column">
+		@goBack(hookURL(r, h.ID, "#sent"), h.Host())
+		<div class="page-head">
+			<h2 class="h3">{ d.Type }</h2>
+			if enabled && h.PausedAt == nil && (d.NextAt == nil || d.Attempts > 0) {
+				<form method="post" action={ hookURL(r, h.ID, "/resend") }>
+					<input type="hidden" name="delivery" value={ d.ID }/>
+					<button class="btn btn-small">Send again</button>
+				</form>
+			}
+		</div>
+		<p class="line">
+			<code>{ d.ID }</code>
+			@when(d.CreatedAt)
+			if d.Note != "" {
+				<span>· { d.Note }</span>
+			}
+		</p>
+		<div class="source sent-body"><pre class="text" tabindex="0">{ "\n" + pretty(d.Body) }</pre></div>
+	</div>
+}
+
+// checkMark shows the state of checks beside something else.
+templ checkMark(state string) {
+	if state != "" {
+		<span class={ "state-icon", "checks-" + state } title={ checksText(state) }>
+			@icon(checkIcon(checkBox(state)))
+			<span class="sr">{ checksText(state) }</span>
+		</span>
+	}
+}
+
+// checkList is what programs say about a commit, as a line of a status box.
+templ checkList(list []pull.Check) {
+	if len(list) > 0 {
+		@check(checkBox(pull.CheckState(list)), checksTitle(list)) {
+			<ul class="check-list">
+				for _, c := range list {
+					<li>
+						<span class={ "state-icon", "checks-" + c.State }>
+							@icon(checkIcon(checkBox(c.State)))
+							<span class="sr">{ c.State }</span>
+						</span>
+						<div>
+							<span class="check-name">
+							if c.Url != "" {
+								<a href={ templ.URL(c.Url) } rel="nofollow noopener noreferrer">{ c.Name }</a>
+							} else {
+								{ c.Name }
+							}
+							</span>
+							<small>{ checkNote(c) }</small>
+						</div>
+						if c.Required {
+							<span class="tag">Required</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	}
+}

@@ -5,6 +5,10 @@ admin panel of Casts that can update to it.
 
 ## 0.1.2
 
+- An API for programs: read code, open, review and merge push requests, report checks and publish releases. `docs/api.md` describes it.
+- Checks: CI reports what passed and failed, and it shows on push requests and commits. A protected branch can require some to pass.
+- Webhooks: a repo can tell other programs about pushes, push requests, reviews, comments, releases and checks. They cannot reach private networks unless `webhook_networks` allows it.
+- Access tokens that can only read and report checks, and ones that can also approve and merge.
 - Search for repos and people from every page, and for files and code inside a repo.
 - Merging a push request can also move those that build on its branch, and a Restack button moves a stack onto the newest commits of its target.
 - A private fix for a security report works like a branch: the report shows the commands to push it, lists its commits, and merges it with one button.

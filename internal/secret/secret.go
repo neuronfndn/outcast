@@ -34,6 +34,7 @@ type rule struct {
 var rules = []rule{
 	{"A private key", "PRIVATE KEY", regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)},
 	{"An Outcast token", "outcast_", regexp.MustCompile(`\boutcast_(?:refresh_)?[a-z2-7]{52}\b`)},
+	{"The secret of a webhook", "whsec_", regexp.MustCompile(`\bwhsec_[A-Za-z0-9+/]{32,}={0,2}`)},
 	{"An AWS key", "A", regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z2-7]{16}\b`)},
 	{"A GitHub token", "gh", regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}\b`)},
 	{"A GitHub token", "github_pat_", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{60,}\b`)},

@@ -22,8 +22,9 @@ used, somebody has a copy: the machine is signed out and its owner gets a notice
 An older one is accepted within a minute, or when the answer with the new one
 never arrived.
 
-A machine can read and push, or only read, whatever its owner can. It cannot
-change the account. Suspending someone stops their machines at once.
+A machine can read and push, or only read, whatever its owner can. With the
+[API](api.md) it can also open push requests and comment. It cannot approve,
+merge or change the account. Suspending someone stops their machines at once.
 
 On the computer, the secrets are in the macOS keychain, in the keyring on Linux
 (through `secret-tool`), or in a file that Windows encrypts for the user. Without

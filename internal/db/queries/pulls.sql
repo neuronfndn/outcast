@@ -37,7 +37,8 @@ SELECT * FROM pulls WHERE repo_id = ? AND id = ?;
 SELECT CAST(COALESCE(MAX(number), 0) + 1 AS INTEGER) FROM pulls WHERE repo_id = ?;
 
 -- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at FROM pulls
+SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at,
+       CAST(COALESCE(json_extract(data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls
 WHERE repo_id = sqlc.arg(repo_id) AND (state = 'open') = CAST(sqlc.arg(open) AS INTEGER) AND number < sqlc.arg(before)
 ORDER BY number DESC LIMIT sqlc.arg(n);
 

@@ -38,6 +38,7 @@ func TestRejects(t *testing.T) {
 		"path":         {"CAST_PUBLIC_URL": "https://git.example.com/x"},
 		"bad bool":     {"CAST_DEV": "maybe"},
 		"bad proxy":    {"CAST_TRUSTED_PROXIES": "nope"},
+		"bad network":  {"CAST_WEBHOOK_NETWORKS": "10.0.0.1"},
 		"autocert":     {"CAST_TLS_AUTOCERT": "true"},
 	} {
 		if _, err := Load("", env(m)); err == nil {

@@ -20,6 +20,7 @@ templ AdminFeatures(v settings.Values) {
 				@switchRow("Public repos", "", "public_repos", v.PublicRepos)
 				@switchRow("Forks", "", "forks", v.Forks)
 				@switchRow("Imports", "", "imports", v.Imports)
+				@switchRow("Webhooks", "", "webhooks", v.Webhooks)
 				@switchRow("New organizations", "Admins always can.", "new_orgs", v.NewOrgs)
 			</div>
 			<div class="actions is-end"><button class="btn btn-active">Save</button></div>

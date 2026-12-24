@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
@@ -37,7 +38,12 @@ func (s *Server) gitActor(r *http.Request) (a repo.Actor, key string, err error)
 	if u, err = s.Accounts.ActAs(r.Context(), u, username); err != nil {
 		return a, key, err
 	}
-	return repo.Actor{UserID: u.ID, Username: u.Username, ReadOnly: scope != account.ScopeWrite}, key, nil
+	return tokenActor(u, scope), key, nil
+}
+
+// tokenActor is a user with only what their token allows.
+func tokenActor(u dbq.User, scope string) repo.Actor {
+	return repo.Actor{UserID: u.ID, Username: u.Username, ReadOnly: scope != account.ScopeWrite && scope != account.ScopeMerge, Checks: scope == account.ScopeChecks}
 }
 
 // git wraps the Git endpoints. Anonymous clients get the same challenge for

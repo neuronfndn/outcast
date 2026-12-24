@@ -143,7 +143,7 @@ func (s *Server) adminFeatures(c *reqCtx) error {
 func (s *Server) adminFeaturesSave(c *reqCtx) error {
 	on := func(name string) bool { return c.r.PostFormValue(name) == "on" }
 	v := s.Settings.Get()
-	v.PublicRepos, v.Forks, v.Imports, v.NewOrgs = on("public_repos"), on("forks"), on("imports"), on("new_orgs")
+	v.PublicRepos, v.Forks, v.Imports, v.NewOrgs, v.Webhooks = on("public_repos"), on("forks"), on("imports"), on("new_orgs"), on("webhooks")
 	return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, v), "/-/admin/features")
 }
 

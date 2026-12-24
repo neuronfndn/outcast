@@ -97,7 +97,7 @@ func TestCommitsOfPushRequests(t *testing.T) {
 	amy.commit("kelp", "c.txt", "c\n", "Add c")
 	amy.git("kelp", "push", "-q", "origin", "spare")
 	amy.post("/"+r+"/settings/review-rule", "branch", "main", "approvals", "1").want(t, 200)
-	if p := amy.get("/"+r+"/branches").want(t, 200, "needs review", "source=spare&amp;target=main"); strings.Contains(p.body, "source=same") {
+	if p := amy.get("/"+r+"/branches").want(t, 200, "protected", "source=spare&amp;target=main"); strings.Contains(p.body, "source=same") {
 		t.Error("a push request is offered for a branch without changes")
 	}
 }

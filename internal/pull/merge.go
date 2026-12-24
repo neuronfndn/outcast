@@ -195,10 +195,10 @@ func (s *Service) Merge(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 }
 
 // reviewed fails unless p, and what a stack has below it, has the approvals
-// that the target branch needs.
+// and checks that the target branch needs.
 func (s *Service) reviewed(ctx context.Context, repoID string, st *Stack, p *Pull) error {
 	rules, err := s.repos.Rules(ctx, repoID)
-	if err != nil || repo.Approvals(rules, p.Target) == 0 {
+	if err != nil || !repo.Guarded(rules, p.Target) {
 		return err
 	}
 	below, err := s.upTo(ctx, repoID, st, p)
@@ -212,6 +212,13 @@ func (s *Service) reviewed(ctx context.Context, repoID string, st *Stack, p *Pul
 		}
 		if !a.OK() {
 			return fail.Invalidf("%s %s takes changes only once enough people who can write have approved them.", a.Missing(), p.Target)
+		}
+		_, missing, err := s.checksOn(ctx, repoID, rules, p)
+		if err != nil {
+			return err
+		}
+		if len(missing) > 0 {
+			return fail.Invalid(missing[0])
 		}
 	}
 	return nil

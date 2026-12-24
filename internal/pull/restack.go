@@ -147,8 +147,8 @@ func (m *mover) rewrite(ctx context.Context, p *Pull, base, tip string) (string,
 		return "", fail.Invalid("It comes from a fork, so rebase it there and push again.")
 	case m.branches[p.Source] != head:
 		return "", fail.Invalidf("The branch %s has moved on. Rebase it and push again.", p.Source)
-	case repo.Approvals(m.rules, p.Source) > 0:
-		return "", fail.Invalidf("%s only changes through push requests that were approved.", p.Source)
+	case repo.Guarded(m.rules, p.Source):
+		return "", fail.Invalidf("%s only changes through push requests.", p.Source)
 	}
 	list, more, err := m.s.commits(ctx, m.b.repo.ID, base, head, MaxCommits)
 	if err != nil {

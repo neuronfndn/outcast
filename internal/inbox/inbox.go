@@ -165,6 +165,9 @@ func (f follower) Handle(ctx context.Context, e events.Event) error {
 			return err
 		}
 		for _, n := range c.News {
+			if n.Quiet() {
+				continue
+			}
 			if err = d.pull(ctx, n); err != nil {
 				return err
 			}

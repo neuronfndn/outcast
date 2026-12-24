@@ -16,6 +16,8 @@ type Actor struct {
 	UserID, Username string
 	// ReadOnly is set for access tokens without write scope.
 	ReadOnly bool
+	// Checks lets a read-only token report checks.
+	Checks bool
 }
 
 func (a Actor) Anonymous() bool { return a.UserID == "" }

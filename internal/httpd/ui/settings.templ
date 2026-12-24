@@ -5,6 +5,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/webhook"
 )
 
 type section struct{ ID, Icon, Label string }
@@ -92,9 +93,9 @@ templ visibilityField(private bool) {
 	}
 }
 
-templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule) {
+templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule, hooks []webhook.Hook) {
 	<div class="settings">
-		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"reviews", "check", "Required reviews"}, {"secrets", "key", "Passwords and keys"}, {"danger", "trash", "Delete repo"}})
+		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"branches", "branch", "Protected branches"}, {"secrets", "key", "Passwords and keys"}, {"webhooks", "link", "Webhooks"}, {"danger", "trash", "Delete repo"}})
 		<div>
 			@settingsSection("general", "General", "", "", "") {
 				<div class="group">
@@ -169,7 +170,7 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					<div class="setting-row"><button class="btn">Save</button></div>
 				</form>
 			}
-			@settingsSection("reviews", "Required reviews", "Nobody can push to these branches directly, owners included.", "Add branch", "add-rule") {
+			@settingsSection("branches", "Protected branches", "Nobody can push to these directly, owners included.", "Protect a branch", "add-rule") {
 				<ul class="group">
 					if len(rules) == 0 {
 						<li class="setting-row"><div><strong>None</strong><small>Everyone with write access can push to every branch.</small></div></li>
@@ -177,19 +178,20 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					for i, x := range rules {
 						<li class="setting-row">
 							@icon("branch")
-							<div><strong>{ x.Branch }</strong><small>{ plural(int(x.Approvals), "approval") }</small></div>
-							@remove("remove-rule-"+num(int64(i)), repoURL(r, "/settings/remove-review-rule"), "Remove", "Stop requiring reviews for "+x.Branch+"?", "Everyone with write access can push to it again.") {
+							<div><strong>{ x.Branch }</strong><small>{ ruleText(x) }</small></div>
+							@remove("remove-rule-"+num(int64(i)), repoURL(r, "/settings/remove-review-rule"), "Remove", "Stop protecting "+x.Branch+"?", "Everyone with write access can push to it again.") {
 								<input type="hidden" name="branch" value={ x.Branch }/>
 							}
 						</li>
 					}
 				</ul>
-				@dialog("add-rule", "Require reviews") {
+				@dialog("add-rule", "Protect a branch") {
 					<form method="post" action={ repoURL(r, "/settings/review-rule") }>
 						<label class="stacked">Branch <input class="field" name="branch" required maxlength="200" value="main" autofocus autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
-						<label class="stacked">Approvals <input class="field" name="approvals" type="number" min="1" max="10" value="1" required/></label>
+						<label class="stacked">Approvals <input class="field" name="approvals" type="number" min="0" max="10" value="1" required/></label>
+						<label class="stacked">Checks that have to pass, one on each line <textarea class="field" name="checks" rows="2" maxlength="2000" placeholder="test" autocapitalize="none" spellcheck="false"></textarea></label>
 						<p class="caption">While you are the only writer, you can merge your own push requests.</p>
-						@dialogActions("add-rule", "Require reviews", "btn-active")
+						@dialogActions("add-rule", "Protect", "btn-active")
 					</form>
 				}
 			}
@@ -204,6 +206,7 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					<button class="btn">Save</button>
 				</form>
 			}
+			@webhookList(r, hooks)
 			@settingsSection("danger", "Delete repo", "There is no way back from this.", "", "") {
 				<div class="group is-danger">
 					<div class="setting-row">
@@ -339,7 +342,9 @@ templ SettingsPage(s Settings) {
 						<fieldset class="options">
 							<legend class="sr">Access</legend>
 							@option("scope", "repo:read", "book", "Read", "Clone and pull.", true)
-							@option("scope", "repo:write", "push", "Read and write", "Also push.", false)
+							@option("scope", "checks:write", "check", "Read and report checks", "For CI.", false)
+							@option("scope", "repo:write", "push", "Read and write", "Also push, and open push requests.", false)
+							@option("scope", "repo:merge", "key", "Read, write, approve and merge", "Whoever has it can decide for you.", false)
 						</fieldset>
 						<label class="stacked">
 							Expires

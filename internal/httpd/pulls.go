@@ -156,7 +156,11 @@ func (s *Server) pullCommit(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderRepo(c, r, ui.TabPulls, x.Subject()+" · #"+strconv.FormatInt(n, 10), ui.RepoCommit(r, x, v))
+	checks, err := s.Pulls.ChecksOf(c.ctx(), r.ID, x.OID)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabPulls, x.Subject()+" · #"+strconv.FormatInt(n, 10), ui.RepoCommit(r, x, v, checks))
 }
 
 func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {

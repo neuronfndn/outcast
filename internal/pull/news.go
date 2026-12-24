@@ -11,9 +11,13 @@ import (
 type News struct {
 	Number int64    `json:"number"`
 	What   string   `json:"what"`
+	Item   string   `json:"item,omitempty"`  // of the timeline
 	To     []string `json:"to,omitempty"`    // users it is meant for
 	Names  []string `json:"names,omitempty"` // names in what was written
 }
+
+// Quiet is news for programs, which nobody needs to read.
+func (n News) Quiet() bool { return n.What == "restacked" || n.What == "changed" }
 
 // newsOf reads what actions meant for a pull request, which had this many
 // items and names before.
@@ -25,7 +29,7 @@ func newsOf(p *Pull, items int, names []string, opened bool) []News {
 		out = append(out, News{Number: p.Number, What: "edited", Names: more})
 	}
 	for _, it := range p.Items[min(items, len(p.Items)):] {
-		n := News{Number: p.Number, Names: it.Mentions}
+		n := News{Number: p.Number, Item: it.ID, Names: it.Mentions}
 		switch it.Type {
 		case "comment":
 			n.What = "commented"
@@ -42,10 +46,10 @@ func newsOf(p *Pull, items int, names []string, opened bool) []News {
 			}
 			n.What = it.Type + "ed"
 		case "revision":
-			if it.Match != "branch" && it.Match != "change-id" { // the server moved it
-				continue
-			}
 			n.What = "pushed"
+			if it.Match != "branch" && it.Match != "change-id" {
+				n.What = "restacked" // the server moved it
+			}
 		case "merge":
 			n.What = "merged"
 		case "state":
@@ -53,6 +57,8 @@ func newsOf(p *Pull, items int, names []string, opened bool) []News {
 			if it.State == Open {
 				n.What = "reopened"
 			}
+		case "edit":
+			n.What = "changed"
 		default:
 			continue
 		}

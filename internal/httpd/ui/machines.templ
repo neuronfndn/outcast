@@ -37,7 +37,7 @@ templ machineCard(r account.MachineRequest, username string) {
 			<div>
 				if r.Scope == account.ScopeWrite {
 					<strong>Read and push</strong>
-					<small>In every repo that you can, private ones too. It cannot change your account or settings.</small>
+					<small>In every repo that you can, private ones too. It can also open push requests and comment, but not approve, merge or change your account.</small>
 				} else {
 					<strong>Read</strong>
 					<small>Every repo that you can, private ones too. It cannot push or change anything.</small>

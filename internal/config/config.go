@@ -27,6 +27,7 @@ type Config struct {
 	SSHAddr        string   `toml:"ssh_addr"`
 	SSHPublicPort  int      `toml:"ssh_public_port"`
 	TrustedProxies []string `toml:"trusted_proxies"`
+	HookNetworks   []string `toml:"webhook_networks"` // webhooks may go there, besides the public internet
 	LogFormat      string   `toml:"log_format"`
 	LogLevel       string   `toml:"log_level"`
 	Dev            bool     `toml:"dev"`
@@ -37,6 +38,7 @@ type Config struct {
 
 	url     *url.URL
 	proxies []netip.Prefix
+	hooks   []netip.Prefix
 }
 
 type TLS struct {
@@ -135,6 +137,9 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 	if v := getenv("CAST_TRUSTED_PROXIES"); v != "" {
 		c.TrustedProxies = strings.Split(v, ",")
 	}
+	if v := getenv("CAST_WEBHOOK_NETWORKS"); v != "" {
+		c.HookNetworks = strings.Split(v, ",")
+	}
 	return nil
 }
 
@@ -176,13 +181,11 @@ func (c *Config) validate() error {
 			return fmt.Errorf("%s %q must look like host:port", a.name, a.v)
 		}
 	}
-	c.proxies = nil
-	for _, s := range c.TrustedProxies {
-		p, err := netip.ParsePrefix(strings.TrimSpace(s))
-		if err != nil {
-			return fmt.Errorf("trusted_proxies: %q is not a CIDR range", s)
-		}
-		c.proxies = append(c.proxies, p.Masked())
+	if c.proxies, err = networks("trusted_proxies", c.TrustedProxies); err != nil {
+		return err
+	}
+	if c.hooks, err = networks("webhook_networks", c.HookNetworks); err != nil {
+		return err
 	}
 	if c.LogFormat != "text" && c.LogFormat != "json" {
 		return errors.New("log_format must be text or json")
@@ -193,12 +196,26 @@ func (c *Config) validate() error {
 	return nil
 }
 
+func networks(name string, list []string) (out []netip.Prefix, err error) {
+	for _, s := range list {
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %q is not a CIDR range", name, s)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
 func isLocalhost(h string) bool { return h == "localhost" || strings.HasSuffix(h, ".localhost") }
 
 func (c *Config) Host() string            { return c.url.Hostname() }
 func (c *Config) Secure() bool            { return c.url.Scheme == "https" }
 func (c *Config) Local() bool             { return isLocalhost(c.url.Hostname()) }
 func (c *Config) Proxies() []netip.Prefix { return c.proxies }
+
+// WebhookNetworks are private networks that webhooks may reach.
+func (c *Config) WebhookNetworks() []netip.Prefix { return c.hooks }
 
 // MailEnabled reports whether email features should be offered. In
 // development, mail goes to the log.

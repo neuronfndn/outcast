@@ -19,6 +19,7 @@ func TestFind(t *testing.T) {
 		"x sk_" + "live_" + body[:24]:                           "A Stripe key",
 		"AI" + "za" + body[:35]:                                 "A Google API key",
 		"sk-" + "ant-api03-" + body + body:                      "An Anthropic key",
+		"whs" + "ec_" + body + "=":                              "The secret of a webhook",
 		"dop" + "_v1_" + hex:                                    "A DigitalOcean token",
 		`db: "postgres://kelp:` + `s4ltw4ter@db.internal/kelp"`: "A password in an address",
 		`password = "` + `k3lp-F0rest!9"`:                       "What looks like a password or key",

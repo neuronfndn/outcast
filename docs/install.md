@@ -102,6 +102,13 @@ The file can hold a mail password, so keep it from others:
     password = "..."
     from = "cast@example.com"
 
+**Webhooks** only reach the public internet. If your CI is on the same server or
+network, allow its addresses. Every owner of a repo can then send requests there:
+
+    webhook_networks = ["10.0.0.5/32"]
+
+This line goes above the first `[section]` of the file.
+
 **Port 22** makes for shorter clone addresses, but the server's own SSH uses it.
 Move that one first, check that you can still log in, and then set
 `ssh_addr = ":22"`.

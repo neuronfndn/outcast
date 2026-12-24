@@ -37,6 +37,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/webhook"
 )
 
 const (
@@ -62,6 +63,7 @@ type Deps struct {
 	Home       *home.Service
 	Outport    *outport.Service
 	Releases   *release.Service
+	Webhooks   *webhook.Service
 	Inbox      *inbox.Service
 	Health     func(ctx context.Context) ui.Health
 }
@@ -81,6 +83,8 @@ type limits struct {
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
 	packs, uploads                            *ratelimit.Limiter // per user: pods, which are large
 	files                                     *ratelimit.Limiter // per user: files of releases
+	api                                       *ratelimit.Limiter // per user: every request to the API
+	apiOpen                                   *ratelimit.Limiter // the same, without a token
 }
 
 func newLimits() limits {
@@ -98,6 +102,8 @@ func newLimits() limits {
 		packs:    ratelimit.New(6, 10*time.Minute),
 		uploads:  ratelimit.New(10, 5*time.Minute),
 		files:    ratelimit.New(60, time.Minute),
+		api:      ratelimit.New(300, 200*time.Millisecond),
+		apiOpen:  ratelimit.New(60, time.Second),
 	}
 }
 
@@ -124,6 +130,7 @@ type reqCtx struct {
 	w    http.ResponseWriter
 	r    *http.Request
 	sess *account.Session // nil when signed out
+	api  *caller          // for requests to the API, which have no session
 }
 
 func (c *reqCtx) ctx() context.Context { return c.r.Context() }
@@ -261,6 +268,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/admin/announcements", s.admin(s.announce))
 	m.HandleFunc("POST /-/admin/announcements/{id}/{action}", s.admin(s.announcementAction))
 	s.outportRoutes(m)
+	s.apiRoutes(m)
 	m.HandleFunc("GET /-/admin/settings", s.admin(s.adminGeneral))
 	m.HandleFunc("POST /-/admin/settings", s.admin(s.adminGeneralSave))
 	m.HandleFunc("GET /-/admin/limits", s.admin(s.adminLimits))

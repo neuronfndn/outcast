@@ -202,7 +202,8 @@
 .page { box-sizing: border-box; max-width: 1040px; margin: 0 auto; padding: 32px 24px 80px; }
 .page h2:not([class]) { margin: 32px 0 12px; color: var(--on-surface); font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 20px; }
-.page-head > .btn, .page-head > .menu { margin-left: auto; }
+.page-head > :is(.btn, .menu, form) { margin-left: auto; }
+.group + .page-head { margin-top: 36px; }
 .page form { margin: 12px 0; }
 .page .field { width: auto; max-width: 100%; min-height: 42px; padding: 9px 14px; }
 .page label > .field { margin: 4px 0; vertical-align: middle; }
@@ -267,6 +268,11 @@ select.field {
 
 /* Choices with an explanation */
 .options { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ticks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ticks legend { margin-bottom: 10px; padding: 0; color: var(--on-surface); font-size: 15px; font-weight: 500; }
+.ticks .line { gap: 10px; }
+.setting-block .ticks { width: 100%; }
+.page .sent-body { margin-top: 16px; padding: 14px 16px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); }
 .option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
 .option:hover { background: var(--hover); }
 .option:has(:checked) { box-shadow: inset 0 0 0 1.5px var(--blue); }
@@ -505,6 +511,9 @@ img.avatar { object-fit: cover; }
 .state-icon.is-open { color: var(--green); } .state-icon.is-merged { color: var(--purple); }
 .state-icon:is(.is-closed, .is-severity-high, .is-severity-critical) { color: var(--red); }
 .state-icon.is-severity-moderate { color: var(--orange); }
+.state-icon.checks-passed { color: var(--green); } .state-icon.checks-failed { color: var(--red); }
+.state-icon:is(.checks-running, .checks-missing) { color: var(--orange); }
+.state-icon:is(.checks-passed, .checks-failed, .checks-running, .checks-missing) .icon { width: 18px; height: 18px; color: inherit; }
 .lead { max-width: 640px; margin: -8px 0 20px; font-size: 15px; }
 .form { display: grid; gap: 16px; max-width: 720px; }
 .form > .line { gap: 10px; }
@@ -600,6 +609,13 @@ small:empty, .setting > header p:empty { display: none; }
 .checks > * + * { border-top: 1px solid var(--line); }
 .page .checks > form { display: grid; gap: 12px; margin: 0; padding: 14px 16px; }
 .page .check-row :is(form, .actions) { margin: 10px 0 0; }
+.page .check-row .check-list { display: grid; gap: 8px; margin: 10px 0 4px; padding: 0; list-style: none; }
+.check-list li { display: flex; align-items: start; gap: 8px; }
+.check-list li > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.check-list .state-icon { margin-top: 2px; }
+.check-list .check-name { color: var(--on-surface); font-weight: 500; overflow-wrap: anywhere; }
+.page .check-list small { margin: 0; }
+.check-list .tag { flex: none; margin: 0; }
 .composer { display: grid; gap: 12px; }
 .page .composer { margin-top: 24px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

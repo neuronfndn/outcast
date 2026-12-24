@@ -38,10 +38,14 @@ func (s *Server) repoRoutes(m *http.ServeMux) {
 	s.pullRoutes(m)
 	s.releaseRoutes(m)
 	s.advisoryRoutes(m)
+	s.webhookRoutes(m)
 	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 }
 
 func (c *reqCtx) actor() repo.Actor {
+	if c.api != nil {
+		return c.api.Actor
+	}
 	if c.sess == nil || c.sess.Recovery {
 		return repo.Actor{}
 	}
@@ -219,7 +223,11 @@ func (s *Server) repoPage(c *reqCtx, r *repo.Repo) error {
 			return err
 		}
 	}
-	latest := ui.Latest{Commit: v.Tip, By: by, Known: known}
+	checks, err := s.Pulls.CheckStates(c.ctx(), r.ID, v.Tip.OID)
+	if err != nil {
+		return err
+	}
+	latest := ui.Latest{Commit: v.Tip, By: by, Known: known, Checks: checks[v.Tip.OID]}
 	title := r.Path()
 	if v.Path != "" {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
@@ -259,8 +267,12 @@ func (s *Server) repoCommit(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
+	checks, err := s.Pulls.ChecksOf(c.ctx(), r.ID, x.OID)
+	if err != nil {
+		return err
+	}
 	s.allowInlineStyles(c)
-	return s.renderRepo(c, r, ui.TabCode, x.Subject()+" · "+r.Path(), ui.RepoCommit(r, x, nil))
+	return s.renderRepo(c, r, ui.TabCode, x.Subject()+" · "+r.Path(), ui.RepoCommit(r, x, nil, checks))
 }
 
 func (s *Server) repoBranches(c *reqCtx, r *repo.Repo) error {
@@ -347,7 +359,11 @@ func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list, rules))
+	hooks, err := s.Webhooks.List(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list, rules, hooks))
 }
 
 func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
@@ -374,11 +390,11 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 	case "review-rule":
 		n, err := count(v("approvals"))
 		if err != nil {
-			return fail.Invalid("Choose between 1 and 10 approvals.")
+			return fail.Invalid("Choose between 0 and 10 approvals.")
 		}
-		return c.then(s.Repos.SetRule(c.ctx(), r, v("branch"), n), back+"#reviews")
+		return c.then(s.Repos.SetRule(c.ctx(), r, v("branch"), n, v("checks")), back+"#branches")
 	case "remove-review-rule":
-		return c.then(s.Repos.RemoveRule(c.ctx(), r, v("branch")), back+"#reviews")
+		return c.then(s.Repos.RemoveRule(c.ctx(), r, v("branch")), back+"#branches")
 	case "retry":
 		return c.then(s.Repos.RetryFill(c.ctx(), r), "/"+r.Path())
 	case "delete":

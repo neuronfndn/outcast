@@ -19,6 +19,7 @@ const ListSize = 50
 type Listed struct {
 	dbq.ListPullsRow
 	AuthorName string
+	Checks     string // state of all, or empty without any
 }
 
 // List returns open or closed pull requests, newest first.
@@ -39,9 +40,17 @@ func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int6
 		ids[row.AuthorID] = true
 	}
 	names, err := s.people(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	heads := make([]string, len(rows))
+	for i, row := range rows {
+		heads[i] = row.Head
+	}
+	states, err := s.CheckStates(ctx, r.ID, heads...)
 	var out []Listed
 	for _, row := range rows {
-		out = append(out, Listed{row, names[row.AuthorID].String()})
+		out = append(out, Listed{row, names[row.AuthorID].String(), states[row.Head]})
 	}
 	return out, err
 }
@@ -218,7 +227,8 @@ type View struct {
 	Mergeable bool             // the check ran and found no conflicts
 	CheckNote string           // why the check did not run
 	Approval  Approval         // of this one
-	Missing   []string         // approvals that a merge still needs, here and below in the stack
+	Checks    []Check          // of the newest revision, and those it still needs
+	Missing   []string         // approvals and checks that a merge still needs, here and below in the stack
 	Known     map[string]bool  // names in the text that lead to a profile
 	Branches  []string         // possible targets
 	Above     []StackRow       // open push requests that build on the branch of this one
@@ -373,7 +383,11 @@ func (s *Service) overview(ctx context.Context, repoID string, st *Stack, v *Vie
 
 func (s *Service) checkApprovals(ctx context.Context, repoID string, st *Stack, v *View) error {
 	rules, err := s.repos.Rules(ctx, repoID)
-	if err != nil || repo.Approvals(rules, v.Target) == 0 || v.Unreadable {
+	if err != nil || v.Unreadable {
+		return err
+	}
+	var missing []string
+	if v.Checks, missing, err = s.checksOn(ctx, repoID, rules, v.Pull); err != nil || !repo.Guarded(rules, v.Target) {
 		return err
 	}
 	below, err := s.upTo(ctx, repoID, st, v.Pull)
@@ -390,6 +404,13 @@ func (s *Service) checkApprovals(ctx context.Context, repoID string, st *Stack, 
 		}
 		if p == v.Pull {
 			v.Approval = a
+			v.Missing = append(v.Missing, missing...)
+			continue
+		}
+		if _, missing, err := s.checksOn(ctx, repoID, rules, p); err != nil {
+			return err
+		} else {
+			v.Missing = append(v.Missing, missing...)
 		}
 	}
 	return nil
