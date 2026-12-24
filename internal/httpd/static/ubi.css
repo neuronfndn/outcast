@@ -30,7 +30,7 @@
 	--r-pill: 100px;
 
 	--sans: Inter, system-ui, sans-serif;
-	--mono: "DM Mono", ui-monospace, monospace;
+	--mono: "Geist Mono", ui-monospace, monospace; /* ours: the design uses DM Mono */
 	--serif: Redaction, Georgia, serif;
 	--ease: cubic-bezier(.2, .8, .2, 1);
 }

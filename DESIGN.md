@@ -39,7 +39,7 @@ People choose one under Appearance in their settings, and only they see it. Visi
 |---|---|
 | **UBI** | The default, and what the rest of this file describes. |
 | **UBI Flat** | The same shapes, sizes and colours, with one flat colour per thing. No gradients, shadows or shine. Thin lines mark the edges of fields, cards and dialogs. |
-| **Mono** | Like a terminal: flat, all text in the monospace font of the device, and corners at a quarter of their size. |
+| **Mono** | Like a terminal: flat, all text in Geist Mono, and corners at a quarter of their size. |
 
 - A theme is a class on `<html>`: `theme-flat`, `theme-mono`. UBI has none.
 - Write new things for UBI first. Use `--sans`, `--mono` and the colour variables, and write corners as `calc(12px * var(--round))`, so that themes reach them.
@@ -48,7 +48,7 @@ People choose one under Appearance in their settings, and only they see it. Visi
 
 ## Type
 
-Inter for everything, with DM Mono for small labels and Redaction for one-off hero titles.
+Inter for everything, with Geist Mono for code and small labels (the Figma file has DM Mono) and Redaction for one-off hero titles.
 
 | Style | Weight | Size / line height | Letter spacing | Class |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ Inter for everything, with DM Mono for small labels and Redaction for one-off he
 | Caption | 400 | 14 / 150% | 0 | `.caption` |
 | Button text | 500 | 16 / 140% | 0 | `.btn` |
 | Chip, mono label | 400 | 14 / 140%, lowercase | -2% | `.chip` |
-| Search placeholder | 400 | 16 / 140%, DM Mono, lowercase | -2% | |
+| Search placeholder | 400 | 16 / 140%, mono, lowercase | -2% | |
 | Hero title | 400 | 48 / auto, Redaction | 0 | |
 | Big number | 600 | 64 / auto, `#ffcc00` | -2.5% | `.big-number` |
 
@@ -113,7 +113,7 @@ In a dialog a single button fills the width; two share it with a gap of 8. The "
 
 **Search** (`1706:51` sunken, `1696:187` flatter; the first matches the input). A hero title, a 55 high search field, then "filter by" and a row of chips. The row blurs out at its right edge when it overflows. Its panel has a faint white glow at the top.
 
-**Filter chip** (`1696:198`), 36 high, 16 px icon, 8 gap, DM Mono. No selected state is designed.
+**Filter chip** (`1696:198`), 36 high, 16 px icon, 8 gap, mono. No selected state is designed.
 
 **Checkbox, radio** (`1777:67` dark, `1732:96` light), 20 × 20, sunken when off, blue when on. Label 12 to the right.
 
@@ -375,7 +375,7 @@ An organization has the same page as a person, with these differences (`internal
 
 ## Using it in Outcast
 
-- **Fonts:** serve them from the Cast, never from Google or another site. Inter is in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the 48 kB Latin file, and the second one only for letters outside it. Check each font's licence when adding it. Add DM Mono only if chips or code use it; skip Redaction unless a page has a hero title.
+- **Fonts:** serve them from the Cast, never from Google or another site. Inter and Geist Mono are in `internal/httpd/static/fonts` (SIL Open Font License); browsers load the Latin files (48 and 23 kB), Geist Mono only on pages with code, and the others only for letters outside them. Check each font's licence when adding it. Skip Redaction unless a page has a hero title.
 - **No inline styles** outside the diff and file pages; the page security policy in `internal/httpd/httpd.go` blocks them. A slider's `--value` must be set from a script.
 - **Light and dark** both come from `light-dark()`, so one stylesheet covers both and follows the system setting. It needs browsers from 2024 or later.
 - **Weak servers:** this is plain CSS with no images, so the server only sends one small file that browsers then keep.

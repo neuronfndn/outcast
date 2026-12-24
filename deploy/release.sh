@@ -31,7 +31,7 @@ notices() { # program, os, file
 		[ -n "$found" ] || { echo "no license found for $path" >&2; exit 1; }
 	done >"$3"
 	if [ "$1" = cast ]; then
-		for f in internal/httpd/static/fonts/LICENSE.txt internal/httpd/static/diff/LICENSES.txt; do
+		for f in internal/httpd/static/fonts/LICENSE-inter.txt internal/httpd/static/fonts/LICENSE-geist-mono.txt internal/httpd/static/diff/LICENSES.txt; do
 			printf '=== %s\n\n' "$f"
 			cat "$f"
 			echo
