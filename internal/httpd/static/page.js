@@ -203,24 +203,22 @@ for (const box of document.querySelectorAll("[data-products]")) {
   });
 }
 
-// Linking an account opens in smoke that comes out of its button.
-for (const link of document.querySelectorAll("[data-smoke]")) {
+// Linking an account opens in its button, which grows until it fills the window.
+for (const link of document.querySelectorAll("[data-grow]")) {
   link.addEventListener("click", (e) => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     e.preventDefault();
-    if (document.querySelector(".smoke")) return;
+    if (document.querySelector(".grow")) return;
     const at = link.getBoundingClientRect();
-    const smoke = document.createElement("div");
-    smoke.className = "smoke";
-    smoke.style.setProperty("--x", at.left + at.width / 2 + "px");
-    smoke.style.setProperty("--y", at.top + at.height / 2 + "px");
-    smoke.style.setProperty("--w", at.width + "px");
-    smoke.style.setProperty("--h", at.height + "px");
-    for (let i = 0; i < 14; i++) smoke.append(document.createElement("i"));
-    document.documentElement.classList.add("is-smoking");
-    document.body.append(smoke);
-    setTimeout(() => (location.href = link.href), 1000);
+    const grow = document.createElement("div");
+    grow.className = "grow";
+    for (const [name, value] of [["x", at.left], ["y", at.top], ["w", at.width], ["h", at.height]]) grow.style.setProperty("--" + name, value + "px");
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    grow.style.setProperty("--from", dark ? "#1c1c1c" : "#d8d8d8"); // about the colour of the button
+    document.documentElement.classList.add("is-growing");
+    document.body.append(grow);
+    setTimeout(() => (location.href = link.href), 650);
   });
 }
 
@@ -238,10 +236,10 @@ if (looking) {
     button.textContent = label;
   });
 }
-// Someone who goes back finds the page without smoke.
+// Someone who goes back finds the button small again.
 addEventListener("pageshow", () => {
-  document.documentElement.classList.remove("is-smoking");
-  document.querySelector(".smoke")?.remove();
+  document.documentElement.classList.remove("is-growing");
+  document.querySelector(".grow")?.remove();
 });
 
 // The last step of linking an account happens while its page is open.

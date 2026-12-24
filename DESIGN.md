@@ -134,7 +134,7 @@ Only CSS, at the end of `style.css`, and none of it for people who ask for less 
 - Between pages: a quick fade, while the line under the current tab glides to the next one. Browsers without view transitions just show the page.
 - Buttons give a little when pressed. Menus and dialogs grow out of where they open. Checkboxes pop.
 - The star in the top bar turns when you point at it.
-- **The one long one:** "Link account" in Settings lets out dark smoke: wisps along the button first, then it fills the window within 1 s, and the linking page fades in where it was (`.smoke`, `page.js`). Keep it the only one.
+- **The one long one:** "Link account" in Settings grows out of its place until it fills the window, in .7 s. It turns dark on the way, and its edges fade out softly instead of being sharp. The linking page fades in where it was (`.grow`, `page.js`). Keep it the only one.
 
 ## How the CSS differs from Figma
 
