@@ -10,6 +10,10 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitproc"
 )
 
+// Remote is a repo on another server that takes a push. Auth is the header that
+// allows it, which must not get into logs or onto command lines.
+type Remote struct{ Address, Auth string }
+
 // Store keeps Git repositories. Callers see IDs, never paths, so a store on
 // another machine can replace the local one.
 type Store interface {
@@ -76,6 +80,9 @@ type Store interface {
 	// returns how much arrived. Nothing refers to them until UpdateRefs. It fails
 	// with ErrTooLarge above max bytes.
 	Fetch(ctx context.Context, id, url, branch string, max int64) (int64, error)
+	// Send pushes a commit to a branch at an address. It fails unless the branch
+	// is at was there, or missing if that is empty.
+	Send(ctx context.Context, id string, to Remote, commit, branch, was string) error
 	// Export writes a Git bundle with every ref, also those of the server. The
 	// repo must have at least one.
 	Export(ctx context.Context, id string, w io.Writer) error

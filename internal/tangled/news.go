@@ -148,7 +148,7 @@ func addNews(ctx context.Context, q *dbq.Queries, list []dbq.AddTangledNewsParam
 // recent adds the new repos of someone at once, when somebody starts to follow
 // them. It is no problem if that fails.
 func (s *Service) recent(ctx context.Context, who *atproto.Person) error {
-	repos, err := s.repos(ctx, who.DID)
+	repos, err := s.reposOf(ctx, who.DID)
 	if err != nil {
 		return nil
 	}

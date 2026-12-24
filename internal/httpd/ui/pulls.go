@@ -22,6 +22,7 @@ type PullPage struct {
 	Hook  string // address of the commit-msg hook
 
 	There   string // address of the repo, if it is on another Cast
+	Unsent  string // why the newest commits are not on Tangled yet
 	CanTake bool   // the viewer could allow this Cast to take part on Tangled
 	Older   string // what leads to older ones in a list from Tangled
 

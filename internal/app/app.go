@@ -185,8 +185,6 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	a.pods = pods
 	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign, a.repos, a.pulls)
 	a.casts.OnNews(a.inbox.MailFar)
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), a.hooks.Follower(), a.casts.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
-	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	a.atproto, err = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks(), filepath.Join(cfg.DataDir, atproto.KeyFile), func(ctx context.Context, data []byte) (string, []byte, error) {
 		p, err := profiles.Shrink(ctx, data)
 		return p.Type, p.Data, err
@@ -194,7 +192,10 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	if err != nil {
 		return nil, err
 	}
-	a.tangled = tangled.New(a.db, st, log, a.atproto, cfg.FederationNetworks())
+	a.tangled = tangled.New(a.db, st, log, a.atproto, cfg.FederationNetworks(), a.repos, a.pulls)
+	a.tangled.OnNews(a.inbox.MailFar)
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), a.hooks.Follower(), a.casts.Follower(), a.tangled.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
+	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, Atproto: a.atproto, Tangled: a.tangled, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
@@ -260,6 +261,8 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, time.Hour, "check connected accounts", a.atproto.Recheck) })
 	work.Go(func() { a.every(workCtx, time.Minute, "copy marks from Tangled", a.tangled.Sync) })
 	work.Go(func() { a.every(workCtx, 5*time.Minute, "read news of Tangled", a.tangled.Refresh) })
+	work.Go(func() { a.tangled.Run(workCtx) })
+	work.Go(func() { a.every(workCtx, time.Minute, "look for news in push requests on Tangled", a.tangled.Watch) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune webhooks", a.hooks.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune checks", a.pulls.PruneChecks) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune inboxes", a.inbox.Prune) })

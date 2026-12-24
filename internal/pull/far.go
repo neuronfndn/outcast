@@ -115,6 +115,51 @@ func (s *Service) CatchUp(ctx context.Context, a repo.Actor, r *repo.Repo, numbe
 	return s.followPull(ctx, r.ID, a.UserID, p.ID, p.From, p.Source, "", repo.RefUpdate{})
 }
 
+// need brings the newest commit of a branch of the original into a fork, if it
+// went on since. Only comparisons need it.
+func (s *Service) need(ctx context.Context, actor string, fork *repo.Repo, branch, oid, address string) error {
+	_, err := s.commit(ctx, fork.ID, oid)
+	if !errors.Is(err, repo.ErrMissing) {
+		return err
+	}
+	if err := s.repos.BringFar(ctx, actor, address, branch, fork.Repo); err != nil {
+		return err
+	}
+	if _, err = s.commit(ctx, fork.ID, oid); errors.Is(err, repo.ErrMissing) {
+		return fail.Invalid("The branch changed at the same time. Try again.")
+	}
+	return err
+}
+
+// RangeFar tells which commits a push request from a branch of a fork here has,
+// to a branch elsewhere that is at onto. head is empty without such a branch.
+func (s *Service) RangeFar(ctx context.Context, actor string, fork *repo.Repo, source, target, onto, address string) (base, head string, err error) {
+	branches, err := s.branches(ctx, fork.ID)
+	if head = branches[source]; err != nil || head == "" {
+		return "", "", err
+	}
+	if err := s.need(ctx, actor, fork, target, onto, address); err != nil {
+		return "", "", err
+	}
+	if base, err = s.mergeBase(ctx, fork.ID, onto, head); err != nil {
+		return "", "", err
+	} else if base == "" {
+		return "", "", errUnrelated
+	} else if base == head {
+		return "", "", fail.Invalidf("%s has no commits that %s does not have already.", cut(source, 100), cut(target, 100))
+	}
+	return base, head, nil
+}
+
+// Knows tells whether a repo here has a commit.
+func (s *Service) Knows(ctx context.Context, repoID, oid string) (bool, error) {
+	_, err := s.commit(ctx, repoID, oid)
+	if errors.Is(err, repo.ErrMissing) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // ProposeFar previews a push request from fork, which is here, to a repo on
 // another Cast. onto is where its target branch is, and address where to find
 // the repo.
@@ -137,15 +182,7 @@ func (s *Service) ProposeFar(ctx context.Context, actor string, fork *repo.Repo,
 		if onto == "" {
 			return fail.Invalidf("There is no branch named %q.", cut(pr.Target, 100))
 		}
-		if _, err := s.commit(ctx, fork.ID, onto); errors.Is(err, repo.ErrMissing) {
-			// The original went on since. Only this comparison needs the commits.
-			if err := s.repos.BringFar(ctx, actor, address, pr.Target, fork.Repo); err != nil {
-				return err
-			}
-			if _, err := s.commit(ctx, fork.ID, onto); errors.Is(err, repo.ErrMissing) {
-				return fail.Invalid("The branch changed at the same time. Try again.")
-			}
-		} else if err != nil {
+		if err := s.need(ctx, actor, fork, pr.Target, onto, address); err != nil {
 			return err
 		}
 		return s.describe(ctx, fork.ID, onto, head, pr)

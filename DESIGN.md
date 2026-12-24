@@ -217,6 +217,8 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **A star instead of the bookmark**, filled when it is yours. A bookmark is private and a star is public, so they never share an icon. Starred repos stand among the bookmarks.
 - **Asking late:** Follow, Vouch and the star are there from the start. Without permission they lead to `/-/connect`, and Done leads back to where the person was.
 - **Taking part asks separately**, with "Take part from here" where the comment box would be, because it allows more than following does. Reviews and replies are missing there, not disabled: Tangled has none.
+- **A fork here comes first** for a push request there, as with other Casts. The form says once, above its button, that everything is public there and that a second fork goes into the account. Stacks are missing, because Tangled has none.
+- **What did not reach Tangled** shows at the top of the push request, with the reason and "Send them again". It is the only sign of the copying in between.
 - **Public things say so**, in the dialog for a vouch and in the hint of the other buttons.
 - **Search** has Tangled as a third choice beside Repos and People. It has no number, because nothing is sent there before someone chooses it.
 

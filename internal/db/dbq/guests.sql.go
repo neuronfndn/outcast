@@ -10,7 +10,7 @@ import (
 )
 
 const addCastFork = `-- name: AddCastFork :exec
-INSERT INTO cast_forks (repo_id, host, owner, name) VALUES (?, ?, ?, ?)
+INSERT INTO cast_forks (repo_id, host, owner, name, did) VALUES (?, ?, ?, ?, ?)
 `
 
 type AddCastForkParams struct {
@@ -18,6 +18,7 @@ type AddCastForkParams struct {
 	Host   string
 	Owner  string
 	Name   string
+	Did    string
 }
 
 func (q *Queries) AddCastFork(ctx context.Context, arg AddCastForkParams) error {
@@ -26,6 +27,7 @@ func (q *Queries) AddCastFork(ctx context.Context, arg AddCastForkParams) error 
 		arg.Host,
 		arg.Owner,
 		arg.Name,
+		arg.Did,
 	)
 	return err
 }
@@ -67,7 +69,7 @@ func (q *Queries) BlockGuest(ctx context.Context, arg BlockGuestParams) error {
 }
 
 const castForkOf = `-- name: CastForkOf :one
-SELECT repo_id, host, owner, name FROM cast_forks WHERE repo_id = ?
+SELECT repo_id, host, owner, name, did FROM cast_forks WHERE repo_id = ?
 `
 
 func (q *Queries) CastForkOf(ctx context.Context, repoID string) (CastFork, error) {
@@ -78,6 +80,7 @@ func (q *Queries) CastForkOf(ctx context.Context, repoID string) (CastFork, erro
 		&i.Host,
 		&i.Owner,
 		&i.Name,
+		&i.Did,
 	)
 	return i, err
 }
@@ -132,19 +135,28 @@ func (q *Queries) CastForksOf(ctx context.Context, arg CastForksOfParams) ([]Cas
 }
 
 const castInbox = `-- name: CastInbox :many
-SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at FROM cast_threads WHERE user_id = ?1 AND what <> '' AND (read_at IS NULL OR CAST(?2 AS INTEGER) = 1)
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE user_id = ?1 AND what <> '' AND (read_at IS NULL OR CAST(?2 AS INTEGER) = 1)
+AND CASE host WHEN 'tangled' THEN CAST(?3 AS INTEGER) ELSE CAST(?4 AS INTEGER) END = 1
 AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked')
-ORDER BY at DESC LIMIT ?3
+ORDER BY at DESC LIMIT ?5
 `
 
 type CastInboxParams struct {
 	UserID     string
 	Everything int64
+	Tangled    int64
+	Casts      int64
 	Most       int64
 }
 
 func (q *Queries) CastInbox(ctx context.Context, arg CastInboxParams) ([]CastThread, error) {
-	rows, err := q.db.QueryContext(ctx, castInbox, arg.UserID, arg.Everything, arg.Most)
+	rows, err := q.db.QueryContext(ctx, castInbox,
+		arg.UserID,
+		arg.Everything,
+		arg.Tangled,
+		arg.Casts,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +179,13 @@ func (q *Queries) CastInbox(ctx context.Context, arg CastInboxParams) ([]CastThr
 			&i.Actor,
 			&i.At,
 			&i.ReadAt,
+			&i.Did,
+			&i.Head,
+			&i.SendAt,
+			&i.Tries,
+			&i.Problem,
+			&i.LookedAt,
+			&i.Newest,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +201,7 @@ func (q *Queries) CastInbox(ctx context.Context, arg CastInboxParams) ([]CastThr
 }
 
 const castThread = `-- name: CastThread :one
-SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at FROM cast_threads WHERE user_id = ? AND host = ? AND repo = ? AND number = ?
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE user_id = ? AND host = ? AND repo = ? AND number = ?
 `
 
 type CastThreadParams struct {
@@ -215,6 +234,13 @@ func (q *Queries) CastThread(ctx context.Context, arg CastThreadParams) (CastThr
 		&i.Actor,
 		&i.At,
 		&i.ReadAt,
+		&i.Did,
+		&i.Head,
+		&i.SendAt,
+		&i.Tries,
+		&i.Problem,
+		&i.LookedAt,
+		&i.Newest,
 	)
 	return i, err
 }
@@ -256,7 +282,7 @@ func (q *Queries) CastThreadNews(ctx context.Context, arg CastThreadNewsParams) 
 }
 
 const castThreadsFrom = `-- name: CastThreadsFrom :many
-SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at FROM cast_threads WHERE fork_id = ? AND source = ? AND state = 'open'
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE fork_id = ? AND source = ? AND state = 'open' AND host <> 'tangled'
 `
 
 type CastThreadsFromParams struct {
@@ -288,6 +314,13 @@ func (q *Queries) CastThreadsFrom(ctx context.Context, arg CastThreadsFromParams
 			&i.Actor,
 			&i.At,
 			&i.ReadAt,
+			&i.Did,
+			&i.Head,
+			&i.SendAt,
+			&i.Tries,
+			&i.Problem,
+			&i.LookedAt,
+			&i.Newest,
 		); err != nil {
 			return nil, err
 		}
@@ -343,12 +376,19 @@ func (q *Queries) CountCastThreads(ctx context.Context, userID string) (int64, e
 }
 
 const countCastUnread = `-- name: CountCastUnread :one
-SELECT COUNT(*) FROM cast_threads WHERE user_id = ? AND what <> '' AND read_at IS NULL
+SELECT COUNT(*) FROM cast_threads WHERE user_id = ?1 AND what <> '' AND read_at IS NULL
+AND CASE host WHEN 'tangled' THEN CAST(?2 AS INTEGER) ELSE CAST(?3 AS INTEGER) END = 1
 AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked')
 `
 
-func (q *Queries) CountCastUnread(ctx context.Context, userID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCastUnread, userID)
+type CountCastUnreadParams struct {
+	UserID  string
+	Tangled int64
+	Casts   int64
+}
+
+func (q *Queries) CountCastUnread(ctx context.Context, arg CountCastUnreadParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCastUnread, arg.UserID, arg.Tangled, arg.Casts)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -524,17 +564,25 @@ func (q *Queries) MuteCastThread(ctx context.Context, arg MuteCastThreadParams) 
 }
 
 const myCastThreads = `-- name: MyCastThreads :many
-SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at FROM cast_threads WHERE user_id = ?1 AND mine = 1 AND state = 'open'
-AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked') ORDER BY at DESC LIMIT ?2
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE user_id = ?1 AND mine = 1 AND state = 'open'
+AND CASE host WHEN 'tangled' THEN CAST(?2 AS INTEGER) ELSE CAST(?3 AS INTEGER) END = 1
+AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked') ORDER BY at DESC LIMIT ?4
 `
 
 type MyCastThreadsParams struct {
-	UserID string
-	Most   int64
+	UserID  string
+	Tangled int64
+	Casts   int64
+	Most    int64
 }
 
 func (q *Queries) MyCastThreads(ctx context.Context, arg MyCastThreadsParams) ([]CastThread, error) {
-	rows, err := q.db.QueryContext(ctx, myCastThreads, arg.UserID, arg.Most)
+	rows, err := q.db.QueryContext(ctx, myCastThreads,
+		arg.UserID,
+		arg.Tangled,
+		arg.Casts,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -557,6 +605,13 @@ func (q *Queries) MyCastThreads(ctx context.Context, arg MyCastThreadsParams) ([
 			&i.Actor,
 			&i.At,
 			&i.ReadAt,
+			&i.Did,
+			&i.Head,
+			&i.SendAt,
+			&i.Tries,
+			&i.Problem,
+			&i.LookedAt,
+			&i.Newest,
 		); err != nil {
 			return nil, err
 		}

@@ -108,6 +108,75 @@ func (q *Queries) ClearTangledMarks(ctx context.Context, userID string) error {
 	return err
 }
 
+const dropTangledFork = `-- name: DropTangledFork :exec
+DELETE FROM tangled_forks WHERE user_id = ? AND owner = ? AND source = ?
+`
+
+type DropTangledForkParams struct {
+	UserID string
+	Owner  string
+	Source string
+}
+
+func (q *Queries) DropTangledFork(ctx context.Context, arg DropTangledForkParams) error {
+	_, err := q.db.ExecContext(ctx, dropTangledFork, arg.UserID, arg.Owner, arg.Source)
+	return err
+}
+
+const dueForTangled = `-- name: DueForTangled :many
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE send_at <= ?1 AND host = 'tangled' ORDER BY send_at LIMIT ?2
+`
+
+type DueForTangledParams struct {
+	Now  *int64
+	Most int64
+}
+
+func (q *Queries) DueForTangled(ctx context.Context, arg DueForTangledParams) ([]CastThread, error) {
+	rows, err := q.db.QueryContext(ctx, dueForTangled, arg.Now, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastThread
+	for rows.Next() {
+		var i CastThread
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Host,
+			&i.Repo,
+			&i.Number,
+			&i.Mine,
+			&i.ForkID,
+			&i.Source,
+			&i.Title,
+			&i.State,
+			&i.Muted,
+			&i.What,
+			&i.Actor,
+			&i.At,
+			&i.ReadAt,
+			&i.Did,
+			&i.Head,
+			&i.SendAt,
+			&i.Tries,
+			&i.Problem,
+			&i.LookedAt,
+			&i.Newest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endAtprotoAccess = `-- name: EndAtprotoAccess :exec
 DELETE FROM atproto_access WHERE user_id = ?
 `
@@ -128,6 +197,138 @@ func (q *Queries) HasAtprotoAccess(ctx context.Context, userID string) (bool, er
 	return exists, err
 }
 
+const joinTangledThread = `-- name: JoinTangledThread :exec
+INSERT INTO cast_threads (user_id, host, repo, number, title, at, did, newest) VALUES (?, 'tangled', ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type JoinTangledThreadParams struct {
+	UserID string
+	Repo   string
+	Number int64
+	Title  string
+	At     int64
+	Did    string
+	Newest int64
+}
+
+func (q *Queries) JoinTangledThread(ctx context.Context, arg JoinTangledThreadParams) error {
+	_, err := q.db.ExecContext(ctx, joinTangledThread,
+		arg.UserID,
+		arg.Repo,
+		arg.Number,
+		arg.Title,
+		arg.At,
+		arg.Did,
+		arg.Newest,
+	)
+	return err
+}
+
+const knowTangledThread = `-- name: KnowTangledThread :exec
+UPDATE cast_threads SET newest = MAX(newest, CAST(?1 AS INTEGER)), title = ?2, state = ?3,
+    send_at = CASE WHEN mine = 1 AND state <> 'open' AND CAST(?3 AS TEXT) = 'open' THEN ?4 ELSE send_at END
+WHERE user_id = ?5 AND host = 'tangled' AND repo = ?6 AND number = ?7
+`
+
+type KnowTangledThreadParams struct {
+	Newest int64
+	Title  string
+	State  string
+	Now    *int64
+	UserID string
+	Repo   string
+	Number int64
+}
+
+// What was pushed while it was closed follows when it is open again.
+func (q *Queries) KnowTangledThread(ctx context.Context, arg KnowTangledThreadParams) error {
+	_, err := q.db.ExecContext(ctx, knowTangledThread,
+		arg.Newest,
+		arg.Title,
+		arg.State,
+		arg.Now,
+		arg.UserID,
+		arg.Repo,
+		arg.Number,
+	)
+	return err
+}
+
+const lookedAtTangled = `-- name: LookedAtTangled :exec
+UPDATE cast_threads SET looked_at = ?1 WHERE host = 'tangled' AND did = ?2 AND number = ?3
+`
+
+type LookedAtTangledParams struct {
+	Now    int64
+	Did    string
+	Number int64
+}
+
+func (q *Queries) LookedAtTangled(ctx context.Context, arg LookedAtTangledParams) error {
+	_, err := q.db.ExecContext(ctx, lookedAtTangled, arg.Now, arg.Did, arg.Number)
+	return err
+}
+
+const notSentToTangled = `-- name: NotSentToTangled :exec
+UPDATE cast_threads SET problem = ?1, tries = tries + 1, send_at = CASE WHEN send_at = ?2 THEN ?3 ELSE send_at END
+WHERE user_id = ?4 AND host = 'tangled' AND repo = ?5 AND number = ?6
+`
+
+type NotSentToTangledParams struct {
+	Problem string
+	Was     *int64
+	Next    *int64
+	UserID  string
+	Repo    string
+	Number  int64
+}
+
+func (q *Queries) NotSentToTangled(ctx context.Context, arg NotSentToTangledParams) error {
+	_, err := q.db.ExecContext(ctx, notSentToTangled,
+		arg.Problem,
+		arg.Was,
+		arg.Next,
+		arg.UserID,
+		arg.Repo,
+		arg.Number,
+	)
+	return err
+}
+
+const openTangledThread = `-- name: OpenTangledThread :exec
+INSERT INTO cast_threads (user_id, host, repo, number, mine, fork_id, source, title, at, did, head, newest) VALUES (?, 'tangled', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT DO UPDATE SET mine = 1, fork_id = excluded.fork_id, source = excluded.source, head = excluded.head
+`
+
+type OpenTangledThreadParams struct {
+	UserID string
+	Repo   string
+	Number int64
+	ForkID string
+	Source string
+	Title  string
+	At     int64
+	Did    string
+	Head   string
+	Newest int64
+}
+
+func (q *Queries) OpenTangledThread(ctx context.Context, arg OpenTangledThreadParams) error {
+	_, err := q.db.ExecContext(ctx, openTangledThread,
+		arg.UserID,
+		arg.Repo,
+		arg.Number,
+		arg.ForkID,
+		arg.Source,
+		arg.Title,
+		arg.At,
+		arg.Did,
+		arg.Head,
+		arg.Newest,
+	)
+	return err
+}
+
 const pruneTangledNews = `-- name: PruneTangledNews :exec
 DELETE FROM tangled_news WHERE at < ?
 `
@@ -135,6 +336,24 @@ DELETE FROM tangled_news WHERE at < ?
 func (q *Queries) PruneTangledNews(ctx context.Context, at int64) error {
 	_, err := q.db.ExecContext(ctx, pruneTangledNews, at)
 	return err
+}
+
+const pushedForTangled = `-- name: PushedForTangled :execrows
+UPDATE cast_threads SET send_at = ?1, tries = 0 WHERE host = 'tangled' AND fork_id = ?2 AND source = ?3 AND state = 'open' AND mine = 1
+`
+
+type PushedForTangledParams struct {
+	Now    *int64
+	ForkID string
+	Source string
+}
+
+func (q *Queries) PushedForTangled(ctx context.Context, arg PushedForTangledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pushedForTangled, arg.Now, arg.ForkID, arg.Source)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const removeTangledMark = `-- name: RemoveTangledMark :exec
@@ -169,6 +388,31 @@ func (q *Queries) RenewAtprotoAccess(ctx context.Context, arg RenewAtprotoAccess
 	return result.RowsAffected()
 }
 
+const sentToTangled = `-- name: SentToTangled :exec
+UPDATE cast_threads SET head = ?1, problem = '', tries = 0, send_at = CASE WHEN send_at = ?2 THEN NULL ELSE send_at END
+WHERE user_id = ?3 AND host = 'tangled' AND repo = ?4 AND number = ?5
+`
+
+type SentToTangledParams struct {
+	Head   string
+	Was    *int64
+	UserID string
+	Repo   string
+	Number int64
+}
+
+// A push that came meanwhile has another time and stays due.
+func (q *Queries) SentToTangled(ctx context.Context, arg SentToTangledParams) error {
+	_, err := q.db.ExecContext(ctx, sentToTangled,
+		arg.Head,
+		arg.Was,
+		arg.UserID,
+		arg.Repo,
+		arg.Number,
+	)
+	return err
+}
+
 const setAtprotoAccess = `-- name: SetAtprotoAccess :exec
 INSERT INTO atproto_access (identity_id, user_id, sealed) VALUES (?, ?, ?)
 ON CONFLICT (identity_id) DO UPDATE SET sealed = excluded.sealed, synced_at = 0
@@ -182,6 +426,30 @@ type SetAtprotoAccessParams struct {
 
 func (q *Queries) SetAtprotoAccess(ctx context.Context, arg SetAtprotoAccessParams) error {
 	_, err := q.db.ExecContext(ctx, setAtprotoAccess, arg.IdentityID, arg.UserID, arg.Sealed)
+	return err
+}
+
+const setTangledFork = `-- name: SetTangledFork :exec
+INSERT INTO tangled_forks (user_id, owner, source, did, knot) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT DO UPDATE SET did = excluded.did, knot = excluded.knot
+`
+
+type SetTangledForkParams struct {
+	UserID string
+	Owner  string
+	Source string
+	Did    string
+	Knot   string
+}
+
+func (q *Queries) SetTangledFork(ctx context.Context, arg SetTangledForkParams) error {
+	_, err := q.db.ExecContext(ctx, setTangledFork,
+		arg.UserID,
+		arg.Owner,
+		arg.Source,
+		arg.Did,
+		arg.Knot,
+	)
 	return err
 }
 
@@ -210,6 +478,71 @@ func (q *Queries) StaleAtprotoAccess(ctx context.Context, arg StaleAtprotoAccess
 	for rows.Next() {
 		var i StaleAtprotoAccessRow
 		if err := rows.Scan(&i.UserID, &i.Did); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tangledFork = `-- name: TangledFork :one
+SELECT user_id, owner, source, did, knot FROM tangled_forks WHERE user_id = ? AND owner = ? AND source = ?
+`
+
+type TangledForkParams struct {
+	UserID string
+	Owner  string
+	Source string
+}
+
+func (q *Queries) TangledFork(ctx context.Context, arg TangledForkParams) (TangledFork, error) {
+	row := q.db.QueryRowContext(ctx, tangledFork, arg.UserID, arg.Owner, arg.Source)
+	var i TangledFork
+	err := row.Scan(
+		&i.UserID,
+		&i.Owner,
+		&i.Source,
+		&i.Did,
+		&i.Knot,
+	)
+	return i, err
+}
+
+const tangledForksOf = `-- name: TangledForksOf :many
+SELECT r.id, r.name, o.username AS owner FROM cast_forks f JOIN repos r ON r.id = f.repo_id JOIN users o ON o.id = r.owner_id
+JOIN repo_access a ON a.repo_id = r.id AND a.user_id = ?1 AND a.level >= 2
+WHERE f.host = 'tangled' AND f.did = ?2 AND r.state = 'active' AND o.state = 'active' AND r.private = 0
+ORDER BY o.username, r.name LIMIT 50
+`
+
+type TangledForksOfParams struct {
+	UserID string
+	Did    string
+}
+
+type TangledForksOfRow struct {
+	ID    string
+	Name  string
+	Owner string
+}
+
+// The public forks here of a repo there that someone can push to.
+func (q *Queries) TangledForksOf(ctx context.Context, arg TangledForksOfParams) ([]TangledForksOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, tangledForksOf, arg.UserID, arg.Did)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TangledForksOfRow
+	for rows.Next() {
+		var i TangledForksOfRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Owner); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -326,6 +659,100 @@ func (q *Queries) TangledNews(ctx context.Context, arg TangledNewsParams) ([]Tan
 			&i.Name,
 			&i.At,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tangledThreadsAt = `-- name: TangledThreadsAt :many
+SELECT user_id, host, repo, number, mine, fork_id, source, title, state, muted, what, actor, at, read_at, did, head, send_at, tries, problem, looked_at, newest FROM cast_threads WHERE host = 'tangled' AND did = ? AND number = ?
+`
+
+type TangledThreadsAtParams struct {
+	Did    string
+	Number int64
+}
+
+func (q *Queries) TangledThreadsAt(ctx context.Context, arg TangledThreadsAtParams) ([]CastThread, error) {
+	rows, err := q.db.QueryContext(ctx, tangledThreadsAt, arg.Did, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastThread
+	for rows.Next() {
+		var i CastThread
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Host,
+			&i.Repo,
+			&i.Number,
+			&i.Mine,
+			&i.ForkID,
+			&i.Source,
+			&i.Title,
+			&i.State,
+			&i.Muted,
+			&i.What,
+			&i.Actor,
+			&i.At,
+			&i.ReadAt,
+			&i.Did,
+			&i.Head,
+			&i.SendAt,
+			&i.Tries,
+			&i.Problem,
+			&i.LookedAt,
+			&i.Newest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tangledThreadsToLook = `-- name: TangledThreadsToLook :many
+SELECT did, number, CAST(MIN(repo) AS TEXT) AS repo FROM cast_threads WHERE host = 'tangled' AND looked_at <= ?1 AND (state = 'open' OR at > ?2)
+GROUP BY did, number ORDER BY MIN(looked_at) LIMIT ?3
+`
+
+type TangledThreadsToLookParams struct {
+	Before int64
+	Since  int64
+	Most   int64
+}
+
+type TangledThreadsToLookRow struct {
+	Did    string
+	Number int64
+	Repo   string
+}
+
+func (q *Queries) TangledThreadsToLook(ctx context.Context, arg TangledThreadsToLookParams) ([]TangledThreadsToLookRow, error) {
+	rows, err := q.db.QueryContext(ctx, tangledThreadsToLook, arg.Before, arg.Since, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TangledThreadsToLookRow
+	for rows.Next() {
+		var i TangledThreadsToLookRow
+		if err := rows.Scan(&i.Did, &i.Number, &i.Repo); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

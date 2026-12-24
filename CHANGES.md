@@ -10,6 +10,8 @@ admin panel of Casts that can update to it.
 - Repos on other Casts now also have Stacks, Security, Blame and a search in their code.
 - Repos on Tangled now show their push requests with the conversation, revisions and comments on lines, and blame.
 - Take part in push requests on Tangled from your own Cast: comment, also on lines, change or delete your comments, and edit, close or reopen what you opened. Your provider asks once more for this, the first time you do it. Tangled has no approvals and no replies there, so those are missing.
+- Fork a repo from Tangled to your Cast, and open push requests there from your fork. Your Cast makes a public fork in your account on Tangled for this and pushes the branch to it. What you push to the branch later follows by itself.
+- News in push requests on Tangled that you opened or commented on arrives in your inbox. Tangled does not send it, so your Cast looks about every 15 minutes.
 
 ## 0.1.3
 

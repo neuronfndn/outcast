@@ -548,6 +548,7 @@ img.avatar { object-fit: cover; }
 .form > .line { gap: 10px; }
 .page .form .field, .page .compare .field, .page .composer .field { width: 100%; }
 .compare { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 14px; padding: 16px 18px; }
+.compare > * + * { border-top: 0; }
 .compare > label { flex: 1; min-width: 160px; }
 .compare > .icon { margin-bottom: 12px; color: var(--quiet); }
 .nothing .icon { width: 26px; height: 26px; color: var(--quiet); }

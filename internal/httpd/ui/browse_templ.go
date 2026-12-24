@@ -452,7 +452,7 @@ func RepoShell(p Page, n RepoNav, body templ.Component) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			if site(ctx).Forks && !onTangled(n.Repo) {
+			if site(ctx).Forks {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<a class=\"btn-flat\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

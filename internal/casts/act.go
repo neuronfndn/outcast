@@ -411,17 +411,26 @@ func InboxItem(t dbq.CastThread) dbq.InboxRow {
 
 // Inbox lists threads with news, newest first.
 func (s *Service) Inbox(ctx context.Context, userID string, everything bool, most int64) ([]dbq.CastThread, error) {
-	if !s.settings.Get().Federated() {
+	casts, tangled := s.shown()
+	if casts+tangled == 0 {
 		return nil, nil
 	}
-	return s.db.Read().CastInbox(ctx, dbq.CastInboxParams{UserID: userID, Everything: number(everything), Most: most})
+	return s.db.Read().CastInbox(ctx, dbq.CastInboxParams{UserID: userID, Everything: number(everything), Casts: casts, Tangled: tangled, Most: most})
 }
 
 func (s *Service) Unread(ctx context.Context, userID string) (int64, error) {
-	if !s.settings.Get().Federated() {
+	casts, tangled := s.shown()
+	if casts+tangled == 0 {
 		return 0, nil
 	}
-	return s.db.Read().CountCastUnread(ctx, userID)
+	return s.db.Read().CountCastUnread(ctx, dbq.CountCastUnreadParams{UserID: userID, Casts: casts, Tangled: tangled})
+}
+
+// shown tells which threads people see now. Those on Tangled are in the same
+// table, see package tangled.
+func (s *Service) shown() (casts, tangled int64) {
+	st := s.settings.Get()
+	return number(st.Federated()), number(st.OnTangled())
 }
 
 // Thread is what is known here of someone's part in a push request there, or
@@ -461,10 +470,11 @@ func (s *Service) Mute(ctx context.Context, userID, host, repo string, n int64, 
 
 // Mine are the open push requests on other Casts that someone here opened.
 func (s *Service) Mine(ctx context.Context, userID string, most int64) ([]dbq.CastThread, error) {
-	if !s.settings.Get().Federated() {
+	casts, tangled := s.shown()
+	if casts+tangled == 0 {
 		return nil, nil
 	}
-	return s.db.Read().MyCastThreads(ctx, dbq.MyCastThreadsParams{UserID: userID, Most: most})
+	return s.db.Read().MyCastThreads(ctx, dbq.MyCastThreadsParams{UserID: userID, Casts: casts, Tangled: tangled, Most: most})
 }
 
 // Follower tells other Casts what happens here that is about their people.

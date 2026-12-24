@@ -17,6 +17,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/clean"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
@@ -94,7 +95,11 @@ func (s *Service) send(ctx context.Context, method, at, token string, in any) ([
 	}
 	down := false
 	defer func() { s.end(req.URL.Host, down) }()
-	res, err := s.client.Do(req)
+	client := s.client
+	if strings.HasSuffix(at, "/org.tangled.repo.createRepo") || strings.HasSuffix(at, "/org.tangled.review.submitPatch") {
+		client = s.slow // these copy commits
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		down = ctx.Err() == nil
 		return nil, errSilent
@@ -143,6 +148,15 @@ func hostDID(knot string) string {
 
 // call does something at a knot in the name of someone here.
 func (s *Service) call(ctx context.Context, userID, knot, audience, method string, in map[string]any, out any) error {
+	err := s.try(ctx, userID, knot, audience, method, in, out)
+	if w := (*wrong)(nil); errors.As(err, &w) {
+		return w.say()
+	}
+	return err
+}
+
+// try is call for those who care what is *wrong.
+func (s *Service) try(ctx context.Context, userID, knot, audience, method string, in map[string]any, out any) error {
 	token, err := s.people.Token(ctx, userID, audience, method)
 	if err != nil {
 		return err
@@ -150,7 +164,7 @@ func (s *Service) call(ctx context.Context, userID, knot, audience, method strin
 	data, err := s.send(ctx, http.MethodPost, knot+"/xrpc/"+method, token, in)
 	if w := (*wrong)(nil); errors.As(err, &w) {
 		s.log.Info("a knot refused", "knot", knot, "method", method, "status", w.status, "error", clean.Line(w.Code, 100), "message", clean.Line(w.Message, 200))
-		return w.say()
+		return err
 	} else if err != nil {
 		return err
 	}
@@ -192,7 +206,7 @@ func (s *Service) record(ctx context.Context, r *Repo, kind, key string) (value 
 // record is by them, as Tangled does. A knot can store what it likes, so that is
 // only said of one that has what they sent. Then it waits a little until the
 // index has it, for the page that comes next. Nothing here undoes the write.
-func (s *Service) done(ctx context.Context, userID string, r *Repo, w written, sent map[string]any) {
+func (s *Service) done(ctx context.Context, userID string, r *Repo, w written, right func(value map[string]any) bool) {
 	defer s.changed(r)
 	rest, ok := strings.CutPrefix(w.URI, "at://"+r.ID+"/")
 	kind, key, _ := strings.Cut(rest, "/")
@@ -208,7 +222,7 @@ func (s *Service) done(ctx context.Context, userID string, r *Repo, w written, s
 		if err != nil || cid != w.CID {
 			return err
 		}
-		if real, err := atproto.CID(value); err != nil || real != cid || !holds(value, sent) {
+		if real, err := atproto.CID(value); err != nil || real != cid || !right(value) {
 			s.log.Warn("a knot stored something else than was sent", "knot", r.knot, "record", w.URI)
 			return nil
 		}
@@ -224,7 +238,11 @@ func (s *Service) done(ctx context.Context, userID string, r *Repo, w written, s
 }
 
 // holds tells whether a record has all that was sent.
-func holds(value, sent map[string]any) bool {
+func holds(sent map[string]any) func(value map[string]any) bool {
+	return func(value map[string]any) bool { return same(value, sent) }
+}
+
+func same(value, sent map[string]any) bool {
 	b, err := json.Marshal(sent)
 	if err != nil {
 		return false
@@ -342,13 +360,17 @@ func (s *Service) Comment(ctx context.Context, userID string, r *Repo, number in
 		}
 		body = text
 	}
-	_, version, err := s.record(ctx, r, ticketKind, strconv.FormatInt(number, 10))
+	ticket, version, err := s.record(ctx, r, ticketKind, strconv.FormatInt(number, 10))
 	if err != nil {
 		return err
 	}
-	return s.create(ctx, userID, r, commentKind, map[string]any{
+	err = s.create(ctx, userID, r, commentKind, map[string]any{
 		"$type": commentKind, "subject": map[string]any{"$type": "com.atproto.repo.strongRef", "uri": r.ticket(number), "cid": version}, "body": markdown(body), "createdAt": stamp(),
 	})
+	if err != nil {
+		return err
+	}
+	return s.join(ctx, userID, r, number, ticket)
 }
 
 func (s *Service) create(ctx context.Context, userID string, r *Repo, kind string, record map[string]any) error {
@@ -356,7 +378,7 @@ func (s *Service) create(ctx context.Context, userID string, r *Repo, kind strin
 	if err := s.write(ctx, userID, r, "com.atproto.repo.createRecord", map[string]any{"collection": kind, "record": record}, &w); err != nil {
 		return err
 	}
-	s.done(ctx, userID, r, w, record)
+	s.done(ctx, userID, r, w, holds(record))
 	return nil
 }
 
@@ -378,7 +400,7 @@ func (s *Service) change(ctx context.Context, userID string, r *Repo, kind, key 
 	if err := s.write(ctx, userID, r, "com.atproto.repo.putRecord", map[string]any{"collection": kind, "rkey": key, "swapRecord": version, "record": value}, &w); err != nil {
 		return err
 	}
-	s.done(ctx, userID, r, w, value)
+	s.done(ctx, userID, r, w, holds(value))
 	return nil
 }
 
@@ -456,7 +478,17 @@ func (s *Service) changeTicket(ctx context.Context, userID string, r *Repo, numb
 	if _, _, err := s.begun(ctx, userID, r, number); err != nil {
 		return err
 	}
-	return s.change(ctx, userID, r, ticketKind, strconv.FormatInt(number, 10), change)
+	var now map[string]any
+	err := s.change(ctx, userID, r, ticketKind, strconv.FormatInt(number, 10), func(v map[string]any) error { now = v; return change(v) })
+	if err != nil {
+		return err
+	}
+	if err := s.join(ctx, userID, r, number, now); err != nil {
+		return err
+	}
+	_, path := r.There()
+	state, _ := now["state"].(string)
+	return s.know(ctx, dbq.KnowTangledThreadParams{Title: titleOf(now), State: stateOf(state), UserID: userID, Repo: path, Number: number})
 }
 
 const (

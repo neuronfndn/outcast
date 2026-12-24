@@ -47,7 +47,7 @@ func (f *filling) save(ctx context.Context, q *dbq.Queries, rid, actorID string)
 		}
 	}
 	if f.far != nil {
-		if err := q.AddCastFork(ctx, dbq.AddCastForkParams{RepoID: rid, Host: f.far.Host, Owner: f.far.Owner, Name: f.far.Name}); err != nil {
+		if err := q.AddCastFork(ctx, dbq.AddCastForkParams{RepoID: rid, Host: f.far.Host, Owner: f.far.Owner, Name: f.far.Name, Did: f.far.DID}); err != nil {
 			return err
 		}
 	}
@@ -79,8 +79,9 @@ func (m *Manager) Fork(ctx context.Context, a Actor, src *Repo, owner dbq.User, 
 	return err
 }
 
-// Far is a public repo on another Cast. Address is where Git finds it.
-type Far struct{ Host, Owner, Name, Address string }
+// Far is a public repo on another Cast, or on Tangled, where it has a DID.
+// Address is where Git finds it.
+type Far struct{ Host, Owner, Name, DID, Address string }
 
 // ForkFar copies the branches and tags of a repo on another Cast into a new
 // one, and remembers where it is from.
@@ -374,6 +375,12 @@ func (m *Manager) Bring(ctx context.Context, actorID, from string, to dbq.Repo, 
 // BringFar does the same with a branch of a fork on another Cast.
 func (m *Manager) BringFar(ctx context.Context, actorID, address, branch string, to dbq.Repo) error {
 	return m.take(ctx, actorID, to, func(limit int64) (int64, error) { return m.store.Fetch(ctx, to.ID, address, branch, limit) })
+}
+
+// Send pushes a commit from r to a branch on another server. was is where the
+// branch has to be there, or empty if it must not exist yet.
+func (m *Manager) Send(ctx context.Context, r dbq.Repo, to Remote, commit, branch, was string) error {
+	return m.store.Send(ctx, r.ID, to, commit, branch, was)
 }
 
 func (m *Manager) take(ctx context.Context, actorID string, to dbq.Repo, get func(limit int64) (int64, error)) error {

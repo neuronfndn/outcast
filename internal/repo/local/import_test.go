@@ -155,3 +155,82 @@ func TestCopy(t *testing.T) {
 		t.Error("found an object of another repo")
 	}
 }
+
+func TestSend(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "kelp.git")
+	git(t, "init", "-q", "--bare", bare)
+	git(t, "-C", bare, "config", "http.receivepack", "true")
+	backend := &cgi.Handler{Path: filepath.Join(git(t, "--exec-path"), "git-http-backend"), Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}, Stderr: io.Discard}
+	stolen := false
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { stolen = true }))
+	defer other.Close()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Basic c2VjcmV0" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/moved/") {
+			http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
+			return
+		}
+		backend.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	ca := filepath.Join(root, "ca.pem")
+	os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600)
+	s := open(t)
+	s.importEnv = []string{"GIT_SSL_CAINFO=" + ca}
+	rid := id.New()
+	if err := s.Create(t.Context(), rid); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := s.path(rid)
+	tree := git(t, "-C", dir, "mktree", "--missing")
+	c1 := git(t, "-C", dir, "commit-tree", "-m", "1", tree)
+	c2 := git(t, "-C", dir, "commit-tree", "-m", "2", tree) // not after c1
+	to := repo.Remote{Address: srv.URL + "/kelp.git", Auth: "Basic c2VjcmV0"}
+	send := func(to repo.Remote, commit, branch, was string) error {
+		return s.Send(t.Context(), rid, to, commit, branch, was)
+	}
+	if err := send(to, c1, "tide", ""); err == nil || !strings.Contains(err.Error(), "public internet") {
+		t.Errorf("a private address: %v", err)
+	}
+	u, _ := url.Parse(srv.URL)
+	addr := netip.MustParseAddrPort(u.Host)
+	s.reach = func(a netip.AddrPort) bool { return a == addr }
+
+	for _, x := range []struct{ commit, branch, was string }{
+		{"--all", "tide", ""}, {c1, "a:refs/heads/b", ""}, {c1, "../x", ""}, {c1, "tide", "--force"}, {c1, "x\ny", ""}, {"HEAD", "tide", ""}, {"", "tide", ""},
+	} {
+		if err := send(to, x.commit, x.branch, x.was); err == nil {
+			t.Errorf("took %q", x)
+		}
+	}
+	for _, bad := range []repo.Remote{
+		{Address: to.Address, Auth: "Basic wrong"}, {Address: to.Address, Auth: to.Auth + "\r\nX-Evil: 1"},
+		{Address: srv.URL + "/moved/kelp.git", Auth: to.Auth}, {Address: "ext::sh -c true", Auth: to.Auth}, {Address: "--upload-pack=x", Auth: to.Auth},
+	} {
+		err := send(bad, c1, "tide", "")
+		if err == nil || strings.Contains(err.Error(), "c2VjcmV0") {
+			t.Errorf("%q: %v", bad.Address, err)
+		}
+	}
+	if refs := git(t, "-C", bare, "for-each-ref"); refs != "" || stolen {
+		t.Fatalf("refs %q, went elsewhere: %v", refs, stolen)
+	}
+
+	at := func() string { return git(t, "-C", bare, "rev-parse", "refs/heads/tide") }
+	if err := send(to, c1, "tide", ""); err != nil || at() != c1 {
+		t.Fatal(err)
+	}
+	if send(to, c2, "tide", "") == nil || send(to, c2, "tide", c2) == nil || at() != c1 {
+		t.Error("replaced a branch that was not where it had to be")
+	}
+	if err := send(to, c2, "tide", c1); err != nil || at() != c2 {
+		t.Error(err)
+	}
+	if refs := git(t, "-C", bare, "for-each-ref", "--format=%(refname)"); refs != "refs/heads/tide" {
+		t.Errorf("refs %q", refs)
+	}
+}

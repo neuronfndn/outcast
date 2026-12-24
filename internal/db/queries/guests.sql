@@ -20,7 +20,7 @@ DELETE FROM guest_blocks WHERE owner_id = ? AND host = ? AND name = ?;
 DELETE FROM guest_blocks WHERE owner_id = ?;
 
 -- name: AddCastFork :exec
-INSERT INTO cast_forks (repo_id, host, owner, name) VALUES (?, ?, ?, ?);
+INSERT INTO cast_forks (repo_id, host, owner, name, did) VALUES (?, ?, ?, ?, ?);
 
 -- name: CastForkOf :one
 SELECT * FROM cast_forks WHERE repo_id = ?;
@@ -46,10 +46,11 @@ SELECT COUNT(*) FROM cast_threads WHERE user_id = ?;
 SELECT * FROM cast_threads WHERE user_id = ? AND host = ? AND repo = ? AND number = ?;
 
 -- name: CastThreadsFrom :many
-SELECT * FROM cast_threads WHERE fork_id = ? AND source = ? AND state = 'open';
+SELECT * FROM cast_threads WHERE fork_id = ? AND source = ? AND state = 'open' AND host <> 'tangled';
 
 -- name: MyCastThreads :many
 SELECT * FROM cast_threads WHERE user_id = sqlc.arg(user_id) AND mine = 1 AND state = 'open'
+AND CASE host WHEN 'tangled' THEN CAST(sqlc.arg(tangled) AS INTEGER) ELSE CAST(sqlc.arg(casts) AS INTEGER) END = 1
 AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked') ORDER BY at DESC LIMIT sqlc.arg(most);
 
 -- name: CastThreadNews :execrows
@@ -68,11 +69,13 @@ UPDATE cast_threads SET muted = sqlc.arg(muted) WHERE user_id = sqlc.arg(user_id
 
 -- name: CastInbox :many
 SELECT * FROM cast_threads WHERE user_id = sqlc.arg(user_id) AND what <> '' AND (read_at IS NULL OR CAST(sqlc.arg(everything) AS INTEGER) = 1)
+AND CASE host WHEN 'tangled' THEN CAST(sqlc.arg(tangled) AS INTEGER) ELSE CAST(sqlc.arg(casts) AS INTEGER) END = 1
 AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked')
 ORDER BY at DESC LIMIT sqlc.arg(most);
 
 -- name: CountCastUnread :one
-SELECT COUNT(*) FROM cast_threads WHERE user_id = ? AND what <> '' AND read_at IS NULL
+SELECT COUNT(*) FROM cast_threads WHERE user_id = sqlc.arg(user_id) AND what <> '' AND read_at IS NULL
+AND CASE host WHEN 'tangled' THEN CAST(sqlc.arg(tangled) AS INTEGER) ELSE CAST(sqlc.arg(casts) AS INTEGER) END = 1
 AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.host = cast_threads.host AND c.state = 'blocked');
 
 -- name: ClearCastThreads :exec

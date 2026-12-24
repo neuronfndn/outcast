@@ -95,7 +95,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					if n.Repo.Cast != "" {
 						@openThere(n.Home, n.Repo.Cast)
 					}
-					if site(ctx).Forks && !onTangled(n.Repo) {
+					if site(ctx).Forks {
 						<a class="btn-flat" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
 							@icon("fork")
 							<span class="wide">Fork</span>

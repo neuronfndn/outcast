@@ -1,7 +1,7 @@
 # Federation
 
 **Built so far:** everything between Casts, and on Tangled looking, searching, starring,
-following and vouching. These are steps 1 to 3 and most of 4 of the [order](#order).
+following, vouching and push requests. These are steps 1 to 4 of the [order](#order).
 
 Your own Cast is where you see everything. You open repos and people of other Casts
 there, in the same pages, with your own account. You never sign in anywhere else.
@@ -154,8 +154,7 @@ their own account. Tangled keeps code, issues and push requests on servers calle
    so they show up in Tangled too. These are public, so your Cast says so first. The
    first time, your provider asks you to allow exactly these records and not your posts.
    *Built,* and tried against a pretend provider only so far.
-4. Then comments and push requests. Their pages do not describe a way to open one from
-   outside, so this needs a trial first.
+4. Then comments and push requests. *Built,* and also tried against a pretend server only.
 
 **Casts do not host accounts for AT Protocol.** Whoever runs an account server (PDS)
 holds the whole online identity of people, so a small Cast that loses its disk would
@@ -190,6 +189,19 @@ good for one kind of change on that knot and for five minutes. The repo itself h
 the same knot as the index does, or no token is sent. Your account then gets a note that
 the comment is yours, but only when the knot stored exactly what you wrote.
 
+**How a push request gets to Tangled.** You work in a public fork on your Cast. When you
+open a push request, your Cast looks for a fork of the same repo in your account on
+Tangled, or makes one, first on the knot of the original and else on the public one. It
+pushes your branch there with a token that is good for that fork and five minutes, and
+then opens the push request. If any step fails, no half push request is left. Later pushes to the
+branch follow within seconds, or after a while if a server is down. A branch there that has
+commits your Cast does not know is never replaced. Only the person who opened the push
+request sends anything, and only while they can still push to a fork that is public.
+
+**News from Tangled.** Tangled does not tell your Cast about answers. It looks at push
+requests that someone here opened or commented on about every 15 minutes, 20 a minute at
+most, and stops two weeks after the last news of closed ones.
+
 Follows, stars and vouches that someone makes on Tangled itself are copied here too. When
 someone has denounced a person there, a vouch here does not replace it.
 
@@ -217,8 +229,8 @@ those of Tangled, so that they translate one to one.
 1. Look at repos and people of other Casts, bookmark and search them. **Done.**
 2. Follow and vouch. **Done.**
 3. Comment, review, fork and open push requests. **Done.**
-4. Tangled: connect an account, look, follow, vouch and star. **Done**, and so is reading
-   push requests, blame, and commenting. Then opening push requests.
+4. Tangled: connect an account, look, follow, vouch and star. **Done**, and so are
+   push requests: reading, commenting, and opening them from a fork.
 5. Radicle, to look. Then following from Mastodon.
 
 Signing in on another Cast with your home account can come later as an extra, for

@@ -27,6 +27,9 @@ import (
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/netsafe"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/ratelimit"
+	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 )
 
@@ -57,10 +60,17 @@ type Service struct {
 	settings *settings.Store
 	log      *slog.Logger
 	people   *atproto.Service
+	repos    *repo.Manager
+	pulls    *pull.Service
 	client   *http.Client
+	slow     *http.Client // for what takes a knot a while
 	cache    *cache.Cache
 	networks []netip.Prefix
 	locks    atproto.Locks // around changes to the marks of a person
+	making   atproto.Locks // of forks in the account of a person
+	opens    *ratelimit.Limiter
+	wake     chan struct{} // there is something to send
+	onNews   func(ctx context.Context, userID, place string, number int64)
 
 	mu    sync.Mutex
 	all   int
@@ -75,10 +85,12 @@ type load struct {
 	down time.Time // nobody asks again before
 }
 
-func New(d *db.DB, st *settings.Store, log *slog.Logger, people *atproto.Service, networks []netip.Prefix) *Service {
+func New(d *db.DB, st *settings.Store, log *slog.Logger, people *atproto.Service, networks []netip.Prefix, repos *repo.Manager, pulls *pull.Service) *Service {
 	return &Service{
 		db: d, settings: st, log: log, people: people, networks: networks, cache: cache.New(16 << 20), hosts: map[string]*load{}, turns: map[string]int64{},
 		client: &http.Client{Transport: netsafe.Transport(netsafe.Within(networks), nil), CheckRedirect: netsafe.Stay, Timeout: timeout},
+		slow:   &http.Client{Transport: netsafe.Transport(netsafe.Within(networks), nil), CheckRedirect: netsafe.Stay, Timeout: time.Minute},
+		repos:  repos, pulls: pulls, opens: ratelimit.New(10, 5*time.Minute), wake: make(chan struct{}, 1),
 	}
 }
 

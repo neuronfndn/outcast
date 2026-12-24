@@ -153,6 +153,7 @@ type CastFork struct {
 	Host   string
 	Owner  string
 	Name   string
+	Did    string
 }
 
 type CastNews struct {
@@ -201,20 +202,27 @@ type CastRepo struct {
 }
 
 type CastThread struct {
-	UserID string
-	Host   string
-	Repo   string
-	Number int64
-	Mine   int64
-	ForkID string
-	Source string
-	Title  string
-	State  string
-	Muted  int64
-	What   string
-	Actor  string
-	At     int64
-	ReadAt *int64
+	UserID   string
+	Host     string
+	Repo     string
+	Number   int64
+	Mine     int64
+	ForkID   string
+	Source   string
+	Title    string
+	State    string
+	Muted    int64
+	What     string
+	Actor    string
+	At       int64
+	ReadAt   *int64
+	Did      string
+	Head     string
+	SendAt   *int64
+	Tries    int64
+	Problem  string
+	LookedAt int64
+	Newest   int64
 }
 
 type CastVouch struct {
@@ -670,6 +678,14 @@ type Stack struct {
 	Open       int64
 	Data       string
 	SourceRepo string
+}
+
+type TangledFork struct {
+	UserID string
+	Owner  string
+	Source string
+	Did    string
+	Knot   string
 }
 
 type TangledMark struct {

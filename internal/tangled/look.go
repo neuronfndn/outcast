@@ -28,6 +28,9 @@ type manifest struct {
 			Name  string `json:"name"`
 			Owner string `json:"owner"`
 		} `json:"declaration"`
+		Source struct {
+			DID string `json:"did"`
+		} `json:"source"`
 	} `json:"value"`
 }
 
@@ -53,7 +56,7 @@ type manifests struct {
 
 const maxRepos = 500 // shown of one person
 
-func (s *Service) repos(ctx context.Context, did string) ([]dbq.Repo, error) {
+func (s *Service) reposOf(ctx context.Context, did string) ([]dbq.Repo, error) {
 	var out []dbq.Repo
 	cursor := ""
 	for asked := 0; asked < maxRepos; asked += 100 {
@@ -106,7 +109,7 @@ func (s *Service) Profile(ctx context.Context, viewer, owner string) (*profile.P
 	p := &profile.Profile{Cast: Label, CastURL: site + who.Name()}
 	err = each(2, 2, func(i int) (err error) {
 		if i == 0 {
-			p.Repos, err = s.repos(ctx, who.DID)
+			p.Repos, err = s.reposOf(ctx, who.DID)
 			return err
 		}
 		about, err = ask(ctx, s, "actor.getProfile", url.Values{"actor": {"at://" + who.DID + "/org.tangled.actor.profile/self"}}, about)
@@ -165,6 +168,7 @@ type Repo struct {
 	HTTP, SSH string // addresses to clone it from
 	main      string // the default branch, if the index knows it
 	knot      string // address of the server with the code
+	by        string // DID of the owner
 }
 
 func (s *Service) Repo(ctx context.Context, owner, name string) (*Repo, error) {
@@ -187,7 +191,7 @@ func (s *Service) Repo(ctx context.Context, owner, name string) (*Repo, error) {
 	if !ok || m.Value.Declaration.Owner != who.DID || !strings.EqualFold(row.Name, name) {
 		return nil, fail.ErrNotFound
 	}
-	r := &Repo{Repo: &repo.Repo{Repo: row, Owner: who.Name() + At, Access: repo.Read, Cast: Label}, URL: site + who.Name() + "/" + row.Name}
+	r := &Repo{Repo: &repo.Repo{Repo: row, Owner: who.Name() + At, Access: repo.Read, Cast: Label}, URL: site + who.Name() + "/" + row.Name, by: who.DID}
 	switch near := netsafe.Near(s.networks, m.Knot); {
 	case near:
 		r.knot = "http://" + m.Knot

@@ -39,16 +39,24 @@ func (s *Server) tangledRoutes(m *http.ServeMux) {
 	at("GET /{owner}/{repo}/commit/{oid}", s.tangledCommit)
 	at("GET /{owner}/{repo}/branches", s.tangledBranches)
 	at("GET /{owner}/{repo}/pulls", s.tangledPulls)
+	at("GET /{owner}/{repo}/pulls/new", s.tangledPullNew)
+	at("GET /{owner}/{repo}/fork", s.tangledForkNew)
 	at("GET /{owner}/{repo}/pulls/{number}", s.tangledPull)
 	at("GET /{owner}/{repo}/pulls/{number}/files", s.tangledPullFiles)
 	at("GET /{owner}/{repo}/pulls/{number}/commits/{oid}", s.tangledPullCommit)
-	m.HandleFunc("POST /{owner}/{repo}/pulls/{number}/{action}", s.user(func(c *reqCtx) error {
-		r, err := s.Tangled.Repo(c.ctx(), c.r.PathValue("owner"), c.r.PathValue("repo"))
-		if err != nil {
-			return err
-		}
-		return s.tangledPullAction(c, r)
-	}))
+	for route, h := range map[string]func(*reqCtx, *tangled.Repo) error{
+		"POST /{owner}/{repo}/pulls":                   s.tangledPullOpen,
+		"POST /{owner}/{repo}/pulls/{number}/{action}": s.tangledPullAction,
+		"POST /{owner}/{repo}/fork":                    s.tangledForkCreate,
+	} {
+		m.HandleFunc(route, s.user(func(c *reqCtx) error {
+			r, err := s.Tangled.Repo(c.ctx(), c.r.PathValue("owner"), c.r.PathValue("repo"))
+			if err != nil {
+				return err
+			}
+			return h(c, r)
+		}))
+	}
 	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.user(func(c *reqCtx) error {
 		owner, name := c.r.PathValue("owner"), c.r.PathValue("repo")
 		back := refererPath(c.r)
@@ -206,6 +214,11 @@ func (s *Server) tangledPullAction(c *reqCtx, r *tangled.Repo) error {
 	}
 	v, back, me := c.r.PostFormValue, pullURL(r.Repo, n), c.sess.User.ID
 	switch c.r.PathValue("action") {
+	case "mute":
+		host, path := r.There()
+		err = s.Casts.Mute(c.ctx(), me, host, path, n, v("on") != "")
+	case "resend":
+		err = s.Tangled.Resend(c.ctx(), me, r, n)
 	case "comment":
 		var at *pull.LineRef
 		if v("reply_to") != "" {
@@ -266,7 +279,66 @@ func (s *Server) tangledPull(c *reqCtx, r *tangled.Repo) error {
 	if err != nil {
 		return err
 	}
+	host, path := r.There()
+	t, err := s.Casts.Thread(c.ctx(), c.sess.User.ID, host, path, n)
+	if err != nil {
+		return err
+	}
+	if t != nil {
+		pg.NoMute, pg.Muted, pg.Unsent = pg.Actor.Anonymous(), t.Muted == 1, t.Problem
+		if err := s.Tangled.Seen(c.ctx(), t, v); err != nil {
+			return err
+		}
+	}
 	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, v.Title+" · "+ui.Plain(r.Path()), ui.PullShow(pg, v))
+}
+
+func (s *Server) tangledPullNew(c *reqCtx, r *tangled.Repo) error {
+	pg, err := s.tangledPullPage(c, r)
+	if err != nil {
+		return err
+	}
+	if pg.Actor.Anonymous() {
+		return c.redirect(ui.AskToTake(c.r.URL.RequestURI()))
+	}
+	if !s.limits.compare.Allow(c.sess.User.ID) {
+		return fail.ErrBusy
+	}
+	q := c.r.URL.Query()
+	p, err := s.Tangled.Propose(c.ctx(), c.sess.User, r, q.Get("from"), q.Get("source"), q.Get("target"))
+	if err != nil {
+		return err
+	}
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabPulls}, "New push request", ui.PullNew(pg, p))
+}
+
+func (s *Server) tangledPullOpen(c *reqCtx, r *tangled.Repo) error {
+	v := c.r.PostFormValue
+	n, err := s.Tangled.Open(c.ctx(), c.sess.User, r, v("from"), v("source"), v("target"), v("title"), v("body"))
+	if err != nil {
+		return s.took(c, err, "/"+url.PathEscape(r.Owner)+"/"+url.PathEscape(r.Name)+"/pulls/new")
+	}
+	return c.redirect(pullURL(r.Repo, n))
+}
+
+func (s *Server) tangledForkNew(c *reqCtx, r *tangled.Repo) error {
+	if !s.Settings.Get().Forks {
+		return fail.ErrNotFound
+	}
+	owners, err := s.owners(c)
+	if err != nil {
+		return err
+	}
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, "Fork "+ui.Plain(r.Path()), ui.RepoFork(r.Repo, owners))
+}
+
+func (s *Server) tangledForkCreate(c *reqCtx, r *tangled.Repo) error {
+	owner, err := s.newOwner(c)
+	if err != nil {
+		return err
+	}
+	name := c.r.PostFormValue("name")
+	return c.then(s.Tangled.Fork(c.ctx(), c.actor(), r, owner, name), "/"+owner.Username+"/"+name)
 }
 
 func (s *Server) tangledPullFiles(c *reqCtx, r *tangled.Repo) error {

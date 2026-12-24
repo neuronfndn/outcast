@@ -26,7 +26,7 @@ templ PullList(pg PullPage, list []pull.Listed, open bool) {
 				}
 			>Merged and closed</a>
 		</nav>
-		if pg.signedIn() {
+		if pg.signedIn() || pg.CanTake {
 			<a class="btn btn-small btn-active" href={ repoURL(pg.Repo, "/pulls/new") }>New push request</a>
 		}
 	</div>
@@ -147,7 +147,7 @@ templ pullForm(pg PullPage, pr *pull.Proposal) {
 			<p>Only the newest are listed.</p>
 		}
 		@commitRows(pr.Commits, func(oid string) templ.SafeURL { return templ.URL("/" + pr.From + "/commit/" + oid) })
-		if len(pr.Commits) > 1 {
+		if len(pr.Commits) > 1 && !onTangled(pg.Repo) {
 			<h2>As a stack</h2>
 			if pr.StackProblem == "" {
 				<p>One push request per commit, reviewed and merged from the bottom up. When you push the branch again, each one follows its commit by change ID.</p>
@@ -171,6 +171,9 @@ templ pullForm(pg PullPage, pr *pull.Proposal) {
 			<input type="hidden" name="source" value={ pr.Source }/>
 			<input type="hidden" name="target" value={ pr.Target }/>
 			@titleAndBody(pr.Title, pr.Body)
+			if onTangled(pg.Repo) {
+				<p>This is public on Tangled. The branch goes to a fork in your account there, and so does what you push to it later.</p>
+			}
 			<div><button class="btn btn-active">Open push request</button></div>
 		</form>
 	}
@@ -260,6 +263,12 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 	</nav>
 	if v.Unreadable {
 		<p class="warn">This push request was changed by a newer version of Outcast. This Cast can only show the parts it understands.</p>
+	}
+	if pg.Unsent != "" {
+		<form class="warn" method="post" action={ pg.url(v.Number, "/resend") }>
+			Your newest commits are not on Tangled yet. { pg.Unsent }
+			<button class="btn-flat">Send them again</button>
+		</form>
 	}
 	if v.Problem != "" {
 		<p class="warn">{ v.Problem }</p>

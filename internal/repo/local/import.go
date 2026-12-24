@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitproc"
@@ -117,6 +118,35 @@ func (s *Store) Fetch(ctx context.Context, rid, url, branch string, max int64) (
 	return 0, errImport
 }
 
+// Send pushes one commit to a branch at an address.
+func (s *Store) Send(ctx context.Context, rid string, to repo.Remote, commit, branch, was string) error {
+	dir, err := s.path(rid)
+	if err != nil {
+		return err
+	}
+	ref := "refs/heads/" + branch
+	if !importRefRE.MatchString(ref) || !commitRE.MatchString(commit) || was != "" && !commitRE.MatchString(was) || strings.ContainsFunc(to.Auth, unicode.IsControl) {
+		return errSend
+	}
+	g, err := s.gateFor(to.Address, maxImportList)
+	if err != nil {
+		return err
+	}
+	defer g.close()
+	// It stays on the server that the proof is for.
+	g.conf = []string{"http.followRedirects", "false", "http.extraHeader", "Authorization: " + to.Auth}
+	_, err = s.outside(g, rid, dir)(ctx, 1<<20, "", "push", "--quiet", "--no-verify", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", "--force-with-lease="+ref+":"+was, "--", to.Address, commit+":"+ref)
+	var inv fail.Invalid
+	if err == nil || errors.As(err, &inv) || errors.Is(err, fail.ErrBusy) || ctx.Err() != nil {
+		return err
+	}
+	return errSend
+}
+
+const errSend = fail.Invalid("The other server did not take the branch.")
+
+var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 // gateFor opens a way out to an address. The repo manager checks addresses for
 // people; this is about safety. Without encryption it is only for the private
 // networks where admins expect other Casts.
@@ -162,6 +192,7 @@ func (s *Store) outside(g *gate, rid, dir string) func(ctx context.Context, max 
 type gate struct {
 	ln            net.Listener
 	secret        string
+	conf          []string // more for Git
 	reach         func(netip.AddrPort) bool
 	left          atomic.Int64
 	over, refused atomic.Bool
@@ -213,6 +244,7 @@ func (g *gate) env() []string {
 	if g.plain.Load() {
 		conf = append(conf, "protocol.http.allow", "always")
 	}
+	conf = append(conf, g.conf...)
 	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(conf)/2)}
 	for i := 0; i < len(conf); i += 2 {
 		n := strconv.Itoa(i / 2)
