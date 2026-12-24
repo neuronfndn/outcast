@@ -109,6 +109,11 @@ network, allow its addresses. Every owner of a repo can then send requests there
 
 This line goes above the first `[section]` of the file.
 
+**Other Casts** are only looked for on the public internet, too. If some are in your
+own network, allow their addresses the same way. Those may use plain HTTP and ports:
+
+    federation_networks = ["10.0.0.0/24"]
+
 **Port 22** makes for shorter clone addresses, but the server's own SSH uses it.
 Move that one first, check that you can still log in, and then set
 `ssh_addr = ":22"`.

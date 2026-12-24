@@ -66,7 +66,9 @@ const searchRepos = `-- name: SearchRepos :many
 SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner,
        CAST(CASE WHEN lower(r.name) = ?1 OR lower(o.username || '/' || r.name) = ?1 THEN 0
             WHEN instr(lower(r.name), ?1) = 1 THEN 1
-            WHEN instr(lower(o.username || '/' || r.name), ?1) > 0 THEN 2 ELSE 3 END AS INTEGER) AS fit
+            WHEN instr(lower(o.username || '/' || r.name), ?1) > 0 THEN 2 ELSE 3 END AS INTEGER) AS fit,
+       CAST(EXISTS (SELECT 1 FROM bookmarks b WHERE b.repo_id = r.id AND b.user_id = ?2)
+            OR EXISTS (SELECT 1 FROM vouches v WHERE v.user_id = r.owner_id AND v.by_id = ?2) AS BOOLEAN) AS close
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state = 'active' AND o.state = 'active'
 AND (instr(lower(o.username || '/' || r.name), ?1) > 0 OR instr(lower(r.description), ?1) > 0)
@@ -84,6 +86,7 @@ type SearchReposRow struct {
 	Repo  Repo
 	Owner string
 	Fit   int64
+	Close bool
 }
 
 // Both show only what the viewer may see. Keep the conditions the same as in
@@ -119,6 +122,7 @@ func (q *Queries) SearchRepos(ctx context.Context, arg SearchReposParams) ([]Sea
 			&i.Repo.Secrets,
 			&i.Owner,
 			&i.Fit,
+			&i.Close,
 		); err != nil {
 			return nil, err
 		}

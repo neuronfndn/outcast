@@ -71,6 +71,10 @@ type Profile struct {
 	Affiliations []badge.Affiliation
 	At           badge.Affiliation
 
+	// Cast is the host of another Cast if they are there, and CastURL their page
+	// on it. Then the username is written like sam@cast.example.com.
+	Cast, CastURL string
+
 	Hidden bool // some work is in private repos, and its owner wants it counted
 }
 

@@ -5,6 +5,7 @@ admin panel of Casts that can update to it.
 
 ## 0.1.2
 
+- Other Casts: open their public repos and people from your own, bookmark them, and find them in the search. Admins choose under Other Casts whether any, only listed ones or none can be opened. It stays off until then.
 - An API for programs: read code, open, review and merge push requests, report checks and publish releases. `docs/api.md` describes it.
 - Checks: CI reports what passed and failed, and it shows on push requests and commits. A protected branch can require some to pass.
 - Webhooks: a repo can tell other programs about pushes, push requests, reviews, comments, releases and checks. They cannot reach private networks unless `webhook_networks` allows it.

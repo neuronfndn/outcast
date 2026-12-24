@@ -103,6 +103,41 @@ type Bookmark struct {
 	CreatedAt int64
 }
 
+type Cast struct {
+	Host      string
+	Name      string
+	State     string
+	AddedAt   int64
+	IndexedAt *int64
+	NextAt    int64
+	Failures  int64
+}
+
+type CastBookmark struct {
+	UserID      string
+	Host        string
+	Owner       string
+	Name        string
+	Description string
+	CreatedAt   int64
+}
+
+type CastPerson struct {
+	Host     string
+	Username string
+	Kind     string
+	Bio      string
+}
+
+type CastRepo struct {
+	Host        string
+	Owner       string
+	Name        string
+	Description string
+	CreatedAt   int64
+	PushedAt    *int64
+}
+
 type Ceremony struct {
 	Hash      string
 	Kind      string

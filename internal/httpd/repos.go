@@ -83,7 +83,7 @@ func (s *Server) allRepos(c *reqCtx) error {
 }
 
 func (s *Server) bookmarks(c *reqCtx) error {
-	list, err := s.Repos.Bookmarks(c.ctx(), c.sess.User.ID, repo.MaxBookmarks)
+	list, err := s.savedRepos(c, 2*repo.MaxBookmarks)
 	if err != nil {
 		return err
 	}
@@ -307,9 +307,12 @@ func (s *Server) search(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
+	if at := s.Casts.Find(words); at != "" {
+		return c.redirect(at)
+	}
 	res := ui.SearchView{Words: words, People: c.r.URL.Query().Get("in") == "people"}
 	if words != "" {
-		if res.Repos, err = s.Repos.Search(c.ctx(), c.actor(), words); err != nil {
+		if res.Repos, res.Others, err = s.findRepos(c, words); err != nil {
 			return err
 		}
 		if res.Users, err = s.Profiles.Search(c.ctx(), words); err != nil {

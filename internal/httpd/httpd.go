@@ -24,6 +24,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/advisory"
 	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/casts"
 	"github.com/neuronfndn/outcast/internal/config"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/home"
@@ -65,6 +66,7 @@ type Deps struct {
 	Releases   *release.Service
 	Webhooks   *webhook.Service
 	Inbox      *inbox.Service
+	Casts      *casts.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -83,6 +85,7 @@ type limits struct {
 	compare                                   *ratelimit.Limiter // pages that can start Git processes
 	packs, uploads                            *ratelimit.Limiter // per user: pods, which are large
 	files                                     *ratelimit.Limiter // per user: files of releases
+	casts                                     *ratelimit.Limiter // per user: pages of other Casts
 	api                                       *ratelimit.Limiter // per user: every request to the API
 	apiOpen                                   *ratelimit.Limiter // the same, without a token
 }
@@ -102,8 +105,9 @@ func newLimits() limits {
 		packs:    ratelimit.New(6, 10*time.Minute),
 		uploads:  ratelimit.New(10, 5*time.Minute),
 		files:    ratelimit.New(60, time.Minute),
+		casts:    ratelimit.New(60, time.Second),
 		api:      ratelimit.New(300, 200*time.Millisecond),
-		apiOpen:  ratelimit.New(60, time.Second),
+		apiOpen:  ratelimit.New(120, 500*time.Millisecond), // another Cast asks for all of its people
 	}
 }
 
@@ -142,10 +146,16 @@ func (s *Server) Handler() http.Handler {
 	s.routes(sys)
 	repos := http.NewServeMux()
 	s.repoRoutes(repos)
+	others := http.NewServeMux()
+	s.castRoutes(others)
 
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == oauthMetadata {
 			sys.ServeHTTP(w, r)
+			return
+		}
+		if elsewhere(r.URL.Path) {
+			others.ServeHTTP(w, r)
 			return
 		}
 		repos.ServeHTTP(w, r)
@@ -219,6 +229,7 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
+	m.HandleFunc("GET /-/avatars/{host}/{hash}", s.user(s.castPicture))
 	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
 	m.HandleFunc("POST /-/report/{name}", s.user(s.reportUser))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
@@ -275,6 +286,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/admin/limits", s.admin(s.adminLimitsSave))
 	m.HandleFunc("GET /-/admin/features", s.admin(s.adminFeatures))
 	m.HandleFunc("POST /-/admin/features", s.admin(s.adminFeaturesSave))
+	m.HandleFunc("GET /-/admin/casts", s.admin(s.adminCasts))
+	m.HandleFunc("POST /-/admin/casts/{action}", s.admin(s.adminCastsAction))
 	m.HandleFunc("GET /-/admin/branding", s.admin(s.adminBranding))
 	m.HandleFunc("POST /-/admin/branding", s.admin(s.adminBrandingSave))
 	m.HandleFunc(logoRoute, s.admin(s.adminLogoSave))

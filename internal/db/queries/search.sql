@@ -6,7 +6,9 @@
 SELECT sqlc.embed(r), o.username AS owner,
        CAST(CASE WHEN lower(r.name) = sqlc.arg(words) OR lower(o.username || '/' || r.name) = sqlc.arg(words) THEN 0
             WHEN instr(lower(r.name), sqlc.arg(words)) = 1 THEN 1
-            WHEN instr(lower(o.username || '/' || r.name), sqlc.arg(words)) > 0 THEN 2 ELSE 3 END AS INTEGER) AS fit
+            WHEN instr(lower(o.username || '/' || r.name), sqlc.arg(words)) > 0 THEN 2 ELSE 3 END AS INTEGER) AS fit,
+       CAST(EXISTS (SELECT 1 FROM bookmarks b WHERE b.repo_id = r.id AND b.user_id = sqlc.arg(viewer))
+            OR EXISTS (SELECT 1 FROM vouches v WHERE v.user_id = r.owner_id AND v.by_id = sqlc.arg(viewer)) AS BOOLEAN) AS close
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state = 'active' AND o.state = 'active'
 AND (instr(lower(o.username || '/' || r.name), sqlc.arg(words)) > 0 OR instr(lower(r.description), sqlc.arg(words)) > 0)

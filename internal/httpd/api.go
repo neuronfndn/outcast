@@ -12,9 +12,11 @@ import (
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitobj"
+	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/version"
 	"github.com/neuronfndn/outcast/internal/wire"
 )
 
@@ -71,6 +73,9 @@ func (s *Server) apiRoutes(m *http.ServeMux) {
 	}
 	at("GET", "/user", toRead, s.apiUser)
 	at("GET", "/repos", toRead, s.apiRepos)
+	at("GET", "/cast", toRead, s.apiCast)
+	at("GET", "/directory", toRead, s.apiDirectory)
+	at("GET", "/users/{name}", toRead, s.apiProfile)
 	in("GET", "", toRead, repo.Read, s.apiRepo)
 	in("GET", "/branches", toRead, repo.Read, s.apiBranches)
 	in("GET", "/files", toRead, repo.Read, s.apiFiles)
@@ -238,19 +243,67 @@ func (s *Server) apiRepos(c *reqCtx) error {
 	return ok(c, map[string]any{"repos": out})
 }
 
+// apiCast tells other Casts, and anyone else, what this is.
+func (s *Server) apiCast(c *reqCtx) error {
+	return ok(c, wire.Cast{Name: s.Settings.Get().Name, URL: s.Config.PublicURL, Version: version.String()})
+}
+
+const directoryPage = 500
+
+// apiDirectory lists what everyone may see, so that other Casts can search it.
+// It has nothing that visitors without an account cannot find out.
+func (s *Server) apiDirectory(c *reqCtx) error {
+	if !s.Settings.Get().Federated() {
+		return fail.ErrNotFound
+	}
+	page, err := count(c.r.URL.Query().Get("page"))
+	if err != nil {
+		return err
+	}
+	rows, err := s.Casts.Directory(c.ctx(), directoryPage+1, (max(page, 1)-1)*directoryPage)
+	if err != nil {
+		return err
+	}
+	out := wire.Directory{Repos: []wire.Repo{}, People: []wire.Owner{}, More: len(rows) > directoryPage}
+	seen := map[string]bool{}
+	for _, r := range rows[:min(len(rows), directoryPage)] {
+		out.Repos = append(out.Repos, s.site().Repo(r.Repo, r.Owner))
+		if !seen[r.Owner] {
+			seen[r.Owner] = true
+			out.People = append(out.People, wire.Owner{Username: r.Owner, Kind: r.OwnerKind, Bio: r.OwnerBio})
+		}
+	}
+	return ok(c, out)
+}
+
+func (s *Server) apiProfile(c *reqCtx) error {
+	p, err := s.Profiles.Find(c.ctx(), c.actor(), c.r.PathValue("name"))
+	if err != nil {
+		return err
+	}
+	out := wire.User{
+		Owner: wire.Owner{Username: p.Username, Kind: p.Kind, Bio: p.Bio}, RunBy: p.BotOf, Pronouns: p.Pronouns, Location: p.Location,
+		Links: []string{}, Vouches: p.Vouches, URL: s.Config.PublicURL + "/" + p.Username, CreatedAt: wire.Time(p.CreatedAt), Repos: []wire.Repo{},
+	}
+	if p.Avatar != "" {
+		out.Avatar = s.Config.PublicURL + "/-/avatars/" + p.Avatar
+	}
+	for _, l := range profile.Links(p.User) {
+		out.Links = append(out.Links, l.URL)
+	}
+	for _, r := range p.Repos {
+		out.Repos = append(out.Repos, s.site().Repo(r, p.Username))
+	}
+	return ok(c, out)
+}
+
 func (s *Server) apiRepo(c *reqCtx, r *repo.Repo) error {
 	branch, _, err := s.Repos.DefaultBranch(c.ctx(), r.ID)
 	if err != nil {
 		return err
 	}
 	u := s.clone(r)
-	return ok(c, struct {
-		wire.Repo
-		DefaultBranch string `json:"default_branch"`
-		Access        string `json:"access"`
-		CloneHTTP     string `json:"clone_http"`
-		CloneSSH      string `json:"clone_ssh"`
-	}{s.site().Repo(r.Repo, r.Owner), branch, map[repo.Access]string{repo.Read: "read", repo.Write: "write", repo.Own: "own"}[r.Access], u.HTTP, u.SSH})
+	return ok(c, wire.FullRepo{Repo: s.site().Repo(r.Repo, r.Owner), DefaultBranch: branch, Access: map[repo.Access]string{repo.Read: "read", repo.Write: "write", repo.Own: "own"}[r.Access], CloneHTTP: u.HTTP, CloneSSH: u.SSH})
 }
 
 func (s *Server) apiBranches(c *reqCtx, r *repo.Repo) error {
@@ -262,17 +315,26 @@ func (s *Server) apiBranches(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	type branch struct {
-		Name      string `json:"name"`
-		Commit    string `json:"commit"`
-		Default   bool   `json:"default"`
-		Protected bool   `json:"protected"`
-	}
-	out := []branch{}
+	out := wire.Branches{Branches: []wire.Branch{}, More: total > len(tips)}
 	for _, t := range tips {
-		out = append(out, branch{t.Name, t.OID, t.Default, repo.Guarded(rules, t.Name)})
+		b := wire.Branch{Name: t.Name, Commit: t.Branch.OID, Default: t.Default, Protected: repo.Guarded(rules, t.Name)}
+		if t.Commit.OID != "" {
+			x := s.commitJSON(r, t.Commit)
+			b.Latest = &x
+		}
+		out.Branches = append(out.Branches, b)
 	}
-	return ok(c, map[string]any{"branches": out, "more": total > len(out)})
+	return ok(c, out)
+}
+
+var kinds = map[browse.Kind]string{browse.File: "file", browse.Folder: "folder", browse.Link: "link", browse.Submodule: "submodule"}
+
+func contentJSON(f *browse.Content) wire.Content {
+	out := wire.Content{Size: &f.Size, Binary: f.Binary, TooLarge: f.TooLarge}
+	if !f.Binary && !f.TooLarge {
+		out.Text = &f.Text
+	}
+	return out
 }
 
 func (s *Server) apiFiles(c *reqCtx, r *repo.Repo) error {
@@ -280,51 +342,41 @@ func (s *Server) apiFiles(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	kinds := map[browse.Kind]string{browse.File: "file", browse.Folder: "folder", browse.Link: "link", browse.Submodule: "submodule"}
-	type entry struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-		Kind string `json:"kind"`
-	}
-	out := struct {
-		Branch   string   `json:"branch"`
-		Commit   string   `json:"commit"`
-		Path     string   `json:"path"`
-		Kind     string   `json:"kind"`
-		Entries  *[]entry `json:"entries,omitempty"`
-		Size     *int     `json:"size,omitempty"`
-		Text     *string  `json:"text,omitempty"`
-		Binary   bool     `json:"binary,omitempty"`
-		TooLarge bool     `json:"too_large,omitempty"`
-	}{Branch: v.Branch.Name, Commit: v.Branch.OID, Path: v.Path, Kind: "folder"}
+	out := wire.Files{Branch: v.Branch.Name, Commit: v.Branch.OID, Path: v.Path, Kind: "folder"}
 	if f := v.File; !v.Folder && v.Path != "" && f != nil {
-		out.Kind, out.Size, out.Binary, out.TooLarge = kinds[f.Kind], &f.Size, f.Binary, f.TooLarge
-		if !f.Binary && !f.TooLarge {
-			out.Text = &f.Text
+		out.Kind, out.Content = kinds[f.Kind], contentJSON(f)
+	} else {
+		list := []wire.Entry{}
+		for _, e := range v.Entries {
+			if e.Hidden == 0 {
+				list = append(list, wire.Entry{Name: e.Name, Path: e.Path, Kind: kinds[e.Kind]})
+			}
 		}
+		out.Entries = &list
+	}
+	if c.r.URL.Query().Get("around") == "" || v.Branch.Name == "" {
 		return ok(c, out)
 	}
-	list := []entry{}
-	for _, e := range v.Entries {
-		if e.Hidden == 0 {
-			list = append(list, entry{e.Name, e.Path, kinds[e.Kind]})
-		}
+	checks, err := s.Pulls.CheckStates(c.ctx(), r.ID, v.Tip.OID)
+	if err != nil {
+		return err
 	}
-	out.Entries = &list
+	tip := s.commitJSON(r, v.Tip)
+	out.Around = &wire.Around{Branches: []string{}, Tree: []wire.Entry{}, Latest: &tip, Checks: checks[v.Tip.OID]}
+	for _, b := range v.Branches[:min(len(v.Branches), 100)] {
+		out.Around.Branches = append(out.Around.Branches, b.Name)
+	}
+	for _, e := range v.Rows {
+		out.Around.Tree = append(out.Around.Tree, wire.Entry{Name: e.Name, Path: e.Path, Kind: kinds[e.Kind], Depth: e.Depth, Open: e.Open, More: e.Hidden})
+	}
+	if v.Folder && v.File != nil {
+		out.Around.Readme = &wire.Readme{Path: v.File.Path, Content: contentJSON(v.File)}
+	}
 	return ok(c, out)
 }
 
-type apiCommit struct {
-	ID        string   `json:"id"`
-	Message   string   `json:"message"`
-	Author    string   `json:"author"` // as written in the commit, which anyone can fake
-	CreatedAt *string  `json:"created_at"`
-	Parents   []string `json:"parents"`
-	URL       string   `json:"url"`
-}
-
-func (s *Server) commitJSON(r *repo.Repo, x gitobj.Commit) apiCommit {
-	out := apiCommit{ID: x.OID, Message: strings.ToValidUTF8(x.Message, "\uFFFD"), Author: strings.ToValidUTF8(x.AuthorName(), "\uFFFD"), Parents: []string{}, URL: s.Config.PublicURL + "/" + r.Path() + "/commit/" + x.OID}
+func (s *Server) commitJSON(r *repo.Repo, x gitobj.Commit) wire.Commit {
+	out := wire.Commit{ID: x.OID, Message: strings.ToValidUTF8(x.Message, "\uFFFD"), Author: strings.ToValidUTF8(x.AuthorName(), "\uFFFD"), Parents: []string{}, URL: s.Config.PublicURL + "/" + r.Path() + "/commit/" + x.OID}
 	for _, h := range x.Headers {
 		if h.Key == "parent" {
 			out.Parents = append(out.Parents, h.Value)
@@ -348,14 +400,14 @@ func (s *Server) apiCommits(c *reqCtx, r *repo.Repo) error {
 		if branch, _, err = s.Repos.DefaultBranch(c.ctx(), r.ID); err != nil {
 			return err
 		} else if branch == "" {
-			return ok(c, map[string]any{"commits": []apiCommit{}, "more": false})
+			return ok(c, map[string]any{"commits": []wire.Commit{}, "more": false})
 		}
 	}
 	l, err := s.Browse.Log(c.ctx(), r, branch, page)
 	if err != nil {
 		return err
 	}
-	out := []apiCommit{}
+	out := []wire.Commit{}
 	for _, x := range l.Commits {
 		out = append(out, s.commitJSON(r, x))
 	}
@@ -367,11 +419,7 @@ func (s *Server) apiCommit(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return ok(c, struct {
-		apiCommit
-		Files    []wire.File `json:"files"`
-		TooLarge bool        `json:"too_large"`
-	}{s.commitJSON(r, x.Commit), wire.NewFiles(x.Files), x.TooLarge})
+	return ok(c, wire.FullCommit{Commit: s.commitJSON(r, x.Commit), Files: wire.NewFiles(x.Files), TooLarge: x.TooLarge})
 }
 
 func (s *Server) apiChecks(c *reqCtx, r *repo.Repo) error {
@@ -417,23 +465,11 @@ func (s *Server) apiPulls(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	type row struct {
-		Number    int64  `json:"number"`
-		Title     string `json:"title"`
-		State     string `json:"state"`
-		Author    string `json:"author"`
-		Target    string `json:"target"`
-		Source    string `json:"source"`
-		Head      string `json:"head"`
-		Checks    string `json:"checks"` // running, passed, failed or empty
-		URL       string `json:"url"`
-		UpdatedAt string `json:"updated_at"`
-	}
-	out := []row{}
+	out := wire.Pulls{Pulls: []wire.ListedPull{}, More: len(list) == pull.ListSize}
 	for _, p := range list {
-		out = append(out, row{p.Number, p.Title, p.State, p.AuthorName, p.Target, p.Source, p.Head, p.Checks, s.Config.PublicURL + pullURL(r, p.Number), wire.Time(p.UpdatedAt)})
+		out.Pulls = append(out.Pulls, wire.ListedPull{Number: p.Number, Title: p.Title, State: p.State, Author: p.AuthorName, Target: p.Target, Source: p.Source, Head: p.Head, Checks: p.Checks, URL: s.Config.PublicURL + pullURL(r, p.Number), UpdatedAt: wire.Time(p.UpdatedAt)})
 	}
-	return ok(c, map[string]any{"pulls": out, "more": len(out) == pull.ListSize})
+	return ok(c, out)
 }
 
 // sendPull answers with all of a push request.
@@ -443,20 +479,10 @@ func (s *Server) sendPull(c *reqCtx, r *repo.Repo, n int64, status int) error {
 		return err
 	}
 	name := func(id string) string { return v.People[id].Name }
-	out := struct {
-		wire.Pull
-		Mergeable bool           `json:"mergeable"`
-		Conflicts []string       `json:"conflicts"`
-		Missing   []string       `json:"missing"` // what a merge still needs, in words
-		Stack     []int64        `json:"stack"`   // numbers, bottom first
-		Commits   []apiCommit    `json:"commits"`
-		Checks    []wire.Check   `json:"checks"`
-		Reviews   []wire.Review  `json:"reviews"`
-		Comments  []wire.Comment `json:"comments"`
-	}{
+	out := wire.FullPull{
 		Pull: s.site().Pull(r.Path(), v.Pull, v.Fork, name), Mergeable: v.State == pull.Open && v.Mergeable && len(v.Missing) == 0,
 		Conflicts: append([]string{}, v.Conflicts...), Missing: append([]string{}, v.Missing...), Stack: []int64{},
-		Commits: []apiCommit{}, Checks: wire.NewChecks(v.Checks), Reviews: []wire.Review{}, Comments: []wire.Comment{},
+		Commits: []wire.Commit{}, Checks: wire.NewChecks(v.Checks), Reviews: []wire.Review{}, Comments: []wire.Comment{},
 	}
 	for _, x := range v.Stack {
 		out.Stack = append(out.Stack, x.Number)

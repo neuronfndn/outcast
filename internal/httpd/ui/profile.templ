@@ -35,19 +35,24 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 							Repos
 							<span class="count">{ repoCount(len(who.Repos)) }</span>
 						</a>
-						<a
-							href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
-							if tab == "vouches" {
-								aria-current="page"
-							}
-						>
-							@icon("shield")
-							Vouches
-							<span class="count">{ num(int64(who.Vouches)) }</span>
-						</a>
+						if who.Cast == "" {
+							<a
+								href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
+								if tab == "vouches" {
+									aria-current="page"
+								}
+							>
+								@icon("shield")
+								Vouches
+								<span class="count">{ num(int64(who.Vouches)) }</span>
+							</a>
+						}
 					}
 				</nav>
 				<div class="bar-end">
+					if who.Cast != "" {
+						@openThere(who.CastURL, who.Cast)
+					}
 					@accountMenu(p)
 				</div>
 			</header>
@@ -127,6 +132,12 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						Joined { unixDay(p.CreatedAt) }
 					}
 				</li>
+				if p.Cast != "" && p.Vouches > 0 {
+					<li>
+						@icon("shield")
+						{ vouchedBy(p.Vouches) } there
+					</li>
+				}
 			</ul>
 		</div>
 		if p.Mine {
@@ -184,7 +195,8 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			}
 		</section>
 	}
-	if !p.Org {
+	if p.Cast != "" {
+	} else if !p.Org {
 		<section>
 			<h2>Activity</h2>
 			@activity(p)

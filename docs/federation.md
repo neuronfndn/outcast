@@ -1,6 +1,7 @@
-# Federation (proposal)
+# Federation
 
-**Nothing here is built.** This is a plan to agree on first.
+**Built so far:** looking, bookmarking and searching, which is step 1 of the
+[order](#order). Everything else on this page is a plan.
 
 Your own Cast is where you see everything. You open repos and people of other Casts
 there, in the same pages, with your own account. You never sign in anywhere else.
@@ -10,6 +11,7 @@ The Casts talk to each other in the background.
 
 Say you are `amy` on `a.example`, and Sam has a repo on `b.example`. On your Cast it is
 at `a.example/sam@b.example/kelp`. Pasting its normal address in the search works too.
+Typing only `kelp` finds it as well, once your Cast knows `b.example`.
 
 | | |
 |---|---|
@@ -31,6 +33,12 @@ in it and who may do what. This is what keeps two servers from disagreeing.
 - **Looking:** your Cast asks the other one through the [API](api.md), which exists
   already, and shows the answer in its own pages. It keeps a copy for a short time. It
   asks only when somebody looks, so a small server does not have to store the world.
+- **Searching:** each Cast publishes a list of its public repos and people. Yours keeps
+  a copy of the lists of the Casts it knows and asks for new ones every six hours. It
+  gets to know a Cast when somebody opens something there, or when an admin lists it.
+  Names that match exactly come first. Among equal ones it is your own repos, then
+  those you bookmarked or whose owner you vouch for, then the rest of your Cast, then
+  other Casts. Jumping straight to the most likely one could come later.
 - **Following:** your Cast tells the other one that it wants to hear about Sam. News
   then comes the way webhooks do, signed and tried again.
 - **Doing something:** your Cast sends a signed note, such as "amy comments this on
@@ -47,7 +55,7 @@ never changes, so a new owner of an old name is not mistaken for the old one.
 - Private repos. Only what is public leaves a Cast.
 - Merging, or pushing to a repo on another Cast. Approvals from elsewhere are shown but
   do not count towards required ones.
-- One search over all Casts. You can search one that you name.
+- Searching Casts that yours has never met, and searching in the code of others.
 
 ## Trust and abuse
 
@@ -63,13 +71,17 @@ never changes, so a new owner of an old name is not mistaken for the old one.
 - A hacked Cast can speak for its own people, never for those of others. Admins can
   block a Cast, which hides everything from it, and repo owners can block a person or
   a whole Cast.
+- For now a Cast is known by its domain and its HTTPS certificate, since yours only reads
+  what is public. Keys start to matter with step 2, when Casts sign notes.
 - If a Cast comes back with another key, it is refused until the old key has signed
   the new one, or an admin accepts it.
 - If a Cast is gone, its pages are gone. What its people wrote elsewhere stays, and so
   do forks. Somebody who moves with Outport can be found again, if the old Cast
   confirmed the move.
 
-Admins choose: **off**, **only Casts on a list**, or **any Cast that is not blocked**.
+Admins choose under **Other Casts**: **none**, **only those on a list**, or **any that is
+not blocked**. The setup of a new Cast asks, and suggests any. Casts from before 0.1.2
+stay off until an admin turns it on. While it is off, the Cast does not publish its list.
 
 ## Tangled, Bluesky, Radicle and Mastodon
 
@@ -109,7 +121,7 @@ those of Tangled, so that they translate one to one.
 
 ## Order
 
-1. Look at repos and people of other Casts, and bookmark them.
+1. Look at repos and people of other Casts, bookmark and search them. **Done.**
 2. Follow and vouch.
 3. Comment, review, fork and open push requests.
 4. Tangled: connect an account, look, follow, vouch and bookmark. Then taking part.

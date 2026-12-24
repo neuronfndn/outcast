@@ -1,0 +1,367 @@
+package ui
+
+import (
+	"github.com/neuronfndn/outcast/internal/casts"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/diff"
+	"github.com/neuronfndn/outcast/internal/pull"
+	"github.com/neuronfndn/outcast/internal/settings"
+)
+
+// RepoRow is a repo in a list that can have some from other Casts. Then the
+// owner is written like sam@cast.example.com.
+type RepoRow struct {
+	Owner string
+	Repo  dbq.Repo
+	Cast  string
+	At    int64 // when it was bookmarked
+}
+
+func (r RepoRow) path() string { return "/" + r.Owner + "/" + r.Repo.Name }
+
+// facts is empty if nothing is known about when it changed.
+func (r RepoRow) facts() string {
+	if r.Repo.CreatedAt == 0 {
+		return ""
+	}
+	return pushedAt(r.Repo)
+}
+
+templ repoRow(r RepoRow) {
+	@icon("repo")
+	<div>
+		<strong><a href={ templ.URL(r.path()) }>{ r.path()[1:] }</a></strong>
+		if r.Repo.Description != "" {
+			<small>{ r.Repo.Description }</small>
+		}
+		if f := r.facts(); f != "" {
+			<small>{ f }</small>
+		}
+	</div>
+	if r.Repo.Private == 1 {
+		<span class="tag">Private</span>
+	}
+}
+
+// openThere leads to the same page on the Cast that it is from.
+templ openThere(url, host string) {
+	<a class="btn btn-small" href={ templ.URL(url) } rel="noopener noreferrer" title={ "Open on " + host } aria-label={ "Open on " + host }>
+		@icon("globe")
+		<span class="wide clip">{ host }</span>
+	</a>
+}
+
+templ CastMore(url, host string) {
+	<p class="caption">There are more <a href={ templ.URL(url) } rel="noopener noreferrer">on { host }</a>.</p>
+}
+
+// someone is a person on another Cast, or nobody if the account is gone.
+templ someone(name string) {
+	if name == "" {
+		<span class="name">deleted user</span>
+	} else {
+		<a class="name" href={ templ.URL(profileURL(name)) }>{ name }</a>
+	}
+}
+
+templ castPullHead(r *casts.Repo, p *casts.Pull, files bool) {
+	<div class="page-head">
+		<h2 class="h3">{ p.Title } <span class="secondary">#{ num(p.Number) }</span></h2>
+	</div>
+	<div class="line under-title">
+		<strong class={ "tag", stateTag(p.State) }>{ stateName(p.State) }</strong>
+		@someone(p.Author)
+		<span>{ wants(p.State) } to merge <code>{ castSource(p) }</code></span>
+		<span>into <code>{ p.Target }</code></span>
+	</div>
+	<nav class="page-tabs" aria-label="Push request">
+		<a
+			href={ repoURL(r.Repo, "/pulls/"+num(p.Number)) }
+			if !files {
+				aria-current="page"
+			}
+		>
+			@icon("comment")
+			Conversation
+		</a>
+		<a
+			href={ repoURL(r.Repo, "/pulls/"+num(p.Number)+"/files") }
+			if files {
+				aria-current="page"
+			}
+		>
+			@icon("code")
+			Changes
+		</a>
+	</nav>
+}
+
+func castSource(p *casts.Pull) string {
+	if p.Fork != "" {
+		return p.Fork + ":" + p.Source
+	}
+	return p.Source
+}
+
+func stateTag(state string) string {
+	switch state {
+	case pull.Merged:
+		return "is-merged"
+	case pull.Closed:
+		return "is-closed"
+	}
+	return "is-open"
+}
+
+func stateName(state string) string {
+	switch state {
+	case pull.Merged:
+		return "Merged"
+	case pull.Closed:
+		return "Closed"
+	}
+	return "Open"
+}
+
+templ castPost(by, did, body string, at int64) {
+	<header>
+		@someone(by)
+		<small>
+			{ did }
+			@when(at)
+		</small>
+	</header>
+	if body != "" {
+		<div class="words">
+			@md(body)
+		</div>
+	}
+}
+
+func didWhat(x casts.Said) string {
+	switch {
+	case x.Verdict == pull.Approve:
+		return "approved"
+	case x.Verdict == pull.RequestChanges:
+		return "asked for changes"
+	case x.Place != "":
+		return "commented on " + x.Place
+	}
+	return "commented"
+}
+
+templ castSaid(x casts.Said) {
+	if x.Deleted {
+		<div class="words"><p class="quiet">This comment was deleted.</p></div>
+	} else {
+		@castPost(x.By, didWhat(x), x.Body, x.At)
+	}
+}
+
+templ CastPull(r *casts.Repo, p *casts.Pull) {
+	@castPullHead(r, p, false)
+	<div class="post">
+		@avatar(orDeleted(p.Author), "", false)
+		<div class="bubble">
+			@castPost(p.Author, "opened this", p.Body, p.Created)
+		</div>
+	</div>
+	<div class="post">
+		<span class="event-icon">
+			@icon("commit")
+		</span>
+		<div>
+			<h3 class="post-title">{ plural(len(p.Commits), "commit") }</h3>
+			@commitRows(p.Commits, func(oid string) templ.SafeURL { return commitURL(r.Repo, oid) })
+		</div>
+	</div>
+	for _, x := range p.Said {
+		<div class="post">
+			@avatar(orDeleted(x.By), "", false)
+			<div class="bubble">
+				@castSaid(x)
+				for _, y := range x.Replies {
+					<div class="reply">
+						@castSaid(y)
+					</div>
+				}
+			</div>
+		</div>
+	}
+	if len(p.Checks) > 0 {
+		<section class="checks" aria-label="Checks">
+			@checkList(p.Checks)
+		</section>
+	}
+	<p>
+		<a class="btn" href={ templ.URL(r.URL + "/pulls/" + num(p.Number)) } rel="noopener noreferrer">
+			@icon("globe")
+			Take part on { r.Cast }
+		</a>
+	</p>
+}
+
+templ CastPullFiles(r *casts.Repo, p *casts.Pull, files []diff.File, tooLarge bool) {
+	<script src={ asset("diff/diff.js") } type="module"></script>
+	@castPullHead(r, p, true)
+	if tooLarge {
+		<p class="warn">This diff is too large to show here. Clone the repo and look at it with Git.</p>
+	} else if len(files) == 0 {
+		<div class="nothing"><p>There is nothing to compare.</p></div>
+	} else {
+		@filesSummary(files)
+		@changedFiles(files, nil)
+	}
+}
+
+func castReleaseTitle(x casts.Release) string {
+	if x.Title != "" {
+		return x.Title
+	}
+	return x.Tag
+}
+
+templ castReleaseTags(x casts.Release) {
+	if x.Early {
+		<span class="tag is-moderate">Pre-release</span>
+	} else if x.Latest {
+		<span class="tag is-open">Latest</span>
+	}
+}
+
+templ CastReleases(r *casts.Repo, list []casts.Release) {
+	<div class="page-head"><h2 class="h3">Releases</h2></div>
+	if len(list) == 0 {
+		<div class="nothing"><p>No releases yet.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, x := range list {
+				<li>
+					@icon("tag")
+					<div>
+						<strong><a href={ releaseURL(r.Repo, x.Tag) }>{ castReleaseTitle(x) }</a></strong>
+						<small>
+							<code>{ x.Tag }</code>
+							@when(x.Published)
+						</small>
+					</div>
+					@castReleaseTags(x)
+				</li>
+			}
+		</ul>
+	}
+}
+
+templ CastRelease(r *casts.Repo, x *casts.Release) {
+	@goBack(repoURL(r.Repo, "/releases"), "Releases")
+	<div class="page-head">
+		<h2 class="h3">{ castReleaseTitle(*x) }</h2>
+		@castReleaseTags(*x)
+	</div>
+	<p class="release-by">
+		@someone(x.Author)
+		<code>{ x.Tag }</code>
+		if x.Commit != "" {
+			<a href={ commitURL(r.Repo, x.Commit) }><code>{ x.Commit[:10] }</code></a>
+		}
+		@when(x.Published)
+	</p>
+	if x.Notes != "" {
+		<div class="bubble">
+			<div class="words">
+				@md(x.Notes)
+			</div>
+		</div>
+	}
+	if len(x.Files) > 0 {
+		<h3 class="group-title">Downloads from { r.Cast }</h3>
+		<ul class="group rows">
+			for _, f := range x.Files {
+				<li>
+					@icon("file")
+					<div>
+						<strong><a href={ templ.URL(f.URL) } rel="noopener noreferrer">{ f.Name }</a></strong>
+						<small class="sum" title="SHA-256">{ f.SHA256 }</small>
+					</div>
+					<span class="quiet">{ size(f.Size) }</span>
+				</li>
+			}
+		</ul>
+	}
+}
+
+func castState(c dbq.CastsRow) string {
+	switch {
+	case c.State == "blocked":
+		return "Nothing from it is shown here."
+	case c.IndexedAt == nil && c.Failures > 0:
+		return "It does not answer."
+	case c.IndexedAt == nil:
+		return "Not in the search yet."
+	}
+	return plural(int(c.Repos), "repo") + ", asked " + ago(*c.IndexedAt)
+}
+
+templ AdminCasts(v settings.Values, list []dbq.CastsRow) {
+	@settingsSection("casts", "Other Casts", "People here can open and search what is public on them.", "", "") {
+		<form class="plain" method="post" action="/-/admin/casts/mode">
+			<fieldset class="options">
+				<legend class="sr">Which Casts</legend>
+				@option("federation", settings.AnyCast, "globe", "Any Cast", "Except those you block.", v.Federation == settings.AnyCast)
+				@option("federation", settings.ListedCasts, "check", "Only those you list", "Others cannot be opened from here.", v.Federation == settings.ListedCasts)
+				@option("federation", settings.NoCasts, "close", "None", "This Cast also stops telling others what is public here.", !v.Federated())
+			</fieldset>
+			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
+		</form>
+	}
+	@settingsSection("list", "List", "", "Add", "add-cast") {
+		@dialog("add-cast", "Add a Cast") {
+			<form method="post" action="/-/admin/casts/add">
+				<label class="stacked">Address <input class="field" name="host" required maxlength="253" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="cast.example.com"/></label>
+				<fieldset class="options">
+					<legend class="sr">What to do</legend>
+					@option("state", "listed", "check", "List it", "It is searched, and stays open if only listed ones are.", true)
+					@option("state", "blocked", "close", "Block it", "Everything from it disappears, and from all names below it.", false)
+				</fieldset>
+				@dialogActions("add-cast", "Add", "btn-active")
+			</form>
+		}
+		if len(list) == 0 {
+			<div class="nothing"><p>None yet. Those that people open appear here.</p></div>
+		} else {
+			<ul class="group rows">
+				for _, c := range list {
+					<li>
+						@icon("globe")
+						<div>
+							<strong>{ c.Host }</strong>
+							if c.Name != "" {
+								<small>{ c.Name }</small>
+							}
+							<small>{ castState(c) }</small>
+						</div>
+						if c.State == "listed" {
+							<span class="tag is-open">Listed</span>
+						} else if c.State == "blocked" {
+							<span class="tag is-closed">Blocked</span>
+						}
+						if c.State != "blocked" {
+							<form method="post" action="/-/admin/casts/add">
+								<input type="hidden" name="host" value={ c.Host }/>
+								<button class="btn-flat" name="state" value="blocked" aria-label={ "Block " + c.Host }>Block</button>
+							</form>
+						}
+						<form method="post" action="/-/admin/casts/forget">
+							<input type="hidden" name="host" value={ c.Host }/>
+							if c.State == "blocked" {
+								<button class="btn-flat" aria-label={ "Unblock " + c.Host }>Unblock</button>
+							} else {
+								<button class="btn-flat" aria-label={ "Remove " + c.Host }>Remove</button>
+							}
+						</form>
+					</li>
+				}
+			</ul>
+		}
+	}
+}

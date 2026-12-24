@@ -9,8 +9,9 @@ import (
 type SearchView struct {
 	Words  string
 	People bool // show those instead of repos
-	Repos  []dbq.SearchReposRow
+	Repos  []RepoRow
 	Users  []dbq.SearchPeopleRow
+	Others []dbq.SearchCastPeopleRow // on other Casts
 }
 
 func searchURL(r *repo.Repo, branch, words string) templ.SafeURL {
@@ -54,9 +55,9 @@ templ Search(v SearchView) {
 				if v.People {
 					aria-current="true"
 				}
-			>People { num(int64(len(v.Users))) }</a>
+			>People { num(int64(len(v.Users)+len(v.Others))) }</a>
 		</nav>
-		if v.People && len(v.Users) == 0 || !v.People && len(v.Repos) == 0 {
+		if v.People && len(v.Users)+len(v.Others) == 0 || !v.People && len(v.Repos) == 0 {
 			<div class="nothing"><p>Nothing found.</p></div>
 		} else if v.People {
 			<ul class="group rows">
@@ -74,20 +75,26 @@ templ Search(v SearchView) {
 						}
 					</li>
 				}
+				for _, u := range v.Others {
+					<li>
+						@avatar(u.Username, "", u.Kind == "org")
+						<div>
+							<strong><a href={ templ.URL(profileURL(u.Username + "@" + u.Host)) }>{ u.Username }{ "@" + u.Host }</a></strong>
+							<small>{ u.Bio }</small>
+						</div>
+						if u.Kind == "org" {
+							<span class="tag">Organization</span>
+						} else if u.Kind == "bot" {
+							<span class="tag">Bot</span>
+						}
+					</li>
+				}
 			</ul>
 		} else {
 			<ul class="group rows">
 				for _, r := range v.Repos {
 					<li>
-						@icon("repo")
-						<div>
-							<strong><a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>{ r.Owner }/{ r.Repo.Name }</a></strong>
-							<small>{ r.Repo.Description }</small>
-							<small>{ pushedAt(r.Repo) }</small>
-						</div>
-						if r.Repo.Private == 1 {
-							<span class="tag">Private</span>
-						}
+						@repoRow(r)
 					</li>
 				}
 			</ul>

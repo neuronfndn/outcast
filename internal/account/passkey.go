@@ -16,6 +16,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/id"
+	"github.com/neuronfndn/outcast/internal/settings"
 )
 
 const (
@@ -147,7 +148,9 @@ func (s *Service) BeginSignup(ctx context.Context, v Via, username string) (*pro
 const errTaken = fail.Invalid("That username is taken.")
 
 // FinishSignup creates the account. The returned codes are shown once.
-func (s *Service) FinishSignup(ctx context.Context, ceremonySecret string, response []byte) (session string, codes []string, err error) {
+//
+// Whoever sets up a Cast also chooses whether it opens others.
+func (s *Service) FinishSignup(ctx context.Context, ceremonySecret string, response []byte, federate bool) (session string, codes []string, err error) {
 	c, err := s.takeCeremony(ctx, ceremonySignup, ceremonySecret)
 	if err != nil {
 		return "", nil, err
@@ -155,6 +158,11 @@ func (s *Service) FinishSignup(ctx context.Context, ceremonySecret string, respo
 	cred, err := s.createCredential(&waUser{handle: c.Handle, name: c.Username}, c.WebAuthn, response)
 	if err != nil {
 		return "", nil, err
+	}
+	st := s.settings.Get()
+	choose := c.Via.Kind == linkSetup && st.Federation == ""
+	if st.Federation = settings.NoCasts; federate {
+		st.Federation = settings.AnyCast
 	}
 	err = s.db.Tx(ctx, func(q *dbq.Queries) error {
 		uid := id.New()
@@ -174,6 +182,11 @@ func (s *Service) FinishSignup(ctx context.Context, ceremonySecret string, respo
 			}
 			if err := s.audit(ctx, q, nil, "admin.setup", c.Username, nil); err != nil {
 				return err
+			}
+			if choose {
+				if err := s.settings.Save(ctx, q, st); err != nil {
+					return err
+				}
 			}
 		} else {
 			inv, err := q.OpenInvite(ctx, dbq.OpenInviteParams{Hash: c.Via.Hash, ExpiresAt: s.unix()})
@@ -196,6 +209,9 @@ func (s *Service) FinishSignup(ctx context.Context, ceremonySecret string, respo
 	})
 	if err != nil {
 		return "", nil, err
+	}
+	if choose {
+		s.settings.Apply(st)
 	}
 	return session, codes, nil
 }

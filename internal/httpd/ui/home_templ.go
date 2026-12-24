@@ -432,7 +432,7 @@ func plainBar(p Page) templ.Component {
 
 type HomeView struct {
 	Active     []dbq.ActiveReposRow
-	Bookmarks  []dbq.BookmarksRow
+	Bookmarks  []RepoRow
 	Greeting   string
 	Notices    []dbq.Notice
 	OnePasskey bool

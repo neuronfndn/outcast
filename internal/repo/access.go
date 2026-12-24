@@ -38,6 +38,10 @@ type Repo struct {
 	OwnerBadge  badge.Badge
 	OwnerOrg    bool // the owner is an organization
 	Access      Access
+	// Cast is the host of another Cast if the repo is there. Then Owner is
+	// written like sam@cast.example.com, and nothing about it is in the
+	// database, so it must not be given to services that look there.
+	Cast string
 }
 
 func (r *Repo) Path() string { return r.Owner + "/" + r.Name }

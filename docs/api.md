@@ -35,20 +35,23 @@ Errors look like `{"error": "Not found."}`:
 | 429 | Too many requests; wait for `Retry-After` seconds |
 
 You can send 5 requests a second, with bursts of 300. Changes are limited to one
-every 2 seconds, with bursts of 60. Without a token it is one a second, with
-bursts of 60.
+every 2 seconds, with bursts of 60. Without a token it is two a second, with
+bursts of 120.
 
 ## Addresses
 
-All but the first two start with `/repos/{owner}/{repo}`.
+The first five stand alone. All others start with `/repos/{owner}/{repo}`.
 
 | | |
 |---|---|
 | `GET /user` | Whose token this is |
 | `GET /repos` | Repos you own or work on |
+| `GET /users/{name}` | A profile with its public repos |
+| `GET /cast` | The name and address of this Cast |
+| `GET /directory?page=` | All public repos and people, 500 at a time. Only if the Cast is open to [others](federation.md) |
 | `GET` | The repo, its default branch and your access |
-| `GET /branches` | Up to 500, the default one first |
-| `GET /files/{branch}/{path}` | A folder, or a file with its text |
+| `GET /branches` | Up to 500 with their newest commits, the default one first |
+| `GET /files/{branch}/{path}` | A folder, or a file with its text. `?around=1` adds what a page around it needs |
 | `GET /commits?branch=&page=` | 50 at a time |
 | `GET /commits/{id}` | With what it changed. Only commits on a branch or tag |
 | `GET /commits/{id}/checks` | |

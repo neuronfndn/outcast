@@ -45,7 +45,7 @@ func (s *Server) home(c *reqCtx) error {
 	if h.Active, err = s.Home.Active(c.ctx(), c.sess.User.ID); err != nil {
 		return err
 	}
-	if h.Bookmarks, err = s.Repos.Bookmarks(c.ctx(), c.sess.User.ID, homeBookmarks); err != nil {
+	if h.Bookmarks, err = s.savedRepos(c, homeBookmarks); err != nil {
 		return err
 	}
 	most := homeCards
@@ -114,6 +114,7 @@ func (s *Server) signupBegin(c *reqCtx) error {
 
 type finish struct {
 	Name       string
+	Federation string // in the setup: on or empty
 	Next       string
 	Credential json.RawMessage
 }
@@ -123,7 +124,7 @@ func (s *Server) signupFinish(c *reqCtx) error {
 	if err := readJSON(c, &in); err != nil {
 		return err
 	}
-	sess, codes, err := s.Accounts.FinishSignup(c.ctx(), s.cookie(c.r, ceremonyCookie), in.Credential)
+	sess, codes, err := s.Accounts.FinishSignup(c.ctx(), s.cookie(c.r, ceremonyCookie), in.Credential, in.Federation == "on")
 	if err != nil {
 		return err
 	}

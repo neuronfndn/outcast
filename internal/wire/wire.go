@@ -241,3 +241,161 @@ func NewRef(u repo.RefUpdate) (r Ref, ok bool) {
 	r.Tag, ok = strings.CutPrefix(u.Ref, "refs/tags/")
 	return r, ok
 }
+
+// Cast is what a Cast says about itself to others.
+type Cast struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// Directory is a page of what is public on a Cast.
+type Directory struct {
+	Repos  []Repo  `json:"repos"`
+	People []Owner `json:"people"` // whose repos these are
+	More   bool    `json:"more"`
+}
+
+type Owner struct {
+	Username string `json:"username"`
+	Kind     string `json:"kind"` // person, org or bot
+	Bio      string `json:"bio"`
+}
+
+// User is a profile.
+type User struct {
+	Owner
+	RunBy     string   `json:"run_by,omitempty"` // of a bot
+	Pronouns  string   `json:"pronouns"`
+	Location  string   `json:"location"`
+	Links     []string `json:"links"`
+	Avatar    string   `json:"avatar"` // address of the picture, or empty
+	Vouches   int      `json:"vouches"`
+	URL       string   `json:"url"`
+	CreatedAt string   `json:"created_at"`
+	Repos     []Repo   `json:"repos"`
+}
+
+// FullRepo is a repo with what a reader needs to use it.
+type FullRepo struct {
+	Repo
+	DefaultBranch string `json:"default_branch"`
+	Access        string `json:"access"`
+	CloneHTTP     string `json:"clone_http"`
+	CloneSSH      string `json:"clone_ssh"`
+}
+
+type Branch struct {
+	Name      string  `json:"name"`
+	Commit    string  `json:"commit"`
+	Default   bool    `json:"default"`
+	Protected bool    `json:"protected"`
+	Latest    *Commit `json:"latest,omitempty"`
+}
+
+type Branches struct {
+	Branches []Branch `json:"branches"`
+	More     bool     `json:"more"`
+}
+
+type Commit struct {
+	ID        string   `json:"id"`
+	Message   string   `json:"message"`
+	Author    string   `json:"author"` // as written in the commit, which anyone can fake
+	CreatedAt *string  `json:"created_at"`
+	Parents   []string `json:"parents"`
+	URL       string   `json:"url"`
+}
+
+type Commits struct {
+	Commits []Commit `json:"commits"`
+	More    bool     `json:"more"`
+}
+
+// FullCommit is a commit with what it changed.
+type FullCommit struct {
+	Commit
+	Files    []File `json:"files"`
+	TooLarge bool   `json:"too_large"`
+}
+
+type Checks struct {
+	Checks []Check `json:"checks"`
+}
+
+// Entry is a line in a list of files. In a tree, Depth is how many folders it
+// is in, Open means that what is inside follows, and More is how many further
+// ones were left out.
+type Entry struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	Kind  string `json:"kind"` // file, folder, link or submodule
+	Depth int    `json:"depth,omitempty"`
+	Open  bool   `json:"open,omitempty"`
+	More  int    `json:"more,omitempty"`
+}
+
+// Content is a file. A link has its target as the text, and a submodule its commit.
+type Content struct {
+	Size     *int    `json:"size,omitempty"`
+	Text     *string `json:"text,omitempty"`
+	Binary   bool    `json:"binary,omitempty"`
+	TooLarge bool    `json:"too_large,omitempty"`
+}
+
+// Files is what is at a path.
+type Files struct {
+	Branch  string   `json:"branch"`
+	Commit  string   `json:"commit"`
+	Path    string   `json:"path"`
+	Kind    string   `json:"kind"`
+	Entries *[]Entry `json:"entries,omitempty"` // of a folder
+	Content
+	Around *Around `json:"around,omitempty"`
+}
+
+// Around is what a page shows beside a file or folder.
+type Around struct {
+	Branches []string `json:"branches"` // the first 100, the default one first
+	Tree     []Entry  `json:"tree"`     // the top folder, with those open that lead to the path
+	Latest   *Commit  `json:"latest"`
+	Checks   string   `json:"checks"` // running, passed, failed or empty
+	Readme   *Readme  `json:"readme"`
+}
+
+type Readme struct {
+	Path string `json:"path"`
+	Content
+}
+
+// ListedPull is a push request in a list.
+type ListedPull struct {
+	Number    int64  `json:"number"`
+	Title     string `json:"title"`
+	State     string `json:"state"`
+	Author    string `json:"author"`
+	Target    string `json:"target"`
+	Source    string `json:"source"`
+	Head      string `json:"head"`
+	Checks    string `json:"checks"` // running, passed, failed or empty
+	URL       string `json:"url"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type Pulls struct {
+	Pulls []ListedPull `json:"pulls"`
+	More  bool         `json:"more"`
+}
+
+// FullPull is a push request with all that was said and done.
+type FullPull struct {
+	Pull
+	Mergeable bool      `json:"mergeable"`
+	Conflicts []string  `json:"conflicts"`
+	Missing   []string  `json:"missing"` // what a merge still needs, in words
+	Stack     []int64   `json:"stack"`   // numbers, bottom first
+	Commits   []Commit  `json:"commits"`
+	Checks    []Check   `json:"checks"`
+	Reviews   []Review  `json:"reviews"`
+	Comments  []Comment `json:"comments"`
+}

@@ -185,6 +185,12 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
 
+### Other Casts
+
+- **Repos and people from other Casts** use the same pages as local ones, at `/sam@cast.example.com/kelp`. The name with its host is the only label they get. What cannot be done from here is left out instead of greyed out: Fork, Stacks, Security, Watch, Report, Blame.
+- **The globe button** in the bar opens the same thing on its own Cast. On phones it is only the icon.
+- **In lists** they stand among local ones, not in a section of their own.
+
 ### Search
 
 A sunken field 55 high with the button beside it, then the results in cards. The magnifier in the bar of every page finds repos and people; the one beside the branch picker finds files and code of one branch. A line in the results leads to that line of the file, with its number marked.

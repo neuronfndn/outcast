@@ -27,7 +27,8 @@ type Config struct {
 	SSHAddr        string   `toml:"ssh_addr"`
 	SSHPublicPort  int      `toml:"ssh_public_port"`
 	TrustedProxies []string `toml:"trusted_proxies"`
-	HookNetworks   []string `toml:"webhook_networks"` // webhooks may go there, besides the public internet
+	HookNetworks   []string `toml:"webhook_networks"`    // webhooks may go there, besides the public internet
+	CastNetworks   []string `toml:"federation_networks"` // the same for other Casts
 	LogFormat      string   `toml:"log_format"`
 	LogLevel       string   `toml:"log_level"`
 	Dev            bool     `toml:"dev"`
@@ -39,6 +40,7 @@ type Config struct {
 	url     *url.URL
 	proxies []netip.Prefix
 	hooks   []netip.Prefix
+	casts   []netip.Prefix
 }
 
 type TLS struct {
@@ -140,6 +142,9 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 	if v := getenv("CAST_WEBHOOK_NETWORKS"); v != "" {
 		c.HookNetworks = strings.Split(v, ",")
 	}
+	if v := getenv("CAST_FEDERATION_NETWORKS"); v != "" {
+		c.CastNetworks = strings.Split(v, ",")
+	}
 	return nil
 }
 
@@ -187,6 +192,9 @@ func (c *Config) validate() error {
 	if c.hooks, err = networks("webhook_networks", c.HookNetworks); err != nil {
 		return err
 	}
+	if c.casts, err = networks("federation_networks", c.CastNetworks); err != nil {
+		return err
+	}
 	if c.LogFormat != "text" && c.LogFormat != "json" {
 		return errors.New("log_format must be text or json")
 	}
@@ -209,6 +217,7 @@ func networks(name string, list []string) (out []netip.Prefix, err error) {
 
 func isLocalhost(h string) bool { return h == "localhost" || strings.HasSuffix(h, ".localhost") }
 
+func (c *Config) URL() *url.URL           { return c.url }
 func (c *Config) Host() string            { return c.url.Hostname() }
 func (c *Config) Secure() bool            { return c.url.Scheme == "https" }
 func (c *Config) Local() bool             { return isLocalhost(c.url.Hostname()) }
@@ -216,6 +225,9 @@ func (c *Config) Proxies() []netip.Prefix { return c.proxies }
 
 // WebhookNetworks are private networks that webhooks may reach.
 func (c *Config) WebhookNetworks() []netip.Prefix { return c.hooks }
+
+// FederationNetworks are private networks where other Casts can be.
+func (c *Config) FederationNetworks() []netip.Prefix { return c.casts }
 
 // MailEnabled reports whether email features should be offered. In
 // development, mail goes to the log.

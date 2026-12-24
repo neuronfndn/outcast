@@ -64,8 +64,10 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					@tab(n, TabCode, "", "code", "Code")
 					@tab(n, TabBranches, "/branches", "branch", "Branches")
 					@tab(n, TabPulls, "/pulls", "push", "Push Requests")
-					@tab(n, TabStacks, "/stacks", "stack", "Stacks")
-					@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
+					if n.Repo.Cast == "" {
+						@tab(n, TabStacks, "/stacks", "stack", "Stacks")
+						@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
+					}
 					if n.Repo.Access >= repo.Own {
 						@tab(n, TabSettings, "/settings", "settings", "Settings")
 					}
@@ -85,7 +87,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 							}
 						</form>
 					}
-					if site(ctx).Forks {
+					if n.Repo.Cast != "" {
+						@openThere(n.Home, n.Repo.Cast)
+					} else if site(ctx).Forks {
 						<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
 							@icon("fork")
 							<span class="wide">Fork</span>
@@ -100,10 +104,14 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 							@icon("down")
 						</summary>
 						<div class="menu-body clone">
-							@copyField("SSH", n.Clone.SSH)
+							if n.Clone.SSH != "" {
+								@copyField("SSH", n.Clone.SSH)
+							}
 							@copyField("HTTPS", n.Clone.HTTP)
-							<p class="caption">For HTTPS, run <code>outcast login</code> once or use an <a href="/-/settings#tokens">access token</a>.</p>
-							if n.Branch != "" {
+							if n.Repo.Cast == "" {
+								<p class="caption">For HTTPS, run <code>outcast login</code> once or use an <a href="/-/settings#tokens">access token</a>.</p>
+							}
+							if n.Branch != "" && n.Repo.Cast == "" {
 								<a class="btn btn-small" href={ archiveURL(n.Repo, "branches", n.Branch, "zip") }>
 									@icon("download")
 									Download { text(n.Branch) } as zip
@@ -210,11 +218,13 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 			@icon("tag")
 			<span class="wide">Releases</span>
 		</a>
-		<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
-			@icon("search")
-			<span class="wide">Search</span>
-		</a>
-		if site(ctx).User != "" {
+		if r.Cast == "" {
+			<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
+				@icon("search")
+				<span class="wide">Search</span>
+			</a>
+		}
+		if site(ctx).User != "" && r.Cast == "" {
 			<form method="post" action={ repoURL(r, "/watch") }>
 				if watched {
 					<button class="btn-flat" title="Stop telling me what happens here">
@@ -229,7 +239,7 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 				}
 			</form>
 		}
-		if site(ctx).User != "" && r.Access < repo.Own {
+		if site(ctx).User != "" && r.Access < repo.Own && r.Cast == "" {
 			<button type="button" class="btn-flat subbar-end" popovertarget="report" title="Report this repo">
 				@icon("flag")
 				<span class="wide">Report</span>
@@ -327,7 +337,7 @@ templ fileContent(r *repo.Repo, v *browse.View, f *browse.Content, view string, 
 				} else {
 					@fileView(r, v, f, "", view != "blame", "Code")
 				}
-				if !v.Folder {
+				if !v.Folder && r.Cast == "" {
 					@fileView(r, v, f, "blame", view == "blame", "Blame")
 				}
 			</nav>

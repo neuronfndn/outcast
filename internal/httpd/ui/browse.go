@@ -34,6 +34,7 @@ type RepoNav struct {
 	Repo  *repo.Repo
 	Tab   Tab
 	Clone CloneURLs
+	Home  string // address of a repo on another Cast, there
 	// Parent is the full name of the repo this is a fork of, if the reader can
 	// see it.
 	Parent     string

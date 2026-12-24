@@ -96,6 +96,12 @@ templ Signup(kind, code string) {
 			<input type="hidden" name="kind" value={ kind }/>
 			<input type="hidden" name="code" value={ code }/>
 			<label class="stacked">Username <input class="field" name="username" required autofocus maxlength="39" autocomplete="username" autocapitalize="none" spellcheck="false"/></label>
+			if kind == "setup" && site(ctx).Federation == "" {
+				<label class="switch-row">
+					<input class="check" type="checkbox" name="federation" value="on" checked/>
+					<span><strong>Connect to other Casts</strong><small>People can open and search what is public on others, and others can do the same here.</small></span>
+				</label>
+			}
 			<small>Your device asks for your fingerprint, face or PIN.</small>
 		}
 		<section data-codes hidden>

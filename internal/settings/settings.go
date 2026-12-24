@@ -22,6 +22,16 @@ const (
 	MaxAbout = 500
 )
 
+// Which other Casts people can open from here. Until an admin chooses, none.
+const (
+	NoCasts     = "off"
+	ListedCasts = "listed"
+	AnyCast     = "any"
+)
+
+// Federated tells whether this Cast knows any others.
+func (v Values) Federated() bool { return v.Federation == ListedCasts || v.Federation == AnyCast }
+
 type Values struct {
 	Name            string `json:"name"`
 	About           string `json:"about"` // for visitors without an account
@@ -32,6 +42,7 @@ type Values struct {
 	NewOrgs         bool   `json:"new_orgs"` // for people who are not admins
 	Webhooks        bool   `json:"webhooks"`
 	PublicRepos     bool   `json:"public_repos"` // new ones
+	Federation      string `json:"federation"`   // one of the constants below, or empty if nobody chose yet
 	Accent          string `json:"accent"`       // one of Accents, or empty for blue
 	Logo            string `json:"logo"`         // hash of the picture, or empty for the star
 	BackupDaily     bool   `json:"backup_daily"`
@@ -67,6 +78,9 @@ var Accents = []string{"teal", "green", "orange", "red", "pink", "purple"}
 func (v Values) Validate() error {
 	if v.Accent != "" && !slices.Contains(Accents, v.Accent) {
 		return fmt.Errorf("the accent must be one of the colours on the page")
+	}
+	if !slices.Contains([]string{"", NoCasts, ListedCasts, AnyCast}, v.Federation) {
+		return fmt.Errorf("choose which other Casts people can open")
 	}
 	if v.Name == "" || len(v.Name) > 80 {
 		return fmt.Errorf("the name must be 1 to 80 characters")
