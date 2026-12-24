@@ -39,7 +39,10 @@ templ AdminBranding(v settings.Values) {
 				if v.Logo != "" {
 					@remove("remove-logo", "/-/admin/branding/logo/remove", "Remove", "Remove the logo?", "The star comes back.")
 				}
-				<button type="button" class="btn btn-small" popovertarget="new-logo">Choose</button>
+				<button type="button" class="btn-flat" popovertarget="new-logo">
+					@icon("picture")
+					Choose
+				</button>
 			</div>
 		</div>
 		@dialog("new-logo", "Choose a logo") {
@@ -99,7 +102,12 @@ templ AdminJobs(list []dbq.ListJobsRow) {
 					<div class="tags">
 						if j.Dead == 1 {
 							<span class="tag is-closed">Given up</span>
-							<form method="post" action={ jobURL(j, "retry") }><button class="btn btn-small">Retry</button></form>
+							<form method="post" action={ jobURL(j, "retry") }>
+								<button class="btn-flat">
+									@icon("refresh")
+									Retry
+								</button>
+							</form>
 							@remove("drop-"+j.Consumer+num(j.EventID), jobURL(j, "drop"), "Forget", "Forget this job?", jobWarning(j.Consumer))
 						} else {
 							<span class="tag">Waiting</span>
@@ -118,7 +126,12 @@ templ AdminBackups(list []admin.Backup, making bool, dir string, v settings.Valu
 				<h2>Backups</h2>
 				<p>Each has everything: accounts, settings, and all repos.</p>
 			</div>
-			<form class="plain" method="post" action="/-/admin/backups"><button class="btn btn-small">Make one now</button></form>
+			<form class="plain" method="post" action="/-/admin/backups">
+				<button class="btn-flat">
+					@icon("plus")
+					Make one now
+				</button>
+			</form>
 		</header>
 		<ul class="group">
 			if making {

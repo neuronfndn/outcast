@@ -34,7 +34,10 @@ templ botList(owner string, list []dbq.User) {
 						}
 					</div>
 					if b.State == "active" {
-						<a class="btn btn-small" href={ templ.URL(BotURL(b.Username) + "/settings") } aria-label={ "Settings of " + b.Username }>Settings</a>
+						<a class="btn-flat" href={ templ.URL(BotURL(b.Username) + "/settings") } aria-label={ "Settings of " + b.Username }>
+							@icon("settings")
+							Settings
+						</a>
 					}
 				</li>
 			}

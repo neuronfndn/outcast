@@ -45,7 +45,7 @@ templ repoRow(r RepoRow) {
 
 // openThere leads to the same page on the Cast that it is from.
 templ openThere(url, host string) {
-	<a class="btn btn-small" href={ templ.URL(url) } rel="noopener noreferrer" title={ "Open on " + host } aria-label={ "Open on " + host }>
+	<a class="btn-flat" href={ templ.URL(url) } rel="noopener noreferrer" title={ "Open on " + host } aria-label={ "Open on " + host }>
 		@icon("globe")
 		<span class="wide clip">{ host }</span>
 	</a>
@@ -326,7 +326,10 @@ templ Following(list []Followed) {
 						</small>
 					</div>
 					<form method="post" action={ unfollowURL(f) }>
-						<button class="btn-flat" aria-label={ "Stop following " + f.Name }>Unfollow</button>
+						<button class="btn-flat" aria-label={ "Stop following " + f.Name }>
+							@icon("close")
+							Unfollow
+						</button>
 					</form>
 				</li>
 			}
@@ -351,7 +354,10 @@ templ AdminCasts(v settings.Values, list []dbq.CastsRow, newKeys []string) {
 						<div><strong>{ h }</strong></div>
 						<form method="post" action="/-/admin/casts/key">
 							<input type="hidden" name="host" value={ h }/>
-							<button class="btn-flat" aria-label={ "Accept the new key of " + h }>Accept</button>
+							<button class="btn-flat" aria-label={ "Accept the new key of " + h }>
+								@icon("check")
+								Accept
+							</button>
 						</form>
 					</li>
 				}
@@ -403,15 +409,24 @@ templ AdminCasts(v settings.Values, list []dbq.CastsRow, newKeys []string) {
 						if c.State != "blocked" {
 							<form method="post" action="/-/admin/casts/add">
 								<input type="hidden" name="host" value={ c.Host }/>
-								<button class="btn-flat" name="state" value="blocked" aria-label={ "Block " + c.Host }>Block</button>
+								<button class="btn-flat" name="state" value="blocked" aria-label={ "Block " + c.Host }>
+									@icon("lock")
+									Block
+								</button>
 							</form>
 						}
 						<form method="post" action="/-/admin/casts/forget">
 							<input type="hidden" name="host" value={ c.Host }/>
 							if c.State == "blocked" {
-								<button class="btn-flat" aria-label={ "Unblock " + c.Host }>Unblock</button>
+								<button class="btn-flat" aria-label={ "Unblock " + c.Host }>
+									@icon("check")
+									Unblock
+								</button>
 							} else {
-								<button class="btn-flat" aria-label={ "Remove " + c.Host }>Remove</button>
+								<button class="btn-flat" aria-label={ "Remove " + c.Host }>
+									@icon("trash")
+									Remove
+								</button>
 							}
 						</form>
 					</li>

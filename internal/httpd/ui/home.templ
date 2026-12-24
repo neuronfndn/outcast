@@ -188,7 +188,10 @@ templ Home(p Page, h HomeView) {
 								Outcast { h.Update } is available.
 								<small>You see this because you are an admin.</small>
 							</div>
-							<a class="btn btn-small" href="/-/admin/updates">Look at it</a>
+							<a class="btn-flat" href="/-/admin/updates">
+								@icon("later")
+								Look at it
+							</a>
 						</li>
 					}
 					for _, n := range h.Notices {
@@ -200,7 +203,12 @@ templ Home(p Page, h HomeView) {
 									@when(n.CreatedAt)
 								</small>
 							</div>
-							<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }><button class="btn-flat">Dismiss</button></form>
+							<form method="post" action={ templ.URL("/-/notices/" + n.ID + "/dismiss") }>
+								<button class="btn-flat">
+									@icon("close")
+									Dismiss
+								</button>
+							</form>
 						</li>
 					}
 					if h.OnePasskey {
@@ -210,7 +218,10 @@ templ Home(p Page, h HomeView) {
 								You have only one passkey.
 								<small>Add a second one on another device so you do not get locked out.</small>
 							</div>
-							<a class="btn btn-small" href="/-/passkeys/new">Add one</a>
+							<a class="btn-flat" href="/-/passkeys/new">
+								@icon("plus")
+								Add one
+							</a>
 						</li>
 					}
 				</ul>

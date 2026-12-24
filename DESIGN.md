@@ -107,6 +107,8 @@ Exact values are in `ubi.css`. Figma IDs are for finding things in the layer dum
 | Destructive ("Evil") | `.btn-evil` | Pink-red | Deleting |
 | Green | `.btn-green` | Bright green | Suggested for Merge |
 
+**Full or quiet?** A full button is for the one main action of a page or section and for what submits a form or dialog. Everything else is `.btn-flat`: an icon and words, with a background only under the pointer. That covers adding, editing, removing, copying, downloading and links to settings. `actionIcon` picks the icon, so the same word always gets the same one. Removing is quiet too: the dialog it opens has the red button.
+
 In a dialog a single button fills the width; two share it with a gap of 8. The "experiments" area also has orange, yellow and purple buttons and earlier versions of the others. The CSS follows the control panels (effect style `button v5`) for black, silver, blue and green, and the Buttons section for normal and red. Silver buttons in the dialogs use the slightly brighter `button v2`.
 
 **Text input** (`1696:118`) is sunken, 48 high. **Input with a button** (`1706:92`) is 55 high with a 55 × 55 raised button joined on the right.
@@ -197,7 +199,7 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Commits** are grouped by day. A commit page has the whole message, who and when, its parents, and the diff. It only opens for commits that a branch or tag still has, because one that was force-pushed away may hold a mistake; commits of a push request open from there.
 - **Push requests and advisories** read the same way: posts on the left, facts on the right (stack, reviews and revisions, or severity and versions). What people wrote is in a box; what merely happened is one line with an icon. A status box says what is left before merging or publishing. The comment box at the end has two buttons, on the right: Close (or Reopen, Withdraw) and Comment. Closing also posts what is in the box. Reviewing is a dialog behind the Review button in the header, on both tabs. Merging is one split button (`.split`): the arrow opens the three ways to merge, and the button says which one is chosen. On phones the facts follow the posts.
 - **Asking people:** who can write may assign people who can write, and ask anyone with access to the repo for a review. Reviewing takes the request away. `@name` in the text leads to a profile and puts the push request on that Home, if they can see it.
-- **Editing and deleting** open dialogs. Quiet actions are plain text buttons (`.btn-flat`).
+- **Editing and deleting** open dialogs. Quiet actions are an icon and words without a background (`.btn-flat`).
 - **Times** are in words ("2 hours ago"); hovering shows the exact time.
 - **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
@@ -280,7 +282,7 @@ New repo and import share one layout, `.new-repo` in a `.column`: a group for ow
 
 ### Going back
 
-A page below another one starts with a small button with an arrow and the name of the page above, `goBack`. Never a bare link.
+A page below another one starts with a quiet button with an arrow and the name of the page above, `goBack`. Never a bare link.
 
 ### Choosing a file
 

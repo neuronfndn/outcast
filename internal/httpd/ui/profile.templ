@@ -149,7 +149,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</ul>
 		</div>
 		if p.Mine {
-			<a class="btn btn-small" href={ templ.URL(editProfile(p.User)) }>
+			<a class="btn-flat" href={ templ.URL(editProfile(p.User)) }>
 				if p.Org || p.BotOf != "" {
 					@icon("settings")
 					Settings
@@ -180,7 +180,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				if editing {
 					<a class="btn btn-small btn-active" href={ templ.URL(profileURL(p.Username)) }>Done</a>
 				} else if p.Mine {
-					<a class="btn btn-small" href={ templ.URL(editShowcase(p.Username)) }>
+					<a class="btn-flat" href={ templ.URL(editShowcase(p.Username)) }>
 						@icon("pencil")
 						Edit showcase
 					</a>
@@ -295,9 +295,15 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 							<form method="post" action={ templ.URL("/-/guest-vouch/" + p.Username) }>
 								<input type="hidden" name="by" value={ g.ByName + "@" + g.Host }/>
 								if g.Hidden == 1 {
-									<button class="btn-flat" name="hide" value="0" aria-label={ "Show the vouch of " + g.ByName + "@" + g.Host }>Show</button>
+									<button class="btn-flat" name="hide" value="0" aria-label={ "Show the vouch of " + g.ByName + "@" + g.Host }>
+										@icon("eye")
+										Show
+									</button>
 								} else {
-									<button class="btn-flat" name="hide" value="1" aria-label={ "Hide the vouch of " + g.ByName + "@" + g.Host }>Hide</button>
+									<button class="btn-flat" name="hide" value="1" aria-label={ "Hide the vouch of " + g.ByName + "@" + g.Host }>
+										@icon("close")
+										Hide
+									</button>
 								}
 							</form>
 						}
@@ -467,9 +473,15 @@ templ profileRepos(p *profile.Profile) {
 		<h1 class="h3">Repos</h1>
 		if p.Mine {
 			if site(ctx).Imports && p.Org {
-				<a class="btn btn-small" href={ importURL(p.Username) }>Import one</a>
+				<a class="btn-flat" href={ importURL(p.Username) }>
+					@icon("download")
+					Import one
+				</a>
 			} else if site(ctx).Imports {
-				<a class="btn btn-small" href={ importURL("") }>Import one</a>
+				<a class="btn-flat" href={ importURL("") }>
+					@icon("download")
+					Import one
+				</a>
 			}
 			<a class="btn btn-small btn-active" href={ templ.URL(newRepo(p.User)) }>New repo</a>
 		}
@@ -786,7 +798,8 @@ templ profileSettings(u dbq.User) {
 					if u.Avatar != "" {
 						@remove("remove-picture", templ.URL(ownURL(u)+"/avatar/remove"), "Remove", "Remove the picture?", "People see the first letter of the name instead.")
 					}
-					<button type="button" class="btn btn-small" popovertarget="new-picture">
+					<button type="button" class="btn-flat" popovertarget="new-picture">
+						@icon("picture")
 						if u.Avatar == "" {
 							Add
 						} else {

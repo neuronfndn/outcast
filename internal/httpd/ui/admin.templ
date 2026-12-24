@@ -79,7 +79,10 @@ templ AdminHealth(h Health) {
 				</div>
 				<span class="value">{ versionText(h.Version) }</span>
 				if h.Newer != "" {
-					<a class="btn btn-small" href="/-/admin/updates">Look at it</a>
+					<a class="btn-flat" href="/-/admin/updates">
+						@icon("later")
+						Look at it
+					</a>
 				}
 			</li>
 			@healthRow("branch", "Git version", "", h.Git)
@@ -150,7 +153,12 @@ templ filterBar(path string, f Filter, hint string, choices []choice) {
 
 templ nextPage(path string, f Filter, label string) {
 	if f.Next != "" {
-		<p><a class="btn btn-small" href={ nextURL(path, f) }>{ label }</a></p>
+		<p>
+			<a class="btn-flat" href={ nextURL(path, f) }>
+				{ label }
+				@icon("later")
+			</a>
+		</p>
 	}
 }
 
@@ -173,7 +181,10 @@ templ AdminUsers(list []dbq.User, kind string, f Filter) {
 					<h2>Users</h2>
 					<p>Everyone with an account.</p>
 				</div>
-				<a class="btn btn-small" href="/-/admin/invites">Invite someone</a>
+				<a class="btn-flat" href="/-/admin/invites">
+					@icon("plus")
+					Invite someone
+				</a>
 			}
 		</header>
 		if kind == "bot" {
@@ -198,7 +209,10 @@ templ AdminUsers(list []dbq.User, kind string, f Filter) {
 					<div class="tags">
 						@userTags(u)
 					</div>
-					<a class="btn btn-small" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>Manage</a>
+					<a class="btn-flat" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>
+						@icon("settings")
+						Manage
+					</a>
 				</li>
 			}
 		</ul>
@@ -214,7 +228,10 @@ func userAdminURL(id, action string) templ.SafeURL {
 templ userAction(id, action, title, about, button string) {
 	<form class="setting-row" method="post" action={ userAdminURL(id, "/"+action) }>
 		<div><strong>{ title }</strong><small>{ about }</small></div>
-		<button class="btn btn-small">{ button }</button>
+		<button class="btn-flat">
+			@icon(actionIcon(button))
+			{ button }
+		</button>
 	</form>
 }
 
@@ -345,7 +362,12 @@ templ AdminRepos(list []dbq.ListAllReposRow, f Filter) {
 					<div class="tags">
 					if r.Repo.State == "disabled" {
 						<span class="tag is-closed">Disabled</span>
-						<form method="post" action={ repoAdminURL(r.Repo.ID, "enable") }><button class="btn btn-small">Enable</button></form>
+						<form method="post" action={ repoAdminURL(r.Repo.ID, "enable") }>
+							<button class="btn-flat">
+								@icon("check")
+								Enable
+							</button>
+						</form>
 					} else {
 						@remove("disable-"+r.Repo.ID, repoAdminURL(r.Repo.ID, "disable"), "Disable", "Disable "+r.Owner+"/"+r.Repo.Name+"?", "Nobody can open, clone or push to it until you enable it again. Nothing is deleted.")
 					}
@@ -509,7 +531,12 @@ templ AdminAnnouncements(list []home.Entry) {
 				<header>
 					@announcementHead(n)
 					<span class="tools">
-						<form method="post" action={ announcementURL(n.ID, pinAction(n)) }><button class="btn-flat">{ pinLabel(n) }</button></form>
+						<form method="post" action={ announcementURL(n.ID, pinAction(n)) }>
+							<button class="btn-flat">
+								@icon("bookmark")
+								{ pinLabel(n) }
+							</button>
+						</form>
 						@flatButton("edit-"+n.ID, "Edit")
 						@dialog("edit-"+n.ID, "Edit announcement") {
 							<form method="post" action={ announcementURL(n.ID, "edit") }>

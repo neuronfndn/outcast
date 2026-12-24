@@ -62,7 +62,7 @@ templ door() {
 // goBack leads to the page above this one.
 templ goBack(to templ.SafeURL, label string) {
 	<p class="back">
-		<a class="btn btn-small" href={ to }>
+		<a class="btn-flat" href={ to }>
 			@icon("earlier")
 			<span class="clip">{ label }</span>
 		</a>
@@ -120,7 +120,7 @@ templ Signup(kind, code string) {
 }
 
 templ copySecret(label string) {
-	<button type="button" class="btn btn-small" data-copy hidden>
+	<button type="button" class="btn-flat" data-copy hidden>
 		@icon("copy")
 		{ label }
 	</button>

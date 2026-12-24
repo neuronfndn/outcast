@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/a-h/templ"
+import (
+	"strings"
+
+	"github.com/a-h/templ"
+)
 
 // Outline icons on a 24 by 24 grid, drawn for Outcast.
 var icons = map[string]string{
@@ -59,9 +63,39 @@ var icons = map[string]string{
 	"horn":     `<path d="M4 10v4a1 1 0 0 0 1 1h3l9 4V5L8 9H5a1 1 0 0 0-1 1zM8 15l1.500 5H12l-1.200-4M20 10v4"/>`,
 	"eye":      `<path d="M2.500 12C5 7.500 8 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.500 6.500-9.500 6.500S5 16.500 2.500 12z"/><circle cx="12" cy="12" r="3"/>`,
 	"bookmark": `<path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.500L6 21V4a1 1 0 0 1 1-1z"/>`,
+	"refresh":  `<path d="M20 12a8 8 0 1 1-2.500-5.800L20 8.500M20 4v4.500h-4.500"/>`,
+	"pause":    `<path d="M9 5v14M15 5v14"/>`,
 	"copy":     `<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`,
 }
 
 func icon(name string) templ.Component {
 	return templ.Raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">` + icons[name] + `</svg>`)
+}
+
+// actionIcon is the icon beside the words of a quiet button.
+func actionIcon(words string) string {
+	first, _, _ := strings.Cut(words, " ")
+	switch first {
+	case "Remove", "Delete", "Forget":
+		return "trash"
+	case "Edit":
+		return "pencil"
+	case "Report":
+		return "flag"
+	case "Distrust":
+		return "distrust"
+	case "Replace":
+		return "refresh"
+	case "Leave", "Sign":
+		return "door"
+	case "Disable", "Suspend":
+		return "lock"
+	case "Ask", "Assign", "Make":
+		return "person"
+	case "Verify", "Unsuspend":
+		return "check"
+	case "Create":
+		return "link"
+	}
+	return "close"
 }

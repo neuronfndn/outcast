@@ -53,7 +53,10 @@ templ Inbox(list []inbox.Item, all bool, now int64) {
 		if len(list) > 0 && !all {
 			<form method="post" action="/-/inbox/read">
 				<input type="hidden" name="until" value={ num(now) }/>
-				<button class="btn btn-small">Mark all as read</button>
+				<button class="btn-flat">
+					@icon("check")
+					Mark all as read
+				</button>
 			</form>
 		}
 	</div>

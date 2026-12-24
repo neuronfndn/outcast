@@ -203,9 +203,15 @@ templ alertRows(r *repo.Repo, list []dbq.ListAlertsRow) {
 				@severity(dbq.Advisory{Severity: x.Severity, Cvss: x.Cvss})
 				<form method="post" action={ advisoryURL(r, x.Alert.AdvisoryID, "/dismiss") }>
 					if x.Alert.DismissedAt == nil {
-						<button class="btn-flat" name="on" value="1">Dismiss</button>
+						<button class="btn-flat" name="on" value="1">
+							@icon("close")
+							Dismiss
+						</button>
 					} else {
-						<button class="btn-flat">Bring back</button>
+						<button class="btn-flat">
+							@icon("earlier")
+							Bring back
+						</button>
 					}
 				</form>
 			</li>
@@ -298,7 +304,7 @@ templ productsField(list []advisory.Product) {
 			@productRow(p)
 		}
 		@productRow(advisory.Product{})
-		<button type="button" class="btn btn-small" hidden>
+		<button type="button" class="btn-flat" hidden>
 			@icon("plus")
 			Add another
 		</button>
@@ -399,7 +405,10 @@ templ AdvisoryShow(r *repo.Repo, v *advisory.View, a repo.Actor, fixURL string) 
 	<div class="page-head">
 		<h2 class="h3">{ v.Title }</h2>
 		if r.Access >= repo.Write {
-			<button type="button" class="btn btn-small" popovertarget="edit-advisory">Edit</button>
+			<button type="button" class="btn-flat" popovertarget="edit-advisory">
+				@icon("pencil")
+				Edit
+			</button>
 			@dialog("edit-advisory", "Edit report") {
 				<form method="post" action={ advisoryURL(r, v.ID, "/edit") }>
 					@advisoryFields(v.Advisory, true)

@@ -133,8 +133,14 @@ templ TagList(r *repo.Repo, o *release.Overview) {
 						</small>
 					</div>
 					if t.Commit != "" {
-						<a class="btn btn-small" href={ archiveURL(r, "tags", t.Name, "zip") } aria-label={ "Download " + text(t.Name) + " as zip" }>zip</a>
-						<a class="btn btn-small tar" href={ archiveURL(r, "tags", t.Name, "tar.gz") } aria-label={ "Download " + text(t.Name) + " as tar.gz" }>tar.gz</a>
+						<a class="btn-flat" href={ archiveURL(r, "tags", t.Name, "zip") } aria-label={ "Download " + text(t.Name) + " as zip" }>
+							@icon("download")
+							zip
+						</a>
+						<a class="btn-flat tar" href={ archiveURL(r, "tags", t.Name, "tar.gz") } aria-label={ "Download " + text(t.Name) + " as tar.gz" }>
+							@icon("download")
+							tar.gz
+						</a>
 					}
 				</li>
 			}
@@ -151,7 +157,10 @@ templ ReleaseShow(r *repo.Repo, x *release.Release) {
 		<h2 class="h3">{ releaseTitle(*x) }</h2>
 		@releaseTags(*x)
 		if r.Access >= repo.Write {
-			<a class="btn btn-small" href={ releaseEditURL(r, x.ID, "/edit") }>Edit</a>
+			<a class="btn-flat" href={ releaseEditURL(r, x.ID, "/edit") }>
+				@icon("pencil")
+				Edit
+			</a>
 		}
 	</div>
 	<p class="release-by">

@@ -75,7 +75,10 @@ func checkIcon(state string) string {
 
 // flatButton opens a dialog.
 templ flatButton(opens, label string) {
-	<button type="button" class="btn-flat" popovertarget={ opens }>{ label }</button>
+	<button type="button" class="btn-flat" popovertarget={ opens }>
+		@icon(actionIcon(label))
+		{ label }
+	</button>
 }
 
 templ commitRows(list []gitobj.Commit, url func(oid string) templ.SafeURL) {

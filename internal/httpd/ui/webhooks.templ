@@ -82,7 +82,10 @@ templ RepoWebhook(r *repo.Repo, h webhook.Hook, sent []dbq.DeliveriesRow, enable
 					<button class="btn btn-small btn-active">Turn on</button>
 				} else {
 					<div><strong>Pause</strong><small>Nothing that happens in the meantime is sent.</small></div>
-					<button class="btn btn-small">Pause</button>
+					<button class="btn-flat">
+						@icon("pause")
+						Pause
+					</button>
 				}
 			</form>
 			<div class="setting-row">
@@ -93,7 +96,12 @@ templ RepoWebhook(r *repo.Repo, h webhook.Hook, sent []dbq.DeliveriesRow, enable
 		<div class="page-head" id="sent">
 			<h2 class="h3">Sent</h2>
 			if enabled && h.PausedAt == nil {
-				<form method="post" action={ hookURL(r, h.ID, "/test") }><button class="btn btn-small">Send a test</button></form>
+				<form method="post" action={ hookURL(r, h.ID, "/test") }>
+					<button class="btn-flat">
+						@icon("later")
+						Send a test
+					</button>
+				</form>
 			}
 		</div>
 		if len(sent) == 0 {
@@ -133,7 +141,10 @@ templ RepoWebhookSent(r *repo.Repo, h webhook.Hook, d dbq.WebhookDelivery, enabl
 			if enabled && h.PausedAt == nil && (d.NextAt == nil || d.Attempts > 0) {
 				<form method="post" action={ hookURL(r, h.ID, "/resend") }>
 					<input type="hidden" name="delivery" value={ d.ID }/>
-					<button class="btn btn-small">Send again</button>
+					<button class="btn-flat">
+						@icon("refresh")
+						Send again
+					</button>
 				</form>
 			}
 		</div>

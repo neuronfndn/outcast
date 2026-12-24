@@ -214,7 +214,7 @@
 .page { box-sizing: border-box; max-width: 1040px; margin: 0 auto; padding: 32px 24px 80px; }
 .page h2:not([class]) { margin: 32px 0 12px; color: var(--on-surface); font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 20px; }
-.page-head > :is(.btn, .menu, form) { margin-left: auto; }
+.page-head > :is(.btn, .btn-flat, .menu, form) { margin-left: auto; }
 .group + .page-head { margin-top: 36px; }
 .page form { margin: 12px 0; }
 .page .field { width: auto; max-width: 100%; min-height: 42px; padding: 9px 14px; }
@@ -515,8 +515,14 @@ img.avatar { object-fit: cover; }
 .rows .wide .icon { width: 15px; height: 15px; }
 .oid { flex: none; color: var(--quiet); }
 .group-title .icon { width: 16px; height: 16px; margin-right: 4px; vertical-align: -2px; color: var(--quiet); }
-.shell .page .btn-flat { flex: none; display: inline-flex; align-items: center; min-height: 30px; box-sizing: border-box; padding: 4px 10px; border: 0; border-radius: calc(9px * var(--round)); background: none; color: var(--quiet); font: 400 14px/1.4 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; }
-.shell .page .btn-flat:hover { background: var(--hover); color: var(--on-surface); text-decoration: none; }
+/* A quiet button: an icon and words, with a background only under the pointer. */
+.btn-flat, .shell :is(.page, .bar) .btn-flat { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; box-sizing: border-box; padding: 4px 10px; border: 0; border-radius: calc(9px * var(--round)); background: none; color: var(--quiet); font: 400 14px/1.4 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.shell .btn-flat[hidden] { display: none !important; }
+.btn-flat .icon { flex: none; width: 16px; height: 16px; }
+.shell :is(.page, .bar) .btn-flat:hover { background: var(--hover); color: var(--on-surface); text-decoration: none; }
+.shell .person > .btn-flat, .shell .back > .btn-flat, .shell :is(.bar, .page-head, .section-head, .setting > header, .setting-row) .btn-flat { min-height: 34px; color: var(--on-surface); font-weight: 500; }
+.shell :is(.person, .page-head, .section-head, .setting > header, .setting-row) > .btn-flat:not(:has(~ :is(.btn, .btn-flat, form))), .shell :is(.page-head, .setting-row) > form:last-child > .btn-flat { margin-right: -10px; } /* the words end where the content ends */
+.btn-flat.is-done { color: var(--green) !important; }
 .btn-flat:focus-visible { outline: 2px solid var(--blue); }
 .is-good { color: light-dark(#2b7000, #84e547) !important; }
 .is-bad { color: light-dark(#b3002d, #ff8fa3) !important; }
@@ -647,7 +653,7 @@ small:empty, .setting > header p:empty { display: none; }
 .split small { display: block; line-height: 1.45; }
 .split [data-for] { display: none; }
 .split:has([value=merge]:checked) [data-for=merge], .split:has([value=squash]:checked) [data-for=squash], .split:has([value=rebase]:checked) [data-for=rebase] { display: inline; }
-.page-head .btn ~ .btn { margin-left: 0; }
+.page-head :is(.btn, .btn-flat) ~ :is(.btn, .btn-flat) { margin-left: 0; }
 .composer .btn { min-height: 38px; padding: 7px 14px; gap: 6px; border-radius: calc(14px * var(--round)); }
 .composer .btn .icon { display: block; width: 16px; height: 16px; }
 .rail { display: grid; font-size: 14px; }
@@ -672,7 +678,7 @@ small:empty, .setting > header p:empty { display: none; }
 
 /* Commits and diffs */
 .back { margin: 0 0 20px; }
-.back .btn { max-width: 100%; box-sizing: border-box; }
+.shell .back > .btn-flat { max-width: 100%; margin-left: -10px; }
 .page .message { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font: 14px/1.6 var(--mono); white-space: pre-wrap; }
 .commit-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding: 12px 16px; }
 .commit-facts strong { color: var(--on-surface); font-weight: 500; }
@@ -718,7 +724,7 @@ small:empty, .setting > header p:empty { display: none; }
 	.tabs { gap: 0; }
 	.tabs a { gap: 6px; padding: 0 8px; font-size: 14px; }
 	.tabs [aria-current]::after { inset-inline: 8px; }
-	.bar-end > a.btn .wide { display: none; }
+	.bar-end > a:is(.btn, .btn-flat) .wide { display: none; }
 }
 @media (max-width: 60rem) {
 	.bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 0 16px; }
@@ -770,7 +776,7 @@ small:empty, .setting > header p:empty { display: none; }
 	.bar-end { gap: 6px; }
 	.bar:has(> .tabs) > .repo-name { flex: 1 0 100%; order: 1; height: 32px; } /* a row of its own */
 	.bar > .tabs { order: 2; }
-	.bar-end > form .btn, .bar-end > a.btn, .bar-end summary.btn { padding: 6px 8px; }
+	.shell .bar-end > a.btn-flat, .shell .bar-end > form > .btn-flat, .bar-end > a.btn, .bar-end summary.btn { padding: 6px 8px; }
 	.person { flex-wrap: wrap; gap: 16px; }
 	.person > .avatar { width: 84px; height: 84px; font-size: 32px; }
 	.person-text { flex-basis: 60%; }
@@ -961,6 +967,4 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 .bell b { position: absolute; top: 1px; right: 0; min-width: 16px; box-sizing: border-box; padding: 0 4px; border-radius: calc(8px * var(--round)); background: var(--blue); color: #fff; font: 600 10px/16px var(--sans); text-align: center; }
 .inbox .is-read strong { font-weight: 400; }
 .shell .page .inbox .is-read strong a { color: var(--quiet); }
-.shell .btn-flat.with-icon { display: inline-flex; align-items: center; gap: 6px; }
-.btn-flat.with-icon .icon { width: 16px; height: 16px; }
 .subbar form { display: flex; margin: 0; }

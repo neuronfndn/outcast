@@ -25,7 +25,10 @@ templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
 					if o.AcceptedAt == nil {
 						<div><strong>{ o.Username }</strong><small>Invites you to join. Access: { roleName(o.Role) }.</small></div>
 						<form class="setting-control" method="post">
-							<button class="btn btn-small" formaction={ OrgURL(o.Username) + "/decline" }>Decline</button>
+							<button class="btn-flat" formaction={ OrgURL(o.Username) + "/decline" }>
+								@icon("close")
+								Decline
+							</button>
 							<button class="btn btn-small btn-active" formaction={ OrgURL(o.Username) + "/accept" }>Join</button>
 						</form>
 					} else {
@@ -34,7 +37,10 @@ templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
 							@onOff(OrgURL(o.Username)+"/show", o.Shown == 1, "Show on profile", "Hide from profile")
 						}
 						if o.Role == 3 {
-							<a class="btn btn-small" href={ templ.URL(OrgURL(o.Username) + "/settings") }>Settings</a>
+							<a class="btn-flat" href={ templ.URL(OrgURL(o.Username) + "/settings") }>
+								@icon("settings")
+								Settings
+							</a>
 						}
 						@remove("leave-"+o.ID, templ.URL(OrgURL(o.Username)+"/leave"), "Leave", "Leave "+o.Username+"?", "You lose the access it gives you. To come back, you need a new invitation.")
 					}
@@ -51,7 +57,10 @@ templ orgList(list []dbq.OrgsOfRow, at []dbq.AffiliationsOfRow) {
 							<div><strong>{ a.Username }</strong><small>Wants to confirm you as { titleOr(a.Title, "an affiliate") }. Your profile will say so. It gives you no access.</small></div>
 							<form class="setting-control" method="post">
 								<input type="hidden" name="title" value={ a.Title }/>
-								<button class="btn btn-small" formaction={ OrgURL(a.Username) + "/end-affiliation" }>Decline</button>
+								<button class="btn-flat" formaction={ OrgURL(a.Username) + "/end-affiliation" }>
+									@icon("close")
+									Decline
+								</button>
 								<button class="btn btn-small btn-active" formaction={ OrgURL(a.Username) + "/accept-affiliation" }>Accept</button>
 							</form>
 						} else {
@@ -88,9 +97,15 @@ templ newOrgDialog() {
 templ onOff(action string, on bool, turnOn, turnOff string) {
 	<form method="post" action={ templ.URL(action) }>
 		if on {
-			<button class="btn btn-small" name="on" value="0">{ turnOff }</button>
+			<button class="btn-flat" name="on" value="0">
+				@icon("close")
+				{ turnOff }
+			</button>
 		} else {
-			<button class="btn btn-small" name="on" value="1">{ turnOn }</button>
+			<button class="btn-flat" name="on" value="1">
+				@icon("eye")
+				{ turnOn }
+			</button>
 		}
 	</form>
 }

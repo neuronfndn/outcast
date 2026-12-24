@@ -28,7 +28,10 @@ templ Bookmarks(list []RepoRow) {
 				<li>
 					@repoRow(r)
 					<form method="post" action={ templ.URL("/" + r.Owner + "/" + r.Repo.Name + "/bookmark") }>
-						<button class="btn-flat" aria-label={ "Remove the bookmark for " + r.Owner + "/" + r.Repo.Name }>Remove</button>
+						<button class="btn-flat" aria-label={ "Remove the bookmark for " + r.Owner + "/" + r.Repo.Name }>
+							@icon("trash")
+							Remove
+						</button>
 					</form>
 				</li>
 			}

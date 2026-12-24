@@ -31,7 +31,10 @@ templ settingsSection(id, title, about, button, add string) {
 				<p>{ about }</p>
 			</div>
 			if button != "" {
-				<button type="button" class="btn btn-small" popovertarget={ add }>{ button }</button>
+				<button type="button" class="btn-flat" popovertarget={ add }>
+					@icon("plus")
+					{ button }
+				</button>
 			}
 		</header>
 		{ children... }
@@ -54,7 +57,10 @@ templ dialogActions(id, label, kind string) {
 
 // remove is a button that asks before it does anything.
 templ remove(id string, action templ.SafeURL, verb, title, about string) {
-	<button type="button" class="btn btn-small" popovertarget={ id } aria-label={ title }>{ verb }</button>
+	<button type="button" class="btn-flat" popovertarget={ id } aria-label={ title }>
+		@icon(actionIcon(verb))
+		{ verb }
+	</button>
 	@dialog(id, title) {
 		<p>{ about }</p>
 		<form method="post" action={ action }>
@@ -284,7 +290,10 @@ templ SettingsPage(s Settings) {
 						} else {
 							<div><strong>Another device</strong></div>
 						}
-						<a class="btn btn-small" href="/-/passkeys/new">Add passkey</a>
+						<a class="btn-flat" href="/-/passkeys/new">
+							@icon("plus")
+							Add passkey
+						</a>
 					</li>
 				</ul>
 			}
@@ -300,7 +309,10 @@ templ SettingsPage(s Settings) {
 								<small>Keep them somewhere other than this device.</small>
 							}
 						</div>
-						<button type="button" class="btn btn-small" popovertarget="new-codes">Replace codes</button>
+						<button type="button" class="btn-flat" popovertarget="new-codes">
+							@icon("refresh")
+							Replace codes
+						</button>
 					</div>
 				</div>
 				@dialog("new-codes", "Replace your codes?") {
@@ -422,9 +434,15 @@ templ SettingsPage(s Settings) {
 							@icon("bell")
 							<div><strong>Email me what lands in my inbox</strong></div>
 							if s.InboxMail {
-								<button class="btn btn-small">Turn off</button>
+								<button class="btn-flat">
+									@icon("mute")
+									Turn off
+								</button>
 							} else {
-								<button class="btn btn-small" name="on" value="1">Turn on</button>
+								<button class="btn-flat" name="on" value="1">
+									@icon("bell")
+									Turn on
+								</button>
 							}
 						</form>
 					}
@@ -442,7 +460,10 @@ templ SettingsPage(s Settings) {
 					<form class="setting-row" method="post" action="/-/settings/logout-others">
 						@icon("door")
 						<div><strong>Sign out everywhere else</strong></div>
-						<button class="btn btn-small">Sign out others</button>
+						<button class="btn-flat">
+							@icon("door")
+							Sign out others
+						</button>
 					</form>
 				</div>
 			}

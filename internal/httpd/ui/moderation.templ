@@ -53,7 +53,12 @@ templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, adm
 					}
 				</div>
 				<div class="setting-row verdicts">
-					<form method="post" action={ reportURL(r.Report.ID, "dismiss") }><button class="btn btn-small">Dismiss</button></form>
+					<form method="post" action={ reportURL(r.Report.ID, "dismiss") }>
+						<button class="btn-flat">
+							@icon("close")
+							Dismiss
+						</button>
+					</form>
 					switch r.Report.Kind {
 						case "comment":
 							@remove("hide-"+r.Report.ID, reportURL(r.Report.ID, "hide"), "Hide comment", "Hide this comment?", "Others see that the staff removed it. You can undo this.")
@@ -85,7 +90,12 @@ templ AdminReports(open []dbq.OpenReportsRow, closed []dbq.ClosedReportsRow, adm
 							</details>
 						</div>
 						if canUndo(r.Report.Outcome) {
-							<form method="post" action={ reportURL(r.Report.ID, "undo") }><button class="btn btn-small" aria-label={ "Undo for " + r.Report.Label }>Undo</button></form>
+							<form method="post" action={ reportURL(r.Report.ID, "undo") }>
+								<button class="btn-flat" aria-label={ "Undo for " + r.Report.Label }>
+									@icon("earlier")
+									Undo
+								</button>
+							</form>
 						}
 					</li>
 				}
@@ -113,7 +123,10 @@ templ AdminStaff(list []dbq.User) {
 					<div class="tags">
 						@userTags(u)
 					</div>
-					<a class="btn btn-small" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>Manage</a>
+					<a class="btn-flat" href={ userAdminURL(u.ID, "") } aria-label={ "Manage " + u.Username }>
+						@icon("settings")
+						Manage
+					</a>
 				</li>
 			}
 		</ul>

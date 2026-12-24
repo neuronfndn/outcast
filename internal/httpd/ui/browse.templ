@@ -30,7 +30,7 @@ templ copyField(label, value string) {
 	<label>{ label }</label>
 	<div class="copy">
 		<input class="field" readonly value={ value } aria-label={ label }/>
-		<button type="button" class="btn btn-small" data-copy hidden aria-label={ "Copy the address for " + label }>
+		<button type="button" class="btn-flat" data-copy hidden aria-label={ "Copy the address for " + label }>
 			@icon("copy")
 		</button>
 	</div>
@@ -76,12 +76,12 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					if p.User != "" {
 						<form method="post" action={ repoURL(n.Repo, "/bookmark") }>
 							if n.Bookmarked {
-								<button class="btn btn-small bookmark is-on" title="Remove your bookmark" aria-label="Remove your bookmark">
+								<button class="btn-flat bookmark is-on" title="Remove your bookmark" aria-label="Remove your bookmark">
 									@icon("bookmark")
 								</button>
 							} else {
 								<input type="hidden" name="on" value="1"/>
-								<button class="btn btn-small bookmark" title="Bookmark this repo. Only you see it." aria-label="Bookmark">
+								<button class="btn-flat bookmark" title="Bookmark this repo. Only you see it." aria-label="Bookmark">
 									@icon("bookmark")
 								</button>
 							}
@@ -90,7 +90,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					if n.Repo.Cast != "" {
 						@openThere(n.Home, n.Repo.Cast)
 					} else if site(ctx).Forks {
-						<a class="btn btn-small" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
+						<a class="btn-flat" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
 							@icon("fork")
 							<span class="wide">Fork</span>
 						</a>
@@ -112,7 +112,7 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 								<p class="caption">For HTTPS, run <code>outcast login</code> once or use an <a href="/-/settings#tokens">access token</a>.</p>
 							}
 							if n.Branch != "" && n.Repo.Cast == "" {
-								<a class="btn btn-small" href={ archiveURL(n.Repo, "branches", n.Branch, "zip") }>
+								<a class="btn-flat" href={ archiveURL(n.Repo, "branches", n.Branch, "zip") }>
 									@icon("download")
 									Download { text(n.Branch) } as zip
 								</a>
@@ -426,10 +426,16 @@ templ RepoCommits(r *repo.Repo, l *browse.Log) {
 	}
 	<p class="pager">
 		if l.Page > 1 {
-			<a class="btn btn-small" href={ commitsURL(r, l.Branch.Name, l.Page-1) }>Newer</a>
+			<a class="btn-flat" href={ commitsURL(r, l.Branch.Name, l.Page-1) }>
+				@icon("earlier")
+				Newer
+			</a>
 		}
 		if l.More {
-			<a class="btn btn-small" href={ commitsURL(r, l.Branch.Name, l.Page+1) }>Older</a>
+			<a class="btn-flat" href={ commitsURL(r, l.Branch.Name, l.Page+1) }>
+				@icon("later")
+				Older
+			</a>
 		}
 	</p>
 }
@@ -517,9 +523,15 @@ templ branchRow(r *repo.Repo, b, main BranchRow, signedIn bool) {
 		if b.Pull > 0 {
 			<a class="tag is-open" href={ repoURL(r, "/pulls/"+num(b.Pull)) }>#{ num(b.Pull) } open</a>
 		} else if !b.Default && b.OID != main.OID && signedIn && r.Access >= repo.Write {
-			<a class="btn-flat" href={ templ.URL("/" + r.Path() + "/pulls/new?" + query("source", b.Name, "target", main.Name)) }>Open push request</a>
+			<a class="btn-flat" href={ templ.URL("/" + r.Path() + "/pulls/new?" + query("source", b.Name, "target", main.Name)) }>
+				@icon("push")
+				Open push request
+			</a>
 		}
-		<a class="btn-flat" href={ commitsURL(r, b.Name, 1) }>Commits</a>
+		<a class="btn-flat" href={ commitsURL(r, b.Name, 1) }>
+			@icon("commits")
+			Commits
+		</a>
 	</li>
 }
 

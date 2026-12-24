@@ -196,7 +196,10 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 	<div class="page-head">
 		<h2 class="h3">{ v.Title } <span class="secondary">#{ num(v.Number) }</span></h2>
 		if !files && pull.CanEdit(pg.Actor, pg.Repo, v.Pull) && !v.Unreadable {
-			<button type="button" class="btn btn-small" popovertarget="edit-pull">Edit</button>
+			<button type="button" class="btn-flat" popovertarget="edit-pull">
+				@icon("pencil")
+				Edit
+			</button>
 			@dialog("edit-pull", "Edit push request") {
 				<form method="post" action={ pg.url(v.Number, "/edit") }>
 					@titleAndBody(v.Title, v.Body)
@@ -359,12 +362,12 @@ templ pullRail(pg PullPage, v *pull.View) {
 		if pg.signedIn() {
 			<form method="post" action={ pg.url(v.Number, "/mute") }>
 				if pg.Muted {
-					<button class="btn-flat with-icon">
+					<button class="btn-flat">
 						@icon("bell")
 						Unmute
 					</button>
 				} else {
-					<button class="btn-flat with-icon" name="on" value="1" title="Nothing about this reaches your inbox any more">
+					<button class="btn-flat" name="on" value="1" title="Nothing about this reaches your inbox any more">
 						@icon("mute")
 						Mute
 					</button>

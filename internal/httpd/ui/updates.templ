@@ -15,7 +15,12 @@ templ AdminUpdates(u admin.Updates, v settings.Values) {
 				
 			</div>
 			if u.Works && !u.Busy {
-				<form class="plain" method="post" action="/-/admin/updates/check"><button class="btn btn-small">Check now</button></form>
+				<form class="plain" method="post" action="/-/admin/updates/check">
+					<button class="btn-flat">
+						@icon("refresh")
+						Check now
+					</button>
+				</form>
 			}
 		</header>
 		<ul class="group">
