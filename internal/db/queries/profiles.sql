@@ -125,3 +125,19 @@ ORDER BY mine DESC, d.created_at DESC, w.username;
 
 -- name: SetUserVerified :exec
 UPDATE users SET verified_at = ? WHERE id = ?;
+
+-- name: Follow :exec
+INSERT INTO follows (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING;
+
+-- name: Unfollow :exec
+DELETE FROM follows WHERE user_id = ? AND by_id = ?;
+
+-- name: IsFollowed :one
+SELECT EXISTS (SELECT 1 FROM follows WHERE user_id = ? AND by_id = ?);
+
+-- name: Following :many
+SELECT u.username, u.avatar, u.kind, f.created_at FROM follows f JOIN users u ON u.id = f.user_id
+WHERE f.by_id = ? AND u.state = 'active' ORDER BY f.created_at DESC, u.username;
+
+-- name: ClearFollows :exec
+DELETE FROM follows WHERE user_id = sqlc.arg(id) OR by_id = sqlc.arg(id);

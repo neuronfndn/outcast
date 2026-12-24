@@ -49,6 +49,8 @@ The first five stand alone. All others start with `/repos/{owner}/{repo}`.
 | `GET /users/{name}` | A profile with its public repos |
 | `GET /cast` | The name and address of this Cast |
 | `GET /directory?page=` | All public repos and people, 500 at a time. Only if the Cast is open to [others](federation.md) |
+| `GET /news?about=sam&about=sam/kelp` | What people did in public, or what happened in public repos, in the last 14 days. Up to 50 names. Only if the Cast is open to others |
+| `POST /notes` | For other Casts, which sign what they send. See [federation](federation.md#notes) |
 | `GET` | The repo, its default branch and your access |
 | `GET /branches` | Up to 500 with their newest commits, the default one first |
 | `GET /files/{branch}/{path}` | A folder, or a file with its text. `?around=1` adds what a page around it needs |

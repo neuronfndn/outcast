@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
@@ -27,21 +28,34 @@ func sortSaid(list []Said) {
 	slices.SortStableFunc(list, func(a, b Said) int { return int(a.At - b.At) })
 }
 
-// Run keeps the lists of what other Casts have up to date, for the search.
+// Run keeps the lists and news of other Casts up to date, and tells them who
+// vouches for their people. One that is slow holds up only its own kind of work.
 func (s *Service) Run(ctx context.Context) {
-	t := time.NewTicker(time.Minute)
-	defer t.Stop()
-	for {
-		if err := s.indexDue(ctx); err != nil && ctx.Err() == nil {
-			s.log.Error("index of other Casts", "err", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case <-s.wake:
-		}
+	var wg sync.WaitGroup
+	for _, x := range []struct {
+		what string
+		wake chan struct{}
+		do   func(context.Context) error
+	}{{"index", s.wake, s.indexDue}, {"notes", s.wakeNotes, s.sendDue}, {"news", s.wakeNews, s.newsDue}, {"prune", nil, s.prune}} {
+		wg.Go(func() {
+			t := time.NewTicker(time.Minute)
+			defer t.Stop()
+			for {
+				if s.settings.Get().Federated() {
+					if err := x.do(ctx); err != nil && ctx.Err() == nil {
+						s.log.Error("other Casts", "doing", x.what, "err", err)
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				case <-x.wake:
+				}
+			}
+		})
 	}
+	wg.Wait()
 }
 
 func (s *Service) indexDue(ctx context.Context) error {
@@ -163,7 +177,7 @@ func (s *Service) Set(ctx context.Context, acc *account.Service, sess *account.S
 		}
 		return q.ForgetBelow(ctx, host)
 	})
-	s.poke()
+	poke(s.wake)
 	return err
 }
 

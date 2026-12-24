@@ -1,7 +1,7 @@
 # Federation
 
-**Built so far:** looking, bookmarking and searching, which is step 1 of the
-[order](#order). Everything else on this page is a plan.
+**Built so far:** looking, bookmarking, searching, following and vouching, which are
+steps 1 and 2 of the [order](#order). Everything else on this page is a plan.
 
 Your own Cast is where you see everything. You open repos and people of other Casts
 there, in the same pages, with your own account. You never sign in anywhere else.
@@ -39,16 +39,34 @@ in it and who may do what. This is what keeps two servers from disagreeing.
   Names that match exactly come first. Among equal ones it is your own repos, then
   those you bookmarked or whose owner you vouch for, then the rest of your Cast, then
   other Casts. Jumping straight to the most likely one could come later.
-- **Following:** your Cast tells the other one that it wants to hear about Sam. News
-  then comes the way webhooks do, signed and tried again.
+- **Following:** your Cast asks the other one every 15 minutes what Sam did in public.
+  It does not say who wants to know, and no Cast keeps lists of followers. The price is
+  that news can be that late.
+- **Vouching:** your Cast sends a signed note, and tries again for about three days if
+  the other one does not answer. Taking a vouch back works the same way.
 - **Doing something:** your Cast sends a signed note, such as "amy comments this on
   push request 5". The other Cast checks the signature and its own rules, and says yes
   or no right away. If it cannot be reached, you keep your text and can try again.
 - **Push requests:** the note says where your fork is. The other Cast fetches the
   commits from it, like an import, and keeps its own copy of them.
 
-Each Cast signs with the key that it has for Outport. Notes name people by an ID that
-never changes, so a new owner of an old name is not mistaken for the old one.
+Each Cast signs with the key that it has for Outport. Notes name people by username,
+which is safe because a username never changes and is never given to someone else.
+
+### Notes
+
+A note is a `POST` to `/-/api/v1/notes`:
+
+```json
+{"type": "vouch", "from": "a.example", "to": "b.example", "sent": 1798106400,
+ "by": "amy", "for": "sam", "on": true, "changed": 1798106400}
+```
+
+`Outcast-Signature` has the Ed25519 signature, in Base64, of `outcast note 1`, a line
+break and the body. The public key is at `/-/outport/key` of the Cast in `from`. A note
+is refused if it is for another Cast, was sent more than 10 minutes ago, or comes from a
+Cast that is blocked. Of two about the same people, the one with the higher `changed`
+counts, so an old one cannot be replayed.
 
 ### What does not work across Casts at first
 
@@ -62,7 +80,9 @@ never changes, so a new owner of an old name is not mistaken for the old one.
 - A vouch from another Cast is shown apart from local ones and is never added to a
   total, since anyone can run a Cast with a thousand fake people. What counts is the
   path from you: "Bob, whom you vouched for, vouches for Sam".
-- Distrust stays on your Cast and is not sent to anyone.
+- The person it is about can hide a vouch from another Cast on their profile. At most 200
+  from one Cast are kept for each person, and 2,000 from all.
+- Distrust stays on your Cast, is not sent to anyone, and is only for people on it.
 - Everything from another Cast is treated as hostile: cleaned like a comment by a
   stranger, limited in size and time, and never fetched from a private network.
   Pictures come through your Cast, so other servers do not see who looks.
@@ -71,10 +91,9 @@ never changes, so a new owner of an old name is not mistaken for the old one.
 - A hacked Cast can speak for its own people, never for those of others. Admins can
   block a Cast, which hides everything from it, and repo owners can block a person or
   a whole Cast.
-- For now a Cast is known by its domain and its HTTPS certificate, since yours only reads
-  what is public. Keys start to matter with step 2, when Casts sign notes.
-- If a Cast comes back with another key, it is refused until the old key has signed
-  the new one, or an admin accepts it.
+- Your Cast remembers the key that another one first signed with. If it comes back with
+  a different one, its notes are refused until an admin accepts the new key under
+  **Other Casts**. Reading it goes on, as that relies on its HTTPS certificate.
 - If a Cast is gone, its pages are gone. What its people wrote elsewhere stays, and so
   do forks. Somebody who moves with Outport can be found again, if the old Cast
   confirmed the move.
@@ -122,7 +141,7 @@ those of Tangled, so that they translate one to one.
 ## Order
 
 1. Look at repos and people of other Casts, bookmark and search them. **Done.**
-2. Follow and vouch.
+2. Follow and vouch. **Done.**
 3. Comment, review, fork and open push requests.
 4. Tangled: connect an account, look, follow, vouch and bookmark. Then taking part.
 5. Radicle, to look. Then following from Mastodon.

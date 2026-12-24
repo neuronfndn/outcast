@@ -72,7 +72,7 @@ func TestOtherCasts(t *testing.T) {
 	amy.get(kelp+"/releases").want(t, 200, "No releases yet")
 	amy.get(at+"/empty").want(t, 200, "Nobody has pushed")
 	who := amy.get(at).want(t, 200, "Diver", "they/them", "github.com/sam", "underwater", `href="`+kelp+`"`)
-	lacks(t, "the profile", who, "secretkelp", "/-/vouch/")
+	lacks(t, "the profile", who, "secretkelp", "/-/distrust/")
 
 	// Private repos look like none, and nothing leads out of the address.
 	missing := amy.get(at+"/none").want(t, 404)

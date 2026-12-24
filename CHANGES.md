@@ -6,6 +6,8 @@ admin panel of Casts that can update to it.
 ## 0.1.2
 
 - Other Casts: open their public repos and people from your own, bookmark them, and find them in the search. Admins choose under Other Casts whether any, only listed ones or none can be opened. It stays off until then.
+- Follow people, here and on other Casts, and repos on other Casts. What they do shows up on your home page, and nobody else sees whom you follow. News from other Casts can take 15 minutes.
+- Vouch for people on other Casts. It shows on both, apart from local vouches and without counting towards the checkmark. You can hide ones about you.
 - An API for programs: read code, open, review and merge push requests, report checks and publish releases. `docs/api.md` describes it.
 - Checks: CI reports what passed and failed, and it shows on push requests and commits. A protected branch can require some to pass.
 - Webhooks: a repo can tell other programs about pushes, push requests, reviews, comments, releases and checks. They cannot reach private networks unless `webhook_networks` allows it.

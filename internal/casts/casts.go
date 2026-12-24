@@ -39,8 +39,8 @@ const (
 
 	maxAnswer  = 8 << 20
 	maxPicture = 1 << 20
-	maxAsking  = 8 // requests at the same time
-	maxPerCast = 4 // of these
+	maxAsking  = 12 // requests at the same time
+	maxPerCast = 4  // of these
 
 	// maxKnown is how many Casts people here can add to the search by opening
 	// them. More can still be opened, and admins can list more.
@@ -55,7 +55,10 @@ type Service struct {
 	cache    *cache.Cache
 	self     *url.URL
 	networks []netip.Prefix
-	wake     chan struct{}
+	sign     func([]byte) []byte // with the key of this Cast
+	keys     chan struct{}       // one place for each unknown key that is asked for
+
+	wake, wakeNotes, wakeNews chan struct{}
 
 	mu    sync.Mutex
 	all   int
@@ -69,10 +72,11 @@ type load struct {
 }
 
 // New returns a Service for the Cast at self. Other Casts are on the public
-// internet or in one of the networks.
-func New(d *db.DB, st *settings.Store, log *slog.Logger, self *url.URL, networks []netip.Prefix) *Service {
+// internet or in one of the networks. sign uses the key of this one.
+func New(d *db.DB, st *settings.Store, log *slog.Logger, self *url.URL, networks []netip.Prefix, sign func([]byte) []byte) *Service {
 	return &Service{
-		db: d, settings: st, log: log, self: self, networks: networks, cache: cache.New(16 << 20), wake: make(chan struct{}, 1), casts: map[string]*load{},
+		db: d, settings: st, log: log, self: self, networks: networks, cache: cache.New(16 << 20), casts: map[string]*load{}, sign: sign, keys: make(chan struct{}, 2),
+		wake: make(chan struct{}, 1), wakeNotes: make(chan struct{}, 1), wakeNews: make(chan struct{}, 1),
 		client: &http.Client{Transport: netsafe.Transport(netsafe.Within(networks), nil), CheckRedirect: netsafe.Stay, Timeout: timeout},
 	}
 }
@@ -209,13 +213,13 @@ func (s *Service) open(ctx context.Context, host string) (string, error) {
 		}
 		return q.MeetCast(ctx, dbq.MeetCastParams{Host: host, Name: about.Name, AddedAt: time.Now().Unix()})
 	})
-	s.poke()
+	poke(s.wake)
 	return host, err
 }
 
-func (s *Service) poke() {
+func poke(wake chan struct{}) {
 	select {
-	case s.wake <- struct{}{}:
+	case wake <- struct{}{}:
 	default:
 	}
 }

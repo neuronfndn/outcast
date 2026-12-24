@@ -76,6 +76,8 @@ func (s *Server) apiRoutes(m *http.ServeMux) {
 	at("GET", "/cast", toRead, s.apiCast)
 	at("GET", "/directory", toRead, s.apiDirectory)
 	at("GET", "/users/{name}", toRead, s.apiProfile)
+	at("GET", "/news", toRead, s.apiNews)
+	at("POST", "/notes", toRead, s.apiNote)
 	in("GET", "", toRead, repo.Read, s.apiRepo)
 	in("GET", "/branches", toRead, repo.Read, s.apiBranches)
 	in("GET", "/files", toRead, repo.Read, s.apiFiles)

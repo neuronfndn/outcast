@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"cmp"
 	"github.com/neuronfndn/outcast/internal/badge"
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/home"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -230,9 +232,12 @@ templ Home(p Page, h HomeView) {
 				}
 			</section>
 			<section>
-				<h2>Timeline</h2>
+				<div class="section-head">
+					<h2>Timeline</h2>
+					<a href="/-/following">Following</a>
+				</div>
 				if len(h.Timeline) == 0 {
-					<div class="nothing"><p>Nothing yet. What happens in your repos, and what people you vouch for do, shows up here.</p></div>
+					<div class="nothing"><p>Nothing yet. What happens in your repos, and what people you follow or vouch for do, shows up here.</p></div>
 				}
 				for _, e := range h.Timeline {
 					@entry(e)
@@ -312,7 +317,9 @@ templ entry(e home.Entry) {
 					}
 					<span>
 						{ did(e) + " " }
-						if e.N == 1 && e.Title != "" {
+						if e.Kind == "release" {
+							<a href={ templ.URL(entryURL(e)) }>{ cmp.Or(e.Title, e.Tag) }</a>{ " of " }
+						} else if e.N == 1 && e.Title != "" {
 							<a href={ templ.URL(entryURL(e)) }>{ e.Title }</a>{ " in " }
 						}
 						<a href={ templ.URL("/" + e.Repo) }>{ e.Repo }</a>
@@ -362,6 +369,9 @@ func entryURL(e home.Entry) string {
 	if e.Kind == "advisory" {
 		return "/" + e.Repo + "/security/" + e.ID
 	}
+	if e.Kind == "release" {
+		return "/" + e.Repo + "/releases/" + browse.Escape(e.Tag)
+	}
 	return "/" + e.Repo + "/pulls/" + num(e.Number)
 }
 
@@ -379,6 +389,8 @@ func did(e home.Entry) string {
 		return "made a fork,"
 	case "advisory":
 		return "published the security advisory"
+	case "release":
+		return "released"
 	}
 	return "started a new repo,"
 }

@@ -220,6 +220,11 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.ClearVouches(ctx, userID),
 		q.ClearDistrusts(ctx, userID),
 		q.ClearBookmarks(ctx, userID),
+		q.ClearCastBookmarks(ctx, userID),
+		q.ClearFollows(ctx, userID),
+		q.ClearCastFollows(ctx, userID),
+		q.ClearGuestVouches(ctx, userID),
+		q.RetractCastVouches(ctx, dbq.RetractCastVouchesParams{Now: &now, UserID: userID}), // the other Casts are told
 		q.ClearInbox(ctx, userID),
 		q.ClearWatches(ctx, userID),
 		q.ClearMutes(ctx, userID),

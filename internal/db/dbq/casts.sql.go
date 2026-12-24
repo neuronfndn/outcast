@@ -7,7 +7,20 @@ package dbq
 
 import (
 	"context"
+	"strings"
 )
+
+const acceptPeerKey = `-- name: AcceptPeerKey :execrows
+UPDATE cast_peers SET key = new_key, new_key = NULL WHERE host = ? AND new_key IS NOT NULL
+`
+
+func (q *Queries) AcceptPeerKey(ctx context.Context, host string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, acceptPeerKey, host)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
 
 const addCastBookmark = `-- name: AddCastBookmark :exec
 INSERT INTO cast_bookmarks (user_id, host, owner, name, description, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
@@ -30,6 +43,64 @@ func (q *Queries) AddCastBookmark(ctx context.Context, arg AddCastBookmarkParams
 		arg.Name,
 		arg.Description,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const addCastFollow = `-- name: AddCastFollow :exec
+INSERT INTO cast_follows (user_id, host, owner, name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddCastFollowParams struct {
+	UserID    string
+	Host      string
+	Owner     string
+	Name      string
+	CreatedAt int64
+}
+
+func (q *Queries) AddCastFollow(ctx context.Context, arg AddCastFollowParams) error {
+	_, err := q.db.ExecContext(ctx, addCastFollow,
+		arg.UserID,
+		arg.Host,
+		arg.Owner,
+		arg.Name,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const addCastNews = `-- name: AddCastNews :exec
+INSERT INTO cast_news (host, kind, actor, avatar, type, repo, number, title, tag, n, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddCastNewsParams struct {
+	Host   string
+	Kind   string
+	Actor  string
+	Avatar string
+	Type   string
+	Repo   string
+	Number int64
+	Title  string
+	Tag    string
+	N      int64
+	At     int64
+}
+
+func (q *Queries) AddCastNews(ctx context.Context, arg AddCastNewsParams) error {
+	_, err := q.db.ExecContext(ctx, addCastNews,
+		arg.Host,
+		arg.Kind,
+		arg.Actor,
+		arg.Avatar,
+		arg.Type,
+		arg.Repo,
+		arg.Number,
+		arg.Title,
+		arg.Tag,
+		arg.N,
+		arg.At,
 	)
 	return err
 }
@@ -169,6 +240,40 @@ func (q *Queries) CastFailed(ctx context.Context, arg CastFailedParams) error {
 	return err
 }
 
+const castFollows = `-- name: CastFollows :many
+SELECT user_id, host, owner, name, created_at FROM cast_follows WHERE user_id = ? ORDER BY created_at DESC, host, owner, name
+`
+
+// Also those on Casts that cannot be opened now, so that they can be removed.
+func (q *Queries) CastFollows(ctx context.Context, userID string) ([]CastFollow, error) {
+	rows, err := q.db.QueryContext(ctx, castFollows, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastFollow
+	for rows.Next() {
+		var i CastFollow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Host,
+			&i.Owner,
+			&i.Name,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const castIndexed = `-- name: CastIndexed :exec
 UPDATE casts SET indexed_at = ?1, next_at = ?2, failures = 0 WHERE host = ?3
 `
@@ -182,6 +287,160 @@ type CastIndexedParams struct {
 func (q *Queries) CastIndexed(ctx context.Context, arg CastIndexedParams) error {
 	_, err := q.db.ExecContext(ctx, castIndexed, arg.Now, arg.NextAt, arg.Host)
 	return err
+}
+
+const castNews = `-- name: CastNews :many
+SELECT host, kind, actor, avatar, type, repo, number, title, tag, n, at FROM cast_news n WHERE n.at >= ?1
+AND (EXISTS (SELECT 1 FROM cast_follows f WHERE f.user_id = ?2 AND f.host = n.host AND (f.name = '' AND f.owner = n.actor OR f.name <> '' AND f.owner || '/' || f.name = n.repo))
+  OR EXISTS (SELECT 1 FROM cast_vouches v WHERE v.user_id = ?2 AND v.host = n.host AND v.username = n.actor AND v.valid = 1))
+AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.state = 'blocked' AND (c.host = n.host OR substr(n.host, -length(c.host) - 1) = '.' || c.host))
+AND (?3 = 0 OR EXISTS (SELECT 1 FROM casts c WHERE c.host = n.host AND c.state = 'listed'))
+ORDER BY n.at DESC LIMIT 200
+`
+
+type CastNewsParams struct {
+	Since      int64
+	UserID     string
+	ListedOnly interface{}
+}
+
+func (q *Queries) CastNews(ctx context.Context, arg CastNewsParams) ([]CastNews, error) {
+	rows, err := q.db.QueryContext(ctx, castNews, arg.Since, arg.UserID, arg.ListedOnly)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastNews
+	for rows.Next() {
+		var i CastNews
+		if err := rows.Scan(
+			&i.Host,
+			&i.Kind,
+			&i.Actor,
+			&i.Avatar,
+			&i.Type,
+			&i.Repo,
+			&i.Number,
+			&i.Title,
+			&i.Tag,
+			&i.N,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const castVouch = `-- name: CastVouch :one
+SELECT user_id, host, username, valid, changed_at, next_at, tries, refused FROM cast_vouches WHERE user_id = ? AND host = ? AND username = ? AND valid = 1
+`
+
+type CastVouchParams struct {
+	UserID   string
+	Host     string
+	Username string
+}
+
+func (q *Queries) CastVouch(ctx context.Context, arg CastVouchParams) (CastVouch, error) {
+	row := q.db.QueryRowContext(ctx, castVouch, arg.UserID, arg.Host, arg.Username)
+	var i CastVouch
+	err := row.Scan(
+		&i.UserID,
+		&i.Host,
+		&i.Username,
+		&i.Valid,
+		&i.ChangedAt,
+		&i.NextAt,
+		&i.Tries,
+		&i.Refused,
+	)
+	return i, err
+}
+
+const castVouchSent = `-- name: CastVouchSent :exec
+UPDATE cast_vouches SET next_at = ?1, tries = tries + 1, refused = ?2
+WHERE user_id = ?3 AND host = ?4 AND username = ?5 AND changed_at = ?6
+`
+
+type CastVouchSentParams struct {
+	NextAt    *int64
+	Refused   int64
+	UserID    string
+	Host      string
+	Username  string
+	ChangedAt int64
+}
+
+// Only if nothing changed while it was on its way.
+func (q *Queries) CastVouchSent(ctx context.Context, arg CastVouchSentParams) error {
+	_, err := q.db.ExecContext(ctx, castVouchSent,
+		arg.NextAt,
+		arg.Refused,
+		arg.UserID,
+		arg.Host,
+		arg.Username,
+		arg.ChangedAt,
+	)
+	return err
+}
+
+const castVouchers = `-- name: CastVouchers :many
+SELECT w.id, w.username, w.avatar, w.verified_at, v.changed_at AS created_at, CAST((SELECT COUNT(*) FROM valid_vouches x WHERE x.user_id = w.id) AS INTEGER) AS vouches
+FROM cast_vouches v JOIN users w ON w.id = v.user_id
+WHERE v.host = ? AND v.username = ? AND v.valid = 1 AND w.state = 'active' ORDER BY v.changed_at DESC, w.username
+`
+
+type CastVouchersParams struct {
+	Host     string
+	Username string
+}
+
+type CastVouchersRow struct {
+	ID         string
+	Username   string
+	Avatar     string
+	VerifiedAt *int64
+	CreatedAt  int64
+	Vouches    int64
+}
+
+// People here who vouch for someone there, like Vouchers.
+func (q *Queries) CastVouchers(ctx context.Context, arg CastVouchersParams) ([]CastVouchersRow, error) {
+	rows, err := q.db.QueryContext(ctx, castVouchers, arg.Host, arg.Username)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastVouchersRow
+	for rows.Next() {
+		var i CastVouchersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Avatar,
+			&i.VerifiedAt,
+			&i.CreatedAt,
+			&i.Vouches,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const casts = `-- name: Casts :many
@@ -231,6 +490,33 @@ func (q *Queries) Casts(ctx context.Context) ([]CastsRow, error) {
 	return items, nil
 }
 
+const clearCastBookmarks = `-- name: ClearCastBookmarks :exec
+DELETE FROM cast_bookmarks WHERE user_id = ?
+`
+
+func (q *Queries) ClearCastBookmarks(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, clearCastBookmarks, userID)
+	return err
+}
+
+const clearCastFollows = `-- name: ClearCastFollows :exec
+DELETE FROM cast_follows WHERE user_id = ?
+`
+
+func (q *Queries) ClearCastFollows(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, clearCastFollows, userID)
+	return err
+}
+
+const clearCastNews = `-- name: ClearCastNews :exec
+DELETE FROM cast_news WHERE host = ?
+`
+
+func (q *Queries) ClearCastNews(ctx context.Context, host string) error {
+	_, err := q.db.ExecContext(ctx, clearCastNews, host)
+	return err
+}
+
 const clearCastPeople = `-- name: ClearCastPeople :exec
 DELETE FROM cast_people WHERE host = ?
 `
@@ -249,6 +535,15 @@ func (q *Queries) ClearCastRepos(ctx context.Context, host string) error {
 	return err
 }
 
+const clearGuestVouches = `-- name: ClearGuestVouches :exec
+DELETE FROM guest_vouches WHERE user_id = ?
+`
+
+func (q *Queries) ClearGuestVouches(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, clearGuestVouches, userID)
+	return err
+}
+
 const countCastBookmarks = `-- name: CountCastBookmarks :one
 SELECT COUNT(*) FROM cast_bookmarks WHERE user_id = ?
 `
@@ -260,12 +555,69 @@ func (q *Queries) CountCastBookmarks(ctx context.Context, userID string) (int64,
 	return count, err
 }
 
+const countCastFollows = `-- name: CountCastFollows :one
+SELECT COUNT(*) FROM cast_follows WHERE user_id = ?
+`
+
+func (q *Queries) CountCastFollows(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCastFollows, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countCastVouches = `-- name: CountCastVouches :one
+SELECT COUNT(*) FROM cast_vouches WHERE user_id = ?
+`
+
+func (q *Queries) CountCastVouches(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCastVouches, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countCasts = `-- name: CountCasts :one
 SELECT COUNT(*) FROM casts
 `
 
 func (q *Queries) CountCasts(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countCasts)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countGuestVouches = `-- name: CountGuestVouches :one
+SELECT COUNT(*) AS everywhere, CAST(COALESCE(SUM(host = ?1), 0) AS INTEGER) AS there FROM guest_vouches
+WHERE user_id = ?2 AND NOT (host = ?1 AND by_name = ?3)
+`
+
+type CountGuestVouchesParams struct {
+	Host   string
+	UserID string
+	ByName string
+}
+
+type CountGuestVouchesRow struct {
+	Everywhere int64
+	There      int64
+}
+
+// Not counting the one by by_name.
+func (q *Queries) CountGuestVouches(ctx context.Context, arg CountGuestVouchesParams) (CountGuestVouchesRow, error) {
+	row := q.db.QueryRowContext(ctx, countGuestVouches, arg.Host, arg.UserID, arg.ByName)
+	var i CountGuestVouchesRow
+	err := row.Scan(&i.Everywhere, &i.There)
+	return i, err
+}
+
+const countPeers = `-- name: CountPeers :one
+SELECT COUNT(*) FROM cast_peers
+`
+
+func (q *Queries) CountPeers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPeers)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -335,6 +687,60 @@ func (q *Queries) DirectoryRepos(ctx context.Context, arg DirectoryReposParams) 
 	return items, nil
 }
 
+const dueCastVouches = `-- name: DueCastVouches :many
+SELECT v.user_id, v.host, v.username, v.valid, v.changed_at, v.next_at, v.tries, v.refused, u.username AS by_name FROM cast_vouches v JOIN users u ON u.id = v.user_id WHERE v.next_at <= ?1 ORDER BY v.next_at LIMIT ?2
+`
+
+type DueCastVouchesParams struct {
+	Now  *int64
+	Most int64
+}
+
+type DueCastVouchesRow struct {
+	UserID    string
+	Host      string
+	Username  string
+	Valid     int64
+	ChangedAt int64
+	NextAt    *int64
+	Tries     int64
+	Refused   int64
+	ByName    string
+}
+
+func (q *Queries) DueCastVouches(ctx context.Context, arg DueCastVouchesParams) ([]DueCastVouchesRow, error) {
+	rows, err := q.db.QueryContext(ctx, dueCastVouches, arg.Now, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DueCastVouchesRow
+	for rows.Next() {
+		var i DueCastVouchesRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Host,
+			&i.Username,
+			&i.Valid,
+			&i.ChangedAt,
+			&i.NextAt,
+			&i.Tries,
+			&i.Refused,
+			&i.ByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dueCasts = `-- name: DueCasts :many
 SELECT host, name, state, added_at, indexed_at, next_at, failures FROM casts WHERE state <> 'blocked' AND (state = 'listed' OR ?1 = 0) AND next_at <= ?2 ORDER BY next_at, host LIMIT 4
 `
@@ -375,6 +781,30 @@ func (q *Queries) DueCasts(ctx context.Context, arg DueCastsParams) ([]Cast, err
 	return items, nil
 }
 
+const endGuestVouch = `-- name: EndGuestVouch :exec
+UPDATE guest_vouches SET valid = 0, changed_at = ?1, arrived_at = ?2
+WHERE user_id = ?3 AND host = ?4 AND by_name = ?5 AND changed_at < ?1
+`
+
+type EndGuestVouchParams struct {
+	ChangedAt int64
+	ArrivedAt int64
+	UserID    string
+	Host      string
+	ByName    string
+}
+
+func (q *Queries) EndGuestVouch(ctx context.Context, arg EndGuestVouchParams) error {
+	_, err := q.db.ExecContext(ctx, endGuestVouch,
+		arg.ChangedAt,
+		arg.ArrivedAt,
+		arg.UserID,
+		arg.Host,
+		arg.ByName,
+	)
+	return err
+}
+
 const forgetBelow = `-- name: ForgetBelow :exec
 DELETE FROM casts WHERE state <> 'blocked' AND (host = ?1 OR substr(host, -length(?1) - 1) = '.' || ?1)
 `
@@ -395,6 +825,138 @@ func (q *Queries) ForgetCast(ctx context.Context, host string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const guestTarget = `-- name: GuestTarget :one
+SELECT u.id FROM users u WHERE u.username = ? AND u.state = 'active' AND u.kind <> 'bot'
+AND EXISTS (SELECT 1 FROM repos r WHERE r.owner_id = u.id AND r.private = 0 AND r.state = 'active')
+`
+
+// Someone whom other Casts can know about, as they have a public repo.
+func (q *Queries) GuestTarget(ctx context.Context, username string) (string, error) {
+	row := q.db.QueryRowContext(ctx, guestTarget, username)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const guestVouches = `-- name: GuestVouches :many
+SELECT g.host, g.by_name, g.changed_at, g.hidden,
+       EXISTS (SELECT 1 FROM cast_vouches v WHERE v.user_id = ?1 AND v.host = g.host AND v.username = g.by_name AND v.valid = 1) AS close
+FROM guest_vouches g WHERE g.user_id = ?2 AND g.valid = 1 AND (g.hidden = 0 OR ?3 = 1)
+AND NOT EXISTS (SELECT 1 FROM casts c WHERE c.state = 'blocked' AND (c.host = g.host OR substr(g.host, -length(c.host) - 1) = '.' || c.host))
+AND (?4 = 0 OR EXISTS (SELECT 1 FROM casts c WHERE c.host = g.host AND c.state = 'listed'))
+ORDER BY close DESC, g.changed_at DESC, g.host, g.by_name LIMIT ?5
+`
+
+type GuestVouchesParams struct {
+	Viewer     string
+	UserID     string
+	Mine       interface{}
+	ListedOnly interface{}
+	Most       int64
+}
+
+type GuestVouchesRow struct {
+	Host      string
+	ByName    string
+	ChangedAt int64
+	Hidden    int64
+	Close     bool
+}
+
+// Whom the viewer vouches for comes first. Hidden ones only show to whom they are about.
+func (q *Queries) GuestVouches(ctx context.Context, arg GuestVouchesParams) ([]GuestVouchesRow, error) {
+	rows, err := q.db.QueryContext(ctx, guestVouches,
+		arg.Viewer,
+		arg.UserID,
+		arg.Mine,
+		arg.ListedOnly,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GuestVouchesRow
+	for rows.Next() {
+		var i GuestVouchesRow
+		if err := rows.Scan(
+			&i.Host,
+			&i.ByName,
+			&i.ChangedAt,
+			&i.Hidden,
+			&i.Close,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const hideGuestVouch = `-- name: HideGuestVouch :execrows
+UPDATE guest_vouches SET hidden = ? WHERE user_id = ? AND host = ? AND by_name = ?
+`
+
+type HideGuestVouchParams struct {
+	Hidden int64
+	UserID string
+	Host   string
+	ByName string
+}
+
+func (q *Queries) HideGuestVouch(ctx context.Context, arg HideGuestVouchParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, hideGuestVouch,
+		arg.Hidden,
+		arg.UserID,
+		arg.Host,
+		arg.ByName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const hostsWithNews = `-- name: HostsWithNews :many
+SELECT x.host FROM (SELECT f.host AS host FROM cast_follows f UNION SELECT v.host FROM cast_vouches v WHERE v.valid = 1) x
+LEFT JOIN cast_peers p ON p.host = x.host WHERE COALESCE(p.news_at, 0) <= ?1 ORDER BY COALESCE(p.news_at, 0), x.host LIMIT ?2
+`
+
+type HostsWithNewsParams struct {
+	Now  int64
+	Most int64
+}
+
+// Casts with someone or something that people here are interested in.
+func (q *Queries) HostsWithNews(ctx context.Context, arg HostsWithNewsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, hostsWithNews, arg.Now, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return nil, err
+		}
+		items = append(items, host)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const isCastBookmarked = `-- name: IsCastBookmarked :one
@@ -420,6 +982,29 @@ func (q *Queries) IsCastBookmarked(ctx context.Context, arg IsCastBookmarkedPara
 	return exists, err
 }
 
+const isCastFollowed = `-- name: IsCastFollowed :one
+SELECT EXISTS (SELECT 1 FROM cast_follows WHERE user_id = ? AND host = ? AND owner = ? AND name = ?)
+`
+
+type IsCastFollowedParams struct {
+	UserID string
+	Host   string
+	Owner  string
+	Name   string
+}
+
+func (q *Queries) IsCastFollowed(ctx context.Context, arg IsCastFollowedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isCastFollowed,
+		arg.UserID,
+		arg.Host,
+		arg.Owner,
+		arg.Name,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const meetCast = `-- name: MeetCast :exec
 INSERT INTO casts (host, name, state, added_at) VALUES (?, ?, 'known', ?) ON CONFLICT DO UPDATE SET name = excluded.name
 `
@@ -432,6 +1017,546 @@ type MeetCastParams struct {
 
 func (q *Queries) MeetCast(ctx context.Context, arg MeetCastParams) error {
 	_, err := q.db.ExecContext(ctx, meetCast, arg.Host, arg.Name, arg.AddedAt)
+	return err
+}
+
+const newsCommits = `-- name: NewsCommits :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, COUNT(*) AS n, CAST(MAX(x.authored_at) AS INTEGER) AS at
+FROM contributions x JOIN repos r ON r.id = x.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = x.user_id
+WHERE x.authored_at >= ?1 AND (x.user_id IN (/*SLICE:people*/?) OR x.repo_id IN (/*SLICE:repos*/?))
+AND r.private = 0 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
+AND EXISTS (SELECT 1 FROM repos y WHERE y.owner_id = w.id AND y.private = 0 AND y.state = 'active')
+GROUP BY x.user_id, x.repo_id, x.authored_at / 86400 ORDER BY at DESC LIMIT 200
+`
+
+type NewsCommitsParams struct {
+	Since  int64
+	People []string
+	Repos  []string
+}
+
+type NewsCommitsRow struct {
+	Actor  string
+	Avatar string
+	Kind   string
+	Repo   string
+	Owner  string
+	N      int64
+	At     int64
+}
+
+func (q *Queries) NewsCommits(ctx context.Context, arg NewsCommitsParams) ([]NewsCommitsRow, error) {
+	query := newsCommits
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Since)
+	if len(arg.People) > 0 {
+		for _, v := range arg.People {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:people*/?", strings.Repeat(",?", len(arg.People))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:people*/?", "NULL", 1)
+	}
+	if len(arg.Repos) > 0 {
+		for _, v := range arg.Repos {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:repos*/?", strings.Repeat(",?", len(arg.Repos))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:repos*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsCommitsRow
+	for rows.Next() {
+		var i NewsCommitsRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.Owner,
+			&i.N,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsMerged = `-- name: NewsMerged :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, p.number, p.title, CAST(p.merged_at AS INTEGER) AS at
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.merged_by
+WHERE p.merged_at >= ?1 AND (p.merged_by IN (/*SLICE:people*/?) OR p.repo_id IN (/*SLICE:repos*/?))
+AND r.private = 0 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active' ORDER BY p.merged_at DESC LIMIT 200
+`
+
+type NewsMergedParams struct {
+	Since  int64
+	People []string
+	Repos  []string
+}
+
+type NewsMergedRow struct {
+	Actor  string
+	Avatar string
+	Kind   string
+	Repo   string
+	Owner  string
+	Number int64
+	Title  string
+	At     int64
+}
+
+func (q *Queries) NewsMerged(ctx context.Context, arg NewsMergedParams) ([]NewsMergedRow, error) {
+	query := newsMerged
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Since)
+	if len(arg.People) > 0 {
+		for _, v := range arg.People {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:people*/?", strings.Repeat(",?", len(arg.People))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:people*/?", "NULL", 1)
+	}
+	if len(arg.Repos) > 0 {
+		for _, v := range arg.Repos {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:repos*/?", strings.Repeat(",?", len(arg.Repos))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:repos*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsMergedRow
+	for rows.Next() {
+		var i NewsMergedRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.Owner,
+			&i.Number,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsOpened = `-- name: NewsOpened :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, p.number, p.title, p.created_at AS at
+FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.author_id
+WHERE p.created_at >= ?1 AND (p.author_id IN (/*SLICE:people*/?) OR p.repo_id IN (/*SLICE:repos*/?))
+AND r.private = 0 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active' ORDER BY p.created_at DESC LIMIT 200
+`
+
+type NewsOpenedParams struct {
+	Since  int64
+	People []string
+	Repos  []string
+}
+
+type NewsOpenedRow struct {
+	Actor  string
+	Avatar string
+	Kind   string
+	Repo   string
+	Owner  string
+	Number int64
+	Title  string
+	At     int64
+}
+
+func (q *Queries) NewsOpened(ctx context.Context, arg NewsOpenedParams) ([]NewsOpenedRow, error) {
+	query := newsOpened
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Since)
+	if len(arg.People) > 0 {
+		for _, v := range arg.People {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:people*/?", strings.Repeat(",?", len(arg.People))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:people*/?", "NULL", 1)
+	}
+	if len(arg.Repos) > 0 {
+		for _, v := range arg.Repos {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:repos*/?", strings.Repeat(",?", len(arg.Repos))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:repos*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsOpenedRow
+	for rows.Next() {
+		var i NewsOpenedRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.Owner,
+			&i.Number,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsPeople = `-- name: NewsPeople :many
+
+SELECT u.id FROM users u WHERE u.username IN (/*SLICE:names*/?) AND u.state = 'active'
+AND EXISTS (SELECT 1 FROM repos r WHERE r.owner_id = u.id AND r.private = 0 AND r.state = 'active')
+`
+
+// What this Cast tells others about the public work of people and in repos.
+// People without a public repo are left out, as nobody outside may know them.
+// The time has to come before the lists, or sqlc numbers the parameters wrongly.
+func (q *Queries) NewsPeople(ctx context.Context, names []string) ([]string, error) {
+	query := newsPeople
+	var queryParams []interface{}
+	if len(names) > 0 {
+		for _, v := range names {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:names*/?", strings.Repeat(",?", len(names))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:names*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsReleases = `-- name: NewsReleases :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, l.tag, l.title, CAST(l.published_at AS INTEGER) AS at
+FROM releases l JOIN repos r ON r.id = l.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = l.author_id
+WHERE l.published_at >= ?1 AND (l.author_id IN (/*SLICE:people*/?) OR l.repo_id IN (/*SLICE:repos*/?))
+AND r.private = 0 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active' ORDER BY l.published_at DESC LIMIT 200
+`
+
+type NewsReleasesParams struct {
+	Since  *int64
+	People []string
+	Repos  []string
+}
+
+type NewsReleasesRow struct {
+	Actor  string
+	Avatar string
+	Kind   string
+	Repo   string
+	Owner  string
+	Tag    string
+	Title  string
+	At     int64
+}
+
+func (q *Queries) NewsReleases(ctx context.Context, arg NewsReleasesParams) ([]NewsReleasesRow, error) {
+	query := newsReleases
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Since)
+	if len(arg.People) > 0 {
+		for _, v := range arg.People {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:people*/?", strings.Repeat(",?", len(arg.People))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:people*/?", "NULL", 1)
+	}
+	if len(arg.Repos) > 0 {
+		for _, v := range arg.Repos {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:repos*/?", strings.Repeat(",?", len(arg.Repos))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:repos*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsReleasesRow
+	for rows.Next() {
+		var i NewsReleasesRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.Owner,
+			&i.Tag,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsRepo = `-- name: NewsRepo :one
+SELECT r.id FROM repos r JOIN users o ON o.id = r.owner_id WHERE o.username = ? AND r.name = ? AND r.private = 0 AND r.state = 'active' AND o.state = 'active'
+`
+
+type NewsRepoParams struct {
+	Username string
+	Name     string
+}
+
+func (q *Queries) NewsRepo(ctx context.Context, arg NewsRepoParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, newsRepo, arg.Username, arg.Name)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const newsRepos = `-- name: NewsRepos :many
+SELECT o.username AS actor, o.avatar, o.kind, r.name AS repo, r.parent_id, r.created_at AS at FROM repos r JOIN users o ON o.id = r.owner_id
+WHERE r.created_at >= ?1 AND r.owner_id IN (/*SLICE:people*/?) AND r.private = 0 AND r.state = 'active' AND o.state = 'active' ORDER BY r.created_at DESC LIMIT 200
+`
+
+type NewsReposParams struct {
+	Since  int64
+	People []string
+}
+
+type NewsReposRow struct {
+	Actor    string
+	Avatar   string
+	Kind     string
+	Repo     string
+	ParentID string
+	At       int64
+}
+
+func (q *Queries) NewsRepos(ctx context.Context, arg NewsReposParams) ([]NewsReposRow, error) {
+	query := newsRepos
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Since)
+	if len(arg.People) > 0 {
+		for _, v := range arg.People {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:people*/?", strings.Repeat(",?", len(arg.People))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:people*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsReposRow
+	for rows.Next() {
+		var i NewsReposRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.ParentID,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const newsWanted = `-- name: NewsWanted :many
+SELECT f.owner AS owner, f.name AS name FROM cast_follows f WHERE f.host = ?1
+UNION SELECT v.username, '' FROM cast_vouches v WHERE v.host = ?1 AND v.valid = 1 ORDER BY 1, 2 LIMIT 1000
+`
+
+type NewsWantedRow struct {
+	Owner string
+	Name  string
+}
+
+func (q *Queries) NewsWanted(ctx context.Context, host string) ([]NewsWantedRow, error) {
+	rows, err := q.db.QueryContext(ctx, newsWanted, host)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NewsWantedRow
+	for rows.Next() {
+		var i NewsWantedRow
+		if err := rows.Scan(&i.Owner, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const offerPeerKey = `-- name: OfferPeerKey :exec
+UPDATE cast_peers SET new_key = ? WHERE host = ?
+`
+
+type OfferPeerKeyParams struct {
+	NewKey []byte
+	Host   string
+}
+
+func (q *Queries) OfferPeerKey(ctx context.Context, arg OfferPeerKeyParams) error {
+	_, err := q.db.ExecContext(ctx, offerPeerKey, arg.NewKey, arg.Host)
+	return err
+}
+
+const peerKey = `-- name: PeerKey :one
+SELECT key FROM cast_peers WHERE host = ?
+`
+
+func (q *Queries) PeerKey(ctx context.Context, host string) ([]byte, error) {
+	row := q.db.QueryRowContext(ctx, peerKey, host)
+	var key []byte
+	err := row.Scan(&key)
+	return key, err
+}
+
+const peersWithNewKey = `-- name: PeersWithNewKey :many
+SELECT host FROM cast_peers WHERE new_key IS NOT NULL ORDER BY host LIMIT 100
+`
+
+func (q *Queries) PeersWithNewKey(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, peersWithNewKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return nil, err
+		}
+		items = append(items, host)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pruneCastNews = `-- name: PruneCastNews :exec
+DELETE FROM cast_news WHERE at < ?
+`
+
+func (q *Queries) PruneCastNews(ctx context.Context, at int64) error {
+	_, err := q.db.ExecContext(ctx, pruneCastNews, at)
+	return err
+}
+
+const pruneCastVouches = `-- name: PruneCastVouches :exec
+DELETE FROM cast_vouches WHERE valid = 0 AND next_at IS NULL
+`
+
+func (q *Queries) PruneCastVouches(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, pruneCastVouches)
+	return err
+}
+
+const pruneGuestVouches = `-- name: PruneGuestVouches :exec
+DELETE FROM guest_vouches WHERE valid = 0 AND hidden = 0 AND arrived_at < ?
+`
+
+func (q *Queries) PruneGuestVouches(ctx context.Context, arrivedAt int64) error {
+	_, err := q.db.ExecContext(ctx, pruneGuestVouches, arrivedAt)
+	return err
+}
+
+const prunePeers = `-- name: PrunePeers :exec
+DELETE FROM cast_peers WHERE host NOT IN (SELECT g.host FROM guest_vouches g UNION SELECT f.host FROM cast_follows f UNION SELECT v.host FROM cast_vouches v)
+`
+
+// Those that nobody here has to do with any more.
+func (q *Queries) PrunePeers(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, prunePeers)
 	return err
 }
 
@@ -453,6 +1578,41 @@ func (q *Queries) RemoveCastBookmark(ctx context.Context, arg RemoveCastBookmark
 		arg.Owner,
 		arg.Name,
 	)
+	return err
+}
+
+const removeCastFollow = `-- name: RemoveCastFollow :exec
+DELETE FROM cast_follows WHERE user_id = ? AND host = ? AND owner = ? AND name = ?
+`
+
+type RemoveCastFollowParams struct {
+	UserID string
+	Host   string
+	Owner  string
+	Name   string
+}
+
+func (q *Queries) RemoveCastFollow(ctx context.Context, arg RemoveCastFollowParams) error {
+	_, err := q.db.ExecContext(ctx, removeCastFollow,
+		arg.UserID,
+		arg.Host,
+		arg.Owner,
+		arg.Name,
+	)
+	return err
+}
+
+const retractCastVouches = `-- name: RetractCastVouches :exec
+UPDATE cast_vouches SET valid = 0, changed_at = MAX(changed_at + 1, ?1), next_at = ?1, tries = 0 WHERE user_id = ?2 AND valid = 1
+`
+
+type RetractCastVouchesParams struct {
+	Now    *int64
+	UserID string
+}
+
+func (q *Queries) RetractCastVouches(ctx context.Context, arg RetractCastVouchesParams) error {
+	_, err := q.db.ExecContext(ctx, retractCastVouches, arg.Now, arg.UserID)
 	return err
 }
 
@@ -512,11 +1672,13 @@ SELECT r.host, r.owner, r.name, r.description, r.created_at, r.pushed_at,
        CAST(CASE WHEN lower(r.name) = ?1 OR lower(r.owner || '/' || r.name) = ?1 THEN 0
             WHEN instr(lower(r.name), ?1) = 1 THEN 1
             WHEN instr(lower(r.owner || '/' || r.name), ?1) > 0 THEN 2 ELSE 3 END AS INTEGER) AS fit,
-       EXISTS (SELECT 1 FROM cast_bookmarks b WHERE b.user_id = ?2 AND b.host = r.host AND b.owner = r.owner AND b.name = r.name) AS bookmarked
+       CAST(EXISTS (SELECT 1 FROM cast_bookmarks b WHERE b.user_id = ?2 AND b.host = r.host AND b.owner = r.owner AND b.name = r.name)
+        OR EXISTS (SELECT 1 FROM cast_vouches v WHERE v.user_id = ?2 AND v.host = r.host AND v.username = r.owner AND v.valid = 1)
+        OR EXISTS (SELECT 1 FROM cast_follows f WHERE f.user_id = ?2 AND f.host = r.host AND f.owner = r.owner AND f.name IN ('', r.name)) AS BOOLEAN) AS close
 FROM cast_repos r JOIN casts c ON c.host = r.host
 WHERE c.state <> 'blocked' AND (c.state = 'listed' OR ?3 = 0)
 AND (instr(lower(r.owner || '/' || r.name), ?1) > 0 OR instr(lower(r.description), ?1) > 0)
-ORDER BY fit, bookmarked DESC, COALESCE(r.pushed_at, r.created_at) DESC, r.host, r.owner, r.name LIMIT ?4
+ORDER BY fit, close DESC, COALESCE(r.pushed_at, r.created_at) DESC, r.host, r.owner, r.name LIMIT ?4
 `
 
 type SearchCastReposParams struct {
@@ -534,7 +1696,7 @@ type SearchCastReposRow struct {
 	CreatedAt   int64
 	PushedAt    *int64
 	Fit         int64
-	Bookmarked  bool
+	Close       bool
 }
 
 // Fits are the same as in SearchRepos.
@@ -560,7 +1722,7 @@ func (q *Queries) SearchCastRepos(ctx context.Context, arg SearchCastReposParams
 			&i.CreatedAt,
 			&i.PushedAt,
 			&i.Fit,
-			&i.Bookmarked,
+			&i.Close,
 		); err != nil {
 			return nil, err
 		}
@@ -594,5 +1756,84 @@ func (q *Queries) SetCast(ctx context.Context, arg SetCastParams) error {
 		arg.State,
 		arg.AddedAt,
 	)
+	return err
+}
+
+const setCastVouch = `-- name: SetCastVouch :exec
+INSERT INTO cast_vouches (user_id, host, username, valid, changed_at, next_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+ON CONFLICT DO UPDATE SET valid = excluded.valid, changed_at = MAX(excluded.changed_at, changed_at + 1), next_at = excluded.next_at, tries = 0, refused = 0
+WHERE valid <> excluded.valid
+`
+
+type SetCastVouchParams struct {
+	UserID   string
+	Host     string
+	Username string
+	Valid    int64
+	Now      int64
+}
+
+func (q *Queries) SetCastVouch(ctx context.Context, arg SetCastVouchParams) error {
+	_, err := q.db.ExecContext(ctx, setCastVouch,
+		arg.UserID,
+		arg.Host,
+		arg.Username,
+		arg.Valid,
+		arg.Now,
+	)
+	return err
+}
+
+const setGuestVouch = `-- name: SetGuestVouch :exec
+INSERT INTO guest_vouches (user_id, host, by_name, valid, changed_at, arrived_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT DO UPDATE SET valid = excluded.valid, changed_at = excluded.changed_at, arrived_at = excluded.arrived_at WHERE excluded.changed_at > changed_at
+`
+
+type SetGuestVouchParams struct {
+	UserID    string
+	Host      string
+	ByName    string
+	Valid     int64
+	ChangedAt int64
+	ArrivedAt int64
+}
+
+func (q *Queries) SetGuestVouch(ctx context.Context, arg SetGuestVouchParams) error {
+	_, err := q.db.ExecContext(ctx, setGuestVouch,
+		arg.UserID,
+		arg.Host,
+		arg.ByName,
+		arg.Valid,
+		arg.ChangedAt,
+		arg.ArrivedAt,
+	)
+	return err
+}
+
+const setNewsAt = `-- name: SetNewsAt :exec
+INSERT INTO cast_peers (host, news_at) VALUES (?, ?) ON CONFLICT DO UPDATE SET news_at = excluded.news_at
+`
+
+type SetNewsAtParams struct {
+	Host   string
+	NewsAt int64
+}
+
+func (q *Queries) SetNewsAt(ctx context.Context, arg SetNewsAtParams) error {
+	_, err := q.db.ExecContext(ctx, setNewsAt, arg.Host, arg.NewsAt)
+	return err
+}
+
+const setPeerKey = `-- name: SetPeerKey :exec
+INSERT INTO cast_peers (host, key) VALUES (?, ?) ON CONFLICT DO UPDATE SET key = excluded.key
+`
+
+type SetPeerKeyParams struct {
+	Host string
+	Key  []byte
+}
+
+func (q *Queries) SetPeerKey(ctx context.Context, arg SetPeerKeyParams) error {
+	_, err := q.db.ExecContext(ctx, setPeerKey, arg.Host, arg.Key)
 	return err
 }

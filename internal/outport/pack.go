@@ -85,6 +85,10 @@ func New(ctx context.Context, d *db.DB, store repo.Store, repos *repo.Manager, p
 // Key is the public key that this Cast signs pods with.
 func (s *Service) Key() []byte { return s.key.Public().(ed25519.PublicKey) }
 
+// Sign signs something other than a pod with the same key. It has to start with
+// words that no pod starts with.
+func (s *Service) Sign(b []byte) []byte { return ed25519.Sign(s.key, b) }
+
 // Parcel is a pod that can be packed.
 type Parcel struct {
 	s    *Service

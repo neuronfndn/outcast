@@ -302,7 +302,62 @@ func castState(c dbq.CastsRow) string {
 	return plural(int(c.Repos), "repo") + ", asked " + ago(*c.IndexedAt)
 }
 
-templ AdminCasts(v settings.Values, list []dbq.CastsRow) {
+// Followed is someone or a repo that the user follows.
+type Followed struct {
+	Name, Avatar string
+	Org, Repo    bool
+	At           int64
+}
+
+templ Following(list []Followed) {
+	<p class="caption">What they do shows up on your home page. Nobody else sees whom you follow.</p>
+	if len(list) == 0 {
+		<div class="nothing"><p>Nobody yet. The follow button is on every profile, and on repos of other Casts.</p></div>
+	} else {
+		<ul class="group rows">
+			for _, f := range list {
+				<li>
+					@avatar(f.Name, f.Avatar, f.Org)
+					<div>
+						<strong><a href={ templ.URL("/" + f.Name) }>{ f.Name }</a></strong>
+						<small>
+							Since
+							@when(f.At)
+						</small>
+					</div>
+					<form method="post" action={ unfollowURL(f) }>
+						<button class="btn-flat" aria-label={ "Stop following " + f.Name }>Unfollow</button>
+					</form>
+				</li>
+			}
+		</ul>
+	}
+}
+
+func unfollowURL(f Followed) templ.SafeURL {
+	if f.Repo {
+		return templ.URL("/" + f.Name + "/follow")
+	}
+	return templ.URL("/-/follow/" + f.Name)
+}
+
+templ AdminCasts(v settings.Values, list []dbq.CastsRow, newKeys []string) {
+	if len(newKeys) > 0 {
+		@settingsSection("keys", "New keys", "These Casts sign with another key than before. That is normal after a new installation. Ask their admin if you are not sure, as someone else could have taken over the address.", "", "") {
+			<ul class="group rows">
+				for _, h := range newKeys {
+					<li>
+						@icon("globe")
+						<div><strong>{ h }</strong></div>
+						<form method="post" action="/-/admin/casts/key">
+							<input type="hidden" name="host" value={ h }/>
+							<button class="btn-flat" aria-label={ "Accept the new key of " + h }>Accept</button>
+						</form>
+					</li>
+				}
+			</ul>
+		}
+	}
 	@settingsSection("casts", "Other Casts", "People here can open and search what is public on them.", "", "") {
 		<form class="plain" method="post" action="/-/admin/casts/mode">
 			<fieldset class="options">

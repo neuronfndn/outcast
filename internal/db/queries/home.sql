@@ -40,13 +40,13 @@ AND r.state = 'active' AND o.state = 'active'
 ORDER BY active_at DESC, r.name LIMIT sqlc.arg(most);
 
 -- What happened lately in repos the user has access to, and what people they
--- vouch for did elsewhere.
+-- follow or vouch for did elsewhere.
 
 -- name: OpenedLately :many
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.created_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.author_id
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id)) AND p.updated_at >= sqlc.arg(since))
-    OR (p.author_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)) AND p.created_at >= sqlc.arg(since)))
+    OR (p.author_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = sqlc.arg(user_id)) AND p.created_at >= sqlc.arg(since)))
 AND p.created_at >= sqlc.arg(since) AND p.author_id <> sqlc.arg(user_id) AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
 ORDER BY p.created_at DESC LIMIT 200;
@@ -55,7 +55,7 @@ ORDER BY p.created_at DESC LIMIT 200;
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.merged_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.merged_by
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id)) AND p.updated_at >= sqlc.arg(since))
-    OR (p.merged_by IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)) AND p.merged_by <> '' AND p.merged_at >= sqlc.arg(since))
+    OR (p.merged_by IN (SELECT v.user_id FROM interests v WHERE v.by_id = sqlc.arg(user_id)) AND p.merged_by <> '' AND p.merged_at >= sqlc.arg(since))
     OR p.author_id = sqlc.arg(user_id))
 AND p.merged_at >= sqlc.arg(since) AND p.merged_by <> sqlc.arg(user_id) AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
@@ -65,7 +65,7 @@ ORDER BY p.merged_at DESC LIMIT 200;
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, COUNT(*) AS n, CAST(MAX(x.authored_at) AS INTEGER) AS at
 FROM contributions x JOIN repos r ON r.id = x.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = x.user_id
 WHERE (x.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
-    OR x.user_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)))
+    OR x.user_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = sqlc.arg(user_id)))
 AND x.authored_at >= sqlc.arg(since) AND x.user_id <> sqlc.arg(user_id) AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
 GROUP BY x.user_id, x.repo_id, x.authored_at / 86400 ORDER BY at DESC LIMIT 200;
@@ -75,7 +75,7 @@ GROUP BY x.user_id, x.repo_id, x.authored_at / 86400 ORDER BY at DESC LIMIT 200;
 SELECT o.username AS actor, o.avatar, o.kind, r.name AS repo, o.username AS owner, r.private, r.parent_id, r.created_at AS at
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE (r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
-    OR r.owner_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = sqlc.arg(user_id)))
+    OR r.owner_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = sqlc.arg(user_id)))
 AND r.created_at >= sqlc.arg(since) AND r.owner_id <> sqlc.arg(user_id) AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
 ORDER BY r.created_at DESC LIMIT 200;
@@ -115,3 +115,12 @@ UPDATE announcements SET pinned = 1 WHERE id = ?;
 
 -- name: DeleteAnnouncement :execrows
 DELETE FROM announcements WHERE id = ?;
+
+-- name: ReleasesLately :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, l.tag, l.title, CAST(l.published_at AS INTEGER) AS at
+FROM releases l JOIN repos r ON r.id = l.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = l.author_id
+WHERE (l.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = sqlc.arg(user_id))
+    OR l.author_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = sqlc.arg(user_id)))
+AND l.published_at >= sqlc.arg(since) AND l.author_id <> sqlc.arg(user_id) AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = sqlc.arg(user_id)))
+ORDER BY l.published_at DESC LIMIT 50;

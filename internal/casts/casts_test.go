@@ -7,13 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neuronfndn/outcast/internal/wire"
 )
 
 func service(networks ...netip.Prefix) *Service {
 	self, _ := url.Parse("https://a.example")
-	return New(nil, nil, slog.New(slog.DiscardHandler), self, networks)
+	return New(nil, nil, slog.New(slog.DiscardHandler), self, networks, nil)
 }
 
 func TestHost(t *testing.T) {
@@ -63,6 +64,28 @@ func TestClean(t *testing.T) {
 		if len(rows([]wire.Entry{e}, "")) > 0 {
 			t.Errorf("%+v is shown", e)
 		}
+	}
+	s := &Service{}
+	good := wire.NewsEntry{Kind: "opened", Actor: wire.Owner{Username: "sam"}, Repo: "sam/kelp", Number: 1, Title: "Tides", CreatedAt: wire.Time(time.Now().Unix())}
+	if _, ok := s.newsRow("b.example", good); !ok {
+		t.Error("news is left out")
+	}
+	for what, change := range map[string]func(*wire.NewsEntry){
+		"kind": func(e *wire.NewsEntry) { e.Kind = "announcement" }, "actor": func(e *wire.NewsEntry) { e.Actor.Username = "sam@c.example" },
+		"owner": func(e *wire.NewsEntry) { e.Repo = "../kelp" }, "repo": func(e *wire.NewsEntry) { e.Repo = "sam/kelp/../x" }, "no repo": func(e *wire.NewsEntry) { e.Repo = "" },
+		"number": func(e *wire.NewsEntry) { e.Number = -1 }, "future": func(e *wire.NewsEntry) { e.CreatedAt = "2999-01-01T00:00:00Z" }, "time": func(e *wire.NewsEntry) { e.CreatedAt = "never" },
+		"tag": func(e *wire.NewsEntry) { e.Kind, e.Tag = "release", "../../x" },
+	} {
+		e := good
+		change(&e)
+		if n, ok := s.newsRow("b.example", e); ok {
+			t.Errorf("%s: %+v is shown", what, n)
+		}
+	}
+	bad := good
+	bad.Avatar, bad.Title = "https://tracker.example/x.png", "a\u202eb"
+	if n, _ := s.newsRow("b.example", bad); n.Avatar != "" || n.Title != "ab" {
+		t.Errorf("%+v", n)
 	}
 	if !goodPath(filepath.ToSlash("a/b")) || goodPath("a/../b") || goodBranch("a\u202eb") {
 		t.Error("paths")

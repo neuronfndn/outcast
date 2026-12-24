@@ -239,6 +239,21 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 				}
 			</form>
 		}
+		if r.Cast != "" {
+			<form method="post" action={ repoURL(r, "/follow") }>
+				if watched {
+					<button class="btn-flat" title="Take what happens here off your home page">
+						@icon("bell")
+						<span class="wide">Following</span>
+					</button>
+				} else {
+					<button class="btn-flat" name="on" value="1" title="Show what happens here on your home page">
+						@icon("bell")
+						<span class="wide">Follow</span>
+					</button>
+				}
+			</form>
+		}
 		if site(ctx).User != "" && r.Access < repo.Own && r.Cast == "" {
 			<button type="button" class="btn-flat subbar-end" popovertarget="report" title="Report this repo">
 				@icon("flag")

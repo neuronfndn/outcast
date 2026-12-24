@@ -35,18 +35,16 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 							Repos
 							<span class="count">{ repoCount(len(who.Repos)) }</span>
 						</a>
-						if who.Cast == "" {
-							<a
-								href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
-								if tab == "vouches" {
-									aria-current="page"
-								}
-							>
-								@icon("shield")
-								Vouches
-								<span class="count">{ num(int64(who.Vouches)) }</span>
-							</a>
-						}
+						<a
+							href={ templ.URL(profileURL(who.Username) + "?tab=vouches") }
+							if tab == "vouches" {
+								aria-current="page"
+							}
+						>
+							@icon("shield")
+							Vouches
+							<span class="count">{ num(int64(who.Vouches)) }</span>
+						</a>
 					}
 				</nav>
 				<div class="bar-end">
@@ -132,10 +130,10 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						Joined { unixDay(p.CreatedAt) }
 					}
 				</li>
-				if p.Cast != "" && p.Vouches > 0 {
+				if p.There > 0 {
 					<li>
 						@icon("shield")
-						{ vouchedBy(p.Vouches) } there
+						{ vouchedBy(p.There) } on { p.Cast }
 					</li>
 				}
 			</ul>
@@ -152,11 +150,16 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 			</a>
 		} else if p.CanVouch || p.CanReport {
 			<div class="person-actions">
+				if p.CanFollow {
+					@followButton(p)
+				}
 				if p.CanVouch {
 					@trustButtons(p)
 				}
-				@flatButton("report", "Report")
-				@reportDialog("report", "Report "+p.Username, templ.URL("/-/report/"+p.Username))
+				if p.CanReport {
+					@flatButton("report", "Report")
+					@reportDialog("report", "Report "+p.Username, templ.URL("/-/report/"+p.Username))
+				}
 			</div>
 		}
 	</header>
@@ -242,7 +245,11 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 		<div class="nothing">
 			@icon("shield")
 			if p.Vouches == 0 {
-				<p>Nobody vouches for { p.Username } yet.</p>
+				if p.Cast != "" {
+					<p>Nobody here vouches for { p.Username } yet.</p>
+				} else {
+					<p>Nobody vouches for { p.Username } yet.</p>
+				}
 			} else {
 				<p><a href="/-/login">Sign in</a> to see who they are.</p>
 			}
@@ -253,6 +260,41 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 				@voucher(v.Username, v.Avatar, badge.Of("person", v.VerifiedAt, v.Vouches), "Vouched", v.CreatedAt)
 			}
 		</ul>
+	}
+	if len(p.Guests) > 0 {
+		<section>
+			<h2 class="group-title">From other Casts</h2>
+			<ul class="group rows">
+				for _, g := range p.Guests {
+					<li>
+						@avatar(g.ByName, "", false)
+						<div>
+							<strong><a href={ templ.URL(profileURL(g.ByName + "@" + g.Host)) }>{ g.ByName }{ "@" + g.Host }</a></strong>
+							<small>
+								if g.Close {
+									You vouch for them.
+								}
+								Vouched
+								@when(g.ChangedAt)
+							</small>
+						</div>
+						if p.Mine {
+							if g.Hidden == 1 {
+								<span class="tag">Only you see this</span>
+							}
+							<form method="post" action={ templ.URL("/-/guest-vouch/" + p.Username) }>
+								<input type="hidden" name="by" value={ g.ByName + "@" + g.Host }/>
+								if g.Hidden == 1 {
+									<button class="btn-flat" name="hide" value="0" aria-label={ "Show the vouch of " + g.ByName + "@" + g.Host }>Show</button>
+								} else {
+									<button class="btn-flat" name="hide" value="1" aria-label={ "Hide the vouch of " + g.ByName + "@" + g.Host }>Hide</button>
+								}
+							</form>
+						}
+					</li>
+				}
+			</ul>
+		</section>
 	}
 	if len(p.Distrusters) > 0 {
 		<section>
@@ -280,6 +322,22 @@ templ voucher(name, picture string, b badge.Badge, did string, at int64) {
 	</li>
 }
 
+templ followButton(p *profile.Profile) {
+	<form method="post" action={ templ.URL("/-/follow/" + p.Username) }>
+		if p.Followed {
+			<button class="btn btn-small" title="Take what they do off your home page">
+				@icon("bell")
+				Following
+			</button>
+		} else {
+			<button class="btn btn-small" name="on" value="1" title="Show what they do on your home page">
+				@icon("bell")
+				Follow
+			</button>
+		}
+	</form>
+}
+
 // trustButtons say what the viewer thinks of someone, and change it.
 templ trustButtons(p *profile.Profile) {
 	if p.Distrusted {
@@ -305,6 +363,9 @@ templ trustButtons(p *profile.Profile) {
 		</button>
 		if p.Vouched {
 			@dialog("vouch", "You vouch for "+p.Username) {
+				if p.Refused {
+					<p>It only shows here, because { p.Cast } did not accept it.</p>
+				}
 				<p>You can take it back at any time.</p>
 				<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
 					<input type="hidden" name="on" value="0"/>
@@ -313,26 +374,36 @@ templ trustButtons(p *profile.Profile) {
 			}
 		} else {
 			@dialog("vouch", "Vouch for "+p.Username+"?") {
-				<p>Do this for people you know and trust. Everyone with an account here can see that it was you. With { num(badge.Needed) } vouches, a checkmark appears next to the name.</p>
+				if p.Cast != "" {
+					<p>Do this for people you know and trust. It shows here and on { p.Cast }, with your name and the address of this Cast.</p>
+				} else {
+					<p>Do this for people you know and trust. Everyone with an account here can see that it was you. With { num(badge.Needed) } vouches, a checkmark appears next to the name.</p>
+				}
 				<form method="post" action={ templ.URL("/-/vouch/" + p.Username) }>
 					<input type="hidden" name="on" value="1"/>
 					@dialogActions("vouch", "Vouch", "btn-active")
 				</form>
 			}
 		}
-		@flatButton("distrust", "Distrust")
-		@dialog("distrust", "Distrust "+p.Username+"?") {
-			<p>
-				You and the people who vouch for you will see a warning next to this name, and that it came from you. { p.Username } is not told and can still do everything as before.
-				if p.Vouched {
-					Your vouch is taken back.
-				}
-			</p>
-			<form method="post" action={ templ.URL("/-/distrust/" + p.Username) }>
-				<input type="hidden" name="on" value="1"/>
-				@dialogActions("distrust", "Distrust", "btn-evil")
-			</form>
+		if p.Cast == "" {
+			@distrustButton(p)
 		}
+	}
+}
+
+templ distrustButton(p *profile.Profile) {
+	@flatButton("distrust", "Distrust")
+	@dialog("distrust", "Distrust "+p.Username+"?") {
+		<p>
+			You and the people who vouch for you will see a warning next to this name, and that it came from you. { p.Username } is not told and can still do everything as before.
+			if p.Vouched {
+				Your vouch is taken back.
+			}
+		</p>
+		<form method="post" action={ templ.URL("/-/distrust/" + p.Username) }>
+			<input type="hidden" name="on" value="1"/>
+			@dialogActions("distrust", "Distrust", "btn-evil")
+		</form>
 	}
 }
 

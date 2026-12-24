@@ -38,7 +38,7 @@
 .repo-name a:not(.owner) { color: var(--on-surface); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
 .private { display: grid; color: var(--quiet); }
 .private .icon { width: 15px; height: 15px; }
-.tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs { position: relative; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tabs a { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--quiet); font-size: 15px; text-decoration: none; white-space: nowrap; }
 .tabs a:hover, .tabs [aria-current] { color: var(--on-surface); }
 .tabs [aria-current] { font-weight: 500; }
@@ -56,7 +56,7 @@
 .skip:focus { top: 12px; }
 
 /* Front page */
-.active { display: flex; gap: 6px; margin: -14px 0 28px; padding-top: 6px; overflow-x: auto; scrollbar-width: none; }
+.active { position: relative; display: flex; gap: 6px; margin: -14px 0 28px; padding-top: 6px; overflow-x: auto; scrollbar-width: none; }
 .shell .active a { display: flex; flex: none; align-items: center; padding: 6px 12px; border-radius: var(--r-pill); background: var(--hover); color: var(--on-surface); font-size: 14px; white-space: nowrap; text-decoration: none; }
 .shell .active a:hover { background: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .11)); }
 .shell .active a:focus-visible { outline-offset: -2px; border-radius: var(--r-pill); }

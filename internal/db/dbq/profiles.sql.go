@@ -86,6 +86,15 @@ func (q *Queries) ClearDistrusts(ctx context.Context, id string) error {
 	return err
 }
 
+const clearFollows = `-- name: ClearFollows :exec
+DELETE FROM follows WHERE user_id = ?1 OR by_id = ?1
+`
+
+func (q *Queries) ClearFollows(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearFollows, id)
+	return err
+}
+
 const clearShowcase = `-- name: ClearShowcase :exec
 DELETE FROM showcase WHERE user_id = ?
 `
@@ -222,6 +231,61 @@ func (q *Queries) DistrustsSeenBy(ctx context.Context, viewer string) ([]Distrus
 	return items, nil
 }
 
+const follow = `-- name: Follow :exec
+INSERT INTO follows (user_id, by_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING
+`
+
+type FollowParams struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
+}
+
+func (q *Queries) Follow(ctx context.Context, arg FollowParams) error {
+	_, err := q.db.ExecContext(ctx, follow, arg.UserID, arg.ByID, arg.CreatedAt)
+	return err
+}
+
+const following = `-- name: Following :many
+SELECT u.username, u.avatar, u.kind, f.created_at FROM follows f JOIN users u ON u.id = f.user_id
+WHERE f.by_id = ? AND u.state = 'active' ORDER BY f.created_at DESC, u.username
+`
+
+type FollowingRow struct {
+	Username  string
+	Avatar    string
+	Kind      string
+	CreatedAt int64
+}
+
+func (q *Queries) Following(ctx context.Context, byID string) ([]FollowingRow, error) {
+	rows, err := q.db.QueryContext(ctx, following, byID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FollowingRow
+	for rows.Next() {
+		var i FollowingRow
+		if err := rows.Scan(
+			&i.Username,
+			&i.Avatar,
+			&i.Kind,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hiddenByMonth = `-- name: HiddenByMonth :many
 
 SELECT CAST(strftime('%Y%m', w.at, 'unixepoch') AS INTEGER) AS month, COUNT(*) AS n
@@ -271,6 +335,22 @@ func (q *Queries) HiddenByMonth(ctx context.Context, arg HiddenByMonthParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const isFollowed = `-- name: IsFollowed :one
+SELECT EXISTS (SELECT 1 FROM follows WHERE user_id = ? AND by_id = ?)
+`
+
+type IsFollowedParams struct {
+	UserID string
+	ByID   string
+}
+
+func (q *Queries) IsFollowed(ctx context.Context, arg IsFollowedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isFollowed, arg.UserID, arg.ByID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const mergedPull = `-- name: MergedPull :one
@@ -655,6 +735,20 @@ type UndistrustParams struct {
 
 func (q *Queries) Undistrust(ctx context.Context, arg UndistrustParams) error {
 	_, err := q.db.ExecContext(ctx, undistrust, arg.UserID, arg.ByID)
+	return err
+}
+
+const unfollow = `-- name: Unfollow :exec
+DELETE FROM follows WHERE user_id = ? AND by_id = ?
+`
+
+type UnfollowParams struct {
+	UserID string
+	ByID   string
+}
+
+func (q *Queries) Unfollow(ctx context.Context, arg UnfollowParams) error {
+	_, err := q.db.ExecContext(ctx, unfollow, arg.UserID, arg.ByID)
 	return err
 }
 

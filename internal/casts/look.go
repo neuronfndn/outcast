@@ -358,7 +358,7 @@ func (s *Service) Releases(ctx context.Context, r *Repo) ([]Release, error) {
 
 // Profile shows someone, as sam@cast.example.com. What people there think of
 // them is only a number, because a Cast can make up as many people as it likes.
-func (s *Service) Profile(ctx context.Context, owner string) (*profile.Profile, error) {
+func (s *Service) Profile(ctx context.Context, viewer, owner string) (*profile.Profile, error) {
 	user, host, _ := Split(owner)
 	host, err := s.open(ctx, host)
 	if err != nil {
@@ -374,7 +374,7 @@ func (s *Service) Profile(ctx context.Context, owner string) (*profile.Profile, 
 	if u.Username != user {
 		return nil, fail.ErrNotFound
 	}
-	p := &profile.Profile{Cast: host, CastURL: s.base(host) + "/" + user, Org: u.Kind == "org", Vouches: max(u.Vouches, 0)}
+	p := &profile.Profile{Cast: host, CastURL: s.base(host) + "/" + user, Org: u.Kind == "org", There: max(u.Vouches, 0)}
 	p.User = dbq.User{Username: owner, Kind: kindOf(u.Kind), Bio: line(u.Bio, 200), Location: line(u.Location, 60), CreatedAt: at(u.CreatedAt)}
 	if p.Pronouns = line(u.Pronouns, 30); badge.LooksLike(p.Pronouns) {
 		p.Pronouns = ""
@@ -397,7 +397,7 @@ func (s *Service) Profile(ctx context.Context, owner string) (*profile.Profile, 
 			p.Repos = append(p.Repos, row)
 		}
 	}
-	return p, nil
+	return p, s.standing(ctx, viewer, user, p)
 }
 
 func kindOf(s string) string {

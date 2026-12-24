@@ -50,12 +50,15 @@ type Profile struct {
 	Cards  []Card                // the showcase
 	Months []Month               // oldest first, ending with this one
 	Badge  badge.Badge
-	// How many people vouch for them, and who, unless the viewer is signed out.
+	// How many people here vouch for them, and who, unless the viewer is signed out.
 	Vouches   int
 	Vouchers  []dbq.VouchersRow
 	CanVouch  bool // the viewer is someone else and signed in
 	CanReport bool
 	Vouched   bool // the viewer vouches for them
+	CanFollow bool
+	Followed  bool                  // by the viewer, who alone knows
+	Guests    []dbq.GuestVouchesRow // people of other Casts who vouch for them
 
 	// Distrusters are the viewer and people they vouch for who do not trust
 	// this one. Nobody sees their own.
@@ -74,6 +77,8 @@ type Profile struct {
 	// Cast is the host of another Cast if they are there, and CastURL their page
 	// on it. Then the username is written like sam@cast.example.com.
 	Cast, CastURL string
+	There         int  // how many vouch for them on that Cast
+	Refused       bool // that Cast did not want to hear of the vouch of the viewer
 
 	Hidden bool // some work is in private repos, and its owner wants it counted
 }
@@ -133,6 +138,11 @@ func (s *Service) Find(ctx context.Context, viewer repo.Actor, name string) (*Pr
 		p.Distrust = trust.Names(p.Distrusters)
 	}
 	p.CanReport = !viewer.Anonymous() && !p.Mine
+	if p.CanFollow = p.CanReport && p.BotOf == ""; p.CanFollow {
+		if p.Followed, err = q.IsFollowed(ctx, dbq.IsFollowedParams{UserID: u.ID, ByID: viewer.UserID}); err != nil {
+			return nil, err
+		}
+	}
 	member := false
 	if p.Org && !viewer.Anonymous() {
 		all, err := q.Members(ctx, u.ID)
@@ -282,6 +292,20 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 		}
 		return q.Vouch(ctx, dbq.VouchParams{UserID: id, ByID: by, CreatedAt: time.Now().Unix()})
 	})
+}
+
+// SetFollow puts what someone does on the home page of by, or stops that.
+func (s *Service) SetFollow(ctx context.Context, by, name string, on bool) error {
+	return s.judge(ctx, by, name, false, "follow", func(q *dbq.Queries, id string) error {
+		if !on {
+			return q.Unfollow(ctx, dbq.UnfollowParams{UserID: id, ByID: by})
+		}
+		return q.Follow(ctx, dbq.FollowParams{UserID: id, ByID: by, CreatedAt: time.Now().Unix()})
+	})
+}
+
+func (s *Service) Following(ctx context.Context, userID string) ([]dbq.FollowingRow, error) {
+	return s.db.Read().Following(ctx, userID)
 }
 
 // Warning tells who does not trust someone, as far as the viewer may know.

@@ -217,7 +217,7 @@ const commitsLately = `-- name: CommitsLately :many
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, COUNT(*) AS n, CAST(MAX(x.authored_at) AS INTEGER) AS at
 FROM contributions x JOIN repos r ON r.id = x.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = x.user_id
 WHERE (x.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1)
-    OR x.user_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = ?1))
+    OR x.user_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = ?1))
 AND x.authored_at >= ?2 AND x.user_id <> ?1 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
 GROUP BY x.user_id, x.repo_id, x.authored_at / 86400 ORDER BY at DESC LIMIT 200
@@ -305,7 +305,7 @@ const mergedLately = `-- name: MergedLately :many
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.merged_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.merged_by
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1) AND p.updated_at >= ?2)
-    OR (p.merged_by IN (SELECT v.user_id FROM vouches v WHERE v.by_id = ?1) AND p.merged_by <> '' AND p.merged_at >= ?2)
+    OR (p.merged_by IN (SELECT v.user_id FROM interests v WHERE v.by_id = ?1) AND p.merged_by <> '' AND p.merged_at >= ?2)
     OR p.author_id = ?1)
 AND p.merged_at >= ?2 AND p.merged_by <> ?1 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
@@ -410,7 +410,7 @@ const openedLately = `-- name: OpenedLately :many
 SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, p.number, p.title, p.created_at AS at
 FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = p.author_id
 WHERE ((p.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1) AND p.updated_at >= ?2)
-    OR (p.author_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = ?1) AND p.created_at >= ?2))
+    OR (p.author_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = ?1) AND p.created_at >= ?2))
 AND p.created_at >= ?2 AND p.author_id <> ?1 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
 ORDER BY p.created_at DESC LIMIT 200
@@ -434,7 +434,7 @@ type OpenedLatelyRow struct {
 }
 
 // What happened lately in repos the user has access to, and what people they
-// vouch for did elsewhere.
+// follow or vouch for did elsewhere.
 func (q *Queries) OpenedLately(ctx context.Context, arg OpenedLatelyParams) ([]OpenedLatelyRow, error) {
 	rows, err := q.db.QueryContext(ctx, openedLately, arg.UserID, arg.Since)
 	if err != nil {
@@ -681,11 +681,71 @@ func (q *Queries) PullsFor(ctx context.Context, arg PullsForParams) ([]PullsForR
 	return items, nil
 }
 
+const releasesLately = `-- name: ReleasesLately :many
+SELECT w.username AS actor, w.avatar, w.kind, r.name AS repo, o.username AS owner, r.private, l.tag, l.title, CAST(l.published_at AS INTEGER) AS at
+FROM releases l JOIN repos r ON r.id = l.repo_id JOIN users o ON o.id = r.owner_id JOIN users w ON w.id = l.author_id
+WHERE (l.repo_id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1)
+    OR l.author_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = ?1))
+AND l.published_at >= ?2 AND l.author_id <> ?1 AND r.state = 'active' AND o.state = 'active' AND w.state = 'active'
+AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
+ORDER BY l.published_at DESC LIMIT 50
+`
+
+type ReleasesLatelyParams struct {
+	UserID string
+	Since  *int64
+}
+
+type ReleasesLatelyRow struct {
+	Actor   string
+	Avatar  string
+	Kind    string
+	Repo    string
+	Owner   string
+	Private int64
+	Tag     string
+	Title   string
+	At      int64
+}
+
+func (q *Queries) ReleasesLately(ctx context.Context, arg ReleasesLatelyParams) ([]ReleasesLatelyRow, error) {
+	rows, err := q.db.QueryContext(ctx, releasesLately, arg.UserID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReleasesLatelyRow
+	for rows.Next() {
+		var i ReleasesLatelyRow
+		if err := rows.Scan(
+			&i.Actor,
+			&i.Avatar,
+			&i.Kind,
+			&i.Repo,
+			&i.Owner,
+			&i.Private,
+			&i.Tag,
+			&i.Title,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reposLately = `-- name: ReposLately :many
 SELECT o.username AS actor, o.avatar, o.kind, r.name AS repo, o.username AS owner, r.private, r.parent_id, r.created_at AS at
 FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE (r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1)
-    OR r.owner_id IN (SELECT v.user_id FROM vouches v WHERE v.by_id = ?1))
+    OR r.owner_id IN (SELECT v.user_id FROM interests v WHERE v.by_id = ?1))
 AND r.created_at >= ?2 AND r.owner_id <> ?1 AND r.state = 'active' AND o.state = 'active'
 AND (r.private = 0 OR EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1))
 ORDER BY r.created_at DESC LIMIT 200

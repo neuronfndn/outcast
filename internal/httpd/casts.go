@@ -2,6 +2,8 @@ package httpd
 
 import (
 	"cmp"
+	"encoding/base64"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -48,6 +50,9 @@ func (s *Server) castRoutes(m *http.ServeMux) {
 	at("GET /{owner}/{repo}/releases", s.castReleases)
 	at("GET /{owner}/{repo}/releases/{tag...}", s.castRelease)
 	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.user(s.castBookmark))
+	m.HandleFunc("POST /{owner}/{repo}/follow", s.user(func(c *reqCtx) error {
+		return c.then(s.Casts.SetFollow(c.ctx(), c.sess.User.ID, c.r.PathValue("owner"), c.r.PathValue("repo"), c.r.PostFormValue("on") == "1"), refererPath(c.r))
+	}))
 	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
 }
 
@@ -82,13 +87,13 @@ func (s *Server) castPicture(c *reqCtx) error {
 }
 
 func (s *Server) castProfile(c *reqCtx) error {
-	p, err := s.Casts.Profile(c.ctx(), c.r.PathValue("owner"))
+	p, err := s.Casts.Profile(c.ctx(), c.sess.User.ID, c.r.PathValue("owner"))
 	if err != nil {
 		return err
 	}
 	tab := ""
-	if c.r.URL.Query().Get("tab") == "repos" {
-		tab = "repos"
+	if t := c.r.URL.Query().Get("tab"); t == "repos" || t == "vouches" && p.Kind != "bot" {
+		tab = t
 	}
 	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component {
 		return ui.ProfileShell(pg, p, tab, profile.Choices{})
@@ -118,7 +123,11 @@ func (s *Server) castFiles(c *reqCtx, r *casts.Repo) error {
 	nav.Fill, nav.Branch = true, v.Branch.Name
 	latest := ui.Latest{Commit: v.Tip, Checks: checks}
 	latest.By.Name = v.Tip.AuthorName()
-	return s.renderCast(c, r, nav, title, ui.RepoCode(r.Repo, false, v, latest, view, nil))
+	followed, err := s.Casts.Followed(c.ctx(), c.sess.User.ID, r.Owner, r.Name)
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, nav, title, ui.RepoCode(r.Repo, followed, v, latest, view, nil))
 }
 
 func (s *Server) castCommits(c *reqCtx, r *casts.Repo) error {
@@ -291,7 +300,7 @@ func (s *Server) findRepos(c *reqCtx, words string) ([]ui.RepoRow, []dbq.SearchC
 	}
 	for _, r := range there {
 		far := int64(3)
-		if r.Bookmarked {
+		if r.Close {
 			far = 1
 		}
 		all = append(all, ranked{ui.RepoRow{Owner: r.Owner + "@" + r.Host, Repo: dbq.Repo{Name: r.Name, Description: r.Description, CreatedAt: r.CreatedAt, PushedAt: r.PushedAt}, Cast: r.Host}, r.Fit, far})
@@ -304,12 +313,47 @@ func (s *Server) findRepos(c *reqCtx, words string) ([]ui.RepoRow, []dbq.SearchC
 	return out, people, nil
 }
 
+// apiNote takes notes from other Casts. They are signed, so they need no token.
+func (s *Server) apiNote(c *reqCtx) error {
+	sig, err := base64.StdEncoding.DecodeString(c.r.Header.Get(casts.SignatureHeader))
+	if err != nil {
+		return fail.Invalid("The signature cannot be read.")
+	}
+	b, err := io.ReadAll(io.LimitReader(c.r.Body, 16<<10))
+	if err != nil {
+		return err
+	}
+	if err := s.Casts.Receive(c.ctx(), b, sig); err != nil {
+		return err
+	}
+	return ok(c, struct{}{})
+}
+
+func (s *Server) apiNews(c *reqCtx) error {
+	if !s.Settings.Get().Federated() {
+		return fail.ErrNotFound
+	}
+	about := c.r.URL.Query()["about"]
+	if len(about) > casts.MaxAbout {
+		return fail.Invalidf("Ask about up to %d at a time.", casts.MaxAbout)
+	}
+	n, err := s.Casts.Tell(c.ctx(), s.site(), about)
+	if err != nil {
+		return err
+	}
+	return ok(c, n)
+}
+
 func (s *Server) adminCasts(c *reqCtx) error {
 	list, err := s.Casts.List(c.ctx())
 	if err != nil {
 		return err
 	}
-	return s.renderAdmin(c, "/casts", "Other Casts", ui.AdminCasts(s.Settings.Get(), list))
+	keys, err := s.Casts.NewKeys(c.ctx())
+	if err != nil {
+		return err
+	}
+	return s.renderAdmin(c, "/casts", "Other Casts", ui.AdminCasts(s.Settings.Get(), list, keys))
 }
 
 func (s *Server) adminCastsAction(c *reqCtx) error {
@@ -324,6 +368,8 @@ func (s *Server) adminCastsAction(c *reqCtx) error {
 		return c.then(s.Accounts.SaveSettings(c.ctx(), c.sess, now), back)
 	case "add":
 		return c.then(s.Casts.Set(c.ctx(), s.Accounts, c.sess, v("host"), v("state")), back+"#list")
+	case "key":
+		return c.then(s.Casts.AcceptKey(c.ctx(), s.Accounts, c.sess, v("host")), back)
 	case "forget":
 		return c.then(s.Casts.Forget(c.ctx(), s.Accounts, c.sess, v("host")), back+"#list")
 	}

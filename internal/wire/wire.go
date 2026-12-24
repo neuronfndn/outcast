@@ -276,6 +276,24 @@ type User struct {
 	Repos     []Repo   `json:"repos"`
 }
 
+// News is what people did in public lately. Only for other Casts, which ask for
+// it on behalf of their people.
+type News struct {
+	Entries []NewsEntry `json:"entries"`
+}
+
+type NewsEntry struct {
+	Kind      string `json:"kind"` // opened, merged, commits, repo, fork or release
+	Actor     Owner  `json:"actor"`
+	Avatar    string `json:"avatar"`
+	Repo      string `json:"repo"`
+	Number    int64  `json:"number,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Tag       string `json:"tag,omitempty"`
+	Count     int    `json:"count"`
+	CreatedAt string `json:"created_at"`
+}
+
 // FullRepo is a repo with what a reader needs to use it.
 type FullRepo struct {
 	Repo

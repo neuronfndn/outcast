@@ -20,7 +20,7 @@ const (
 	day        = 24 * time.Hour
 	activeFor  = 90 * day // since the last push or change to a push request
 	maxActive  = 7
-	activity   = 14 * day
+	Activity   = 14 * day // how far back the timeline goes for what people did
 	announced  = 60 * day // then only a pinned one stays
 	maxEntries = 30
 	maxPublic  = 12
@@ -58,7 +58,7 @@ func (s *Service) Public(ctx context.Context) (p Public, err error) {
 
 // Entry is something on the timeline.
 type Entry struct {
-	Kind string // announcement, news, opened, merged, commits, repo, fork or advisory
+	Kind string // announcement, news, opened, merged, commits, repo, fork, release or advisory
 	At   int64
 
 	// Of announcements and news.
@@ -73,13 +73,14 @@ type Entry struct {
 	Bot           bool // the actor is a bot
 	Repo          string
 	Private       bool
-	Number        int64 // of the push request, if it is one
-	N             int   // how many
+	Number        int64  // of the push request, if it is one
+	Tag           string // of the release, if it is one
+	N             int    // how many
 }
 
 // Timeline returns what a user may want to know, newest first after what is
-// pinned.
-func (s *Service) Timeline(ctx context.Context, userID string) ([]Entry, error) {
+// pinned. elsewhere is what happened on other Casts.
+func (s *Service) Timeline(ctx context.Context, userID string, elsewhere []Entry) ([]Entry, error) {
 	now := time.Now()
 	all, err := s.Announcements(ctx, now.Add(-announced).Unix())
 	if err != nil {
@@ -90,11 +91,11 @@ func (s *Service) Timeline(ctx context.Context, userID string) ([]Entry, error) 
 			all = append(all, n)
 		}
 	}
-	did, err := s.activity(ctx, userID, now.Add(-activity).Unix())
+	did, err := s.activity(ctx, userID, now.Add(-Activity).Unix())
 	if err != nil {
 		return nil, err
 	}
-	all = append(all, did...)
+	all = append(all, group(append(did, elsewhere...))...)
 	slices.SortStableFunc(all, func(a, b Entry) int {
 		if a.Pinned != b.Pinned {
 			if a.Pinned {
@@ -149,7 +150,14 @@ func (s *Service) activity(ctx context.Context, user string, since int64) ([]Ent
 	for _, r := range advisories {
 		out = append(out, Entry{Kind: "advisory", ID: r.ID, At: r.At, Actor: r.Owner, Avatar: r.Avatar, Org: r.Kind == "org", Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Title: r.Title, N: 1})
 	}
-	return group(out), nil
+	releases, err := q.ReleasesLately(ctx, dbq.ReleasesLatelyParams{UserID: user, Since: &since})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range releases {
+		out = append(out, Entry{Kind: "release", Bot: r.Kind == "bot", At: r.At, Actor: r.Actor, Avatar: r.Avatar, Repo: r.Owner + "/" + r.Repo, Private: r.Private == 1, Tag: r.Tag, Title: r.Title, N: 1})
+	}
+	return out, nil
 }
 
 // group joins what one person did in one repo on one day. New repos have
@@ -164,7 +172,7 @@ func group(list []Entry) []Entry {
 	for _, e := range list {
 		k := key{e.Kind, e.Actor, e.Repo, e.At / int64(day/time.Second)}
 		i, ok := at[k]
-		if !ok || e.Kind == "advisory" {
+		if !ok || e.Kind == "advisory" || e.Kind == "release" {
 			at[k] = len(out)
 			out = append(out, e)
 			continue

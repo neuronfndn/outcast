@@ -59,7 +59,11 @@ func (s *Server) home(c *reqCtx) error {
 	if len(h.Cards) > most {
 		h.Cards, h.More = h.Cards[:most], !h.All
 	}
-	if h.Timeline, err = s.Home.Timeline(c.ctx(), c.sess.User.ID); err != nil {
+	elsewhere, err := s.Casts.News(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	if h.Timeline, err = s.Home.Timeline(c.ctx(), c.sess.User.ID, elsewhere); err != nil {
 		return err
 	}
 	waiting := 0

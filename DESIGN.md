@@ -160,7 +160,7 @@ Normal text should have a contrast of at least 4.5:1.
 - **Bookmarks:** a second row with the six newest and "All bookmarks", only for people who have some.
 - **Notices** about the account fold into one line, so that they never push the work down. A single one is open.
 - **Push requests** come first, as cards: why it is here, the repo and number, then the title. Reasons, the most urgent first: Review requested, Assigned to, Mentioned in, Opened. One card per push request, with its most urgent reason. A third line only appears when it is ready, stuck or needs changes.
-- **Timeline:** a pinned announcement, then everything by time. Announcements from admins and notes from the Outcast team are in boxes, because someone wrote them; what people did is one line, joined per person, repo and day. It covers repos the viewer has access to and people they vouch for. It does not show their own work.
+- **Timeline:** a pinned announcement, then everything by time. Announcements from admins and notes from the Outcast team are in boxes, because someone wrote them; what people did is one line, joined per person, repo and day. It covers repos the viewer has access to and people they follow or vouch for. It does not show their own work. "Following" beside the heading leads to the list, where each can be taken off.
 - **Notes from the Outcast team** are files in `internal/home/notes` that ship with a release. A Cast never asks another server for them.
 - **Visitors without an account** see the name of the Cast, a line or two from its admin, Sign in, public repos and verified organizations.
 - No suggestions, no trends, no endless scrolling.
@@ -187,9 +187,9 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 
 ### Other Casts
 
-- **Repos and people from other Casts** use the same pages as local ones, at `/sam@cast.example.com/kelp`. The name with its host is the only label they get. What cannot be done from here is left out instead of greyed out: Fork, Stacks, Security, Watch, Report, Blame.
+- **Repos and people from other Casts** use the same pages as local ones, at `/sam@cast.example.com/kelp`. The name with its host is the only label they get. What cannot be done from here is left out instead of greyed out: Fork, Stacks, Security, Watch, Report, Distrust, Blame. Where local repos have Watch, they have Follow, because their news goes to the home page and not to the inbox.
 - **The globe button** in the bar opens the same thing on its own Cast. On phones it is only the icon.
-- **In lists** they stand among local ones, not in a section of their own.
+- **In lists** they stand among local ones, not in a section of their own. Vouches are the exception: "From other Casts" comes below the local ones and is not in the number, since anyone can run a Cast full of invented people. The person can hide each one.
 
 ### Search
 
@@ -288,7 +288,7 @@ They look like Settings: a menu on the left (a row that scrolls sideways on phon
 
 The content follows Tangled's profile page, in the frame of the repo pages: the same top bar and flat tabs, no tab joined to a card (`internal/httpd/ui/profile.templ`).
 
-- **Tabs:** Overview, Repos and Vouches. "Your repos" in the menu leads to the Repos tab, which shows its owner a second list, "Shared with you". Stars, followers and the like get no place until Outcast has them.
+- **Tabs:** Overview, Repos and Vouches. "Your repos" in the menu leads to the Repos tab, which shows its owner a second list, "Shared with you". Stars and numbers of followers get no place.
 - **Top:** round picture (128), name, pronouns, bio, then a grey row with place, links and join date. Without a picture, the first letter of the name.
 - **Showcase**, two cards in a row and up to 6: repos, merged push requests, CVEs and links. All use `.repo-card`; only the icon and the last line differ. Outcast can prove the first two. The others always show the address they lead to, and never a severity score or a checkmark. Without a showcase, the 4 newest repos stand there as "Recent repos".
 - **Edit showcase** is one button on the right of the heading. It opens `?edit=showcase`, where cards get arrows and a cross, a dashed card adds things, and "Done" goes back. Outside of it, cards have no buttons. Changes save at once and need no script.
@@ -297,6 +297,7 @@ The content follows Tangled's profile page, in the frame of the repo pages: the 
 - **Private work** is left out unless its owner turns it on in the settings. Then it gets a fourth line with a lock and one number a month, such as "12 private". It never tells repos or kinds of work apart. The owner sees their own work in full, with a note below the chart.
 - **Checkmarks** stand right after a name on profiles, in the bar of a repo and on push requests. An outline means that 10 or more active people vouch for someone; a filled one, black or white by theme, means that an admin verified them and replaces the outline. Hovering says which. Organizations that an admin verified get the same filled one; their square picture tells them apart. Pronouns cannot contain a checkmark, as they stand beside the name.
 - **Vouch** takes the place of "Edit profile" on other people's profiles. The number is in the **Vouches** tab of the profile. Who vouches is public to people with an account; others only see the number. Those who vouch are rows in a card.
+- **Follow** stands beside Vouch as a button with a bell. Only the follower knows, and no number is shown anywhere.
 - **Distrust** is a quiet button beside Vouch, and nobody can have both. It is not public: only the one who says it and the people who vouch for them see it, as a red **Distrusted** label (`.distrust-tag`) after the name on profiles, push requests and advisories, and as a red icon after the owner in the bar of a repo. Hovering names who said it; the Vouches tab lists them. The person is not told, no number is shown anywhere, and it changes nothing about what they may do or their checkmark. That way, a crowd of new accounts cannot shame anyone.
 - **Editing** is the first section of the account settings. Links are four separate boxes.
 - **Links** to a person on a known site show its logo in the text colour and their name there. Other links show a link icon and the address without `https://`, `www.` and anything after `?`. Logos are in `internal/httpd/ui/logos.go`, from Simple Icons (CC0).

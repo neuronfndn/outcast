@@ -122,6 +122,35 @@ type CastBookmark struct {
 	CreatedAt   int64
 }
 
+type CastFollow struct {
+	UserID    string
+	Host      string
+	Owner     string
+	Name      string
+	CreatedAt int64
+}
+
+type CastNews struct {
+	Host   string
+	Kind   string
+	Actor  string
+	Avatar string
+	Type   string
+	Repo   string
+	Number int64
+	Title  string
+	Tag    string
+	N      int64
+	At     int64
+}
+
+type CastPeer struct {
+	Host   string
+	Key    []byte
+	NewKey []byte
+	NewsAt int64
+}
+
 type CastPerson struct {
 	Host     string
 	Username string
@@ -136,6 +165,17 @@ type CastRepo struct {
 	Description string
 	CreatedAt   int64
 	PushedAt    *int64
+}
+
+type CastVouch struct {
+	UserID    string
+	Host      string
+	Username  string
+	Valid     int64
+	ChangedAt int64
+	NextAt    *int64
+	Tries     int64
+	Refused   int64
 }
 
 type Ceremony struct {
@@ -220,6 +260,22 @@ type Fill struct {
 	CreatedAt int64
 }
 
+type Follow struct {
+	UserID    string
+	ByID      string
+	CreatedAt int64
+}
+
+type GuestVouch struct {
+	UserID    string
+	Host      string
+	ByName    string
+	Valid     int64
+	ChangedAt int64
+	ArrivedAt int64
+	Hidden    int64
+}
+
 type HiddenComment struct {
 	RepoID    string
 	CommentID string
@@ -249,6 +305,11 @@ type Inbox struct {
 
 type InboxMail struct {
 	UserID string
+}
+
+type Interest struct {
+	UserID string
+	ByID   string
 }
 
 type Invite struct {

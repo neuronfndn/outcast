@@ -1,6 +1,7 @@
 package httpd
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"net/url"
@@ -82,6 +83,11 @@ func (s *Server) profilePage(c *reqCtx) error {
 		}
 	case q.Get("tab") == "vouches":
 		tab = "vouches"
+		if c.sess != nil {
+			if p.Guests, err = s.Casts.Guests(c.ctx(), c.sess.User.ID, p.ID, p.Mine); err != nil {
+				return err
+			}
+		}
 	case q.Get("edit") == "showcase" && p.Mine && p.BotOf == "":
 		tab = "edit"
 		if add, err = s.Profiles.Choices(c.ctx(), p); err != nil {
@@ -112,8 +118,58 @@ func (s *Server) showcaseChange(c *reqCtx, m mine) error {
 }
 
 func (s *Server) vouch(c *reqCtx) error {
-	name := c.r.PathValue("name")
-	return c.then(s.Profiles.SetVouch(c.ctx(), c.sess.User.ID, name, c.r.PostFormValue("on") == "1"), "/"+url.PathEscape(name)+"?tab=vouches")
+	name, on := c.r.PathValue("name"), c.r.PostFormValue("on") == "1"
+	set := s.Profiles.SetVouch
+	if elsewhere(name) {
+		set = s.Casts.SetVouch
+	}
+	return c.then(set(c.ctx(), c.sess.User.ID, name, on), "/"+url.PathEscape(name)+"?tab=vouches")
+}
+
+func (s *Server) follow(c *reqCtx) error {
+	name, on := c.r.PathValue("name"), c.r.PostFormValue("on") == "1"
+	if elsewhere(name) {
+		return c.then(s.Casts.SetFollow(c.ctx(), c.sess.User.ID, name, "", on), refererPath(c.r))
+	}
+	return c.then(s.Profiles.SetFollow(c.ctx(), c.sess.User.ID, name, on), refererPath(c.r))
+}
+
+// following lists whom and what the user follows, here and elsewhere.
+func (s *Server) following(c *reqCtx) error {
+	here, err := s.Profiles.Following(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	there, err := s.Casts.Follows(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	var list []ui.Followed
+	for _, f := range here {
+		list = append(list, ui.Followed{Name: f.Username, Avatar: f.Avatar, Org: f.Kind == "org", At: f.CreatedAt})
+	}
+	for _, f := range there {
+		x := ui.Followed{Name: f.Owner + "@" + f.Host, At: f.CreatedAt}
+		if f.Name != "" {
+			x.Name, x.Repo = x.Name+"/"+f.Name, true
+		}
+		list = append(list, x)
+	}
+	slices.SortStableFunc(list, func(a, b ui.Followed) int { return cmp.Compare(b.At, a.At) })
+	return s.render(c, "Following", ui.Following(list))
+}
+
+// guestVouch hides what someone on another Cast said about the user, or an
+// organization of theirs.
+func (s *Server) guestVouch(c *reqCtx) error {
+	p, err := s.Profiles.Find(c.ctx(), c.actor(), c.r.PathValue("name"))
+	if err != nil {
+		return err
+	}
+	if !p.Mine {
+		return fail.ErrNotFound
+	}
+	return c.then(s.Casts.HideGuest(c.ctx(), p.ID, c.r.PostFormValue("by"), c.r.PostFormValue("hide") == "1"), "/"+p.Username+"?tab=vouches")
 }
 
 func (s *Server) distrust(c *reqCtx) error {
