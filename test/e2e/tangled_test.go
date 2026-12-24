@@ -287,6 +287,11 @@ func TestTangled(t *testing.T) {
 		t.Error("search engines may list it")
 	}
 
+	for _, p := range []page{who, found, amy.get(kelp)} {
+		p.want(t, 200, `<span class="origin" title="On Tangled">`, "<span>Tangled</span>")
+		lacks(t, "the text of "+p.path, p, "@tangled<", "@tangled/kelp<", ">@tangled")
+	}
+	amy.get(kelp).want(t, 200, "<title>sam.reef.net/kelp on Tangled")
 	home := amy.get(kelp).want(t, 200, "Move the forest", `href="`+kelp+`/tree/main/src/main.go"`, "https://tangled.org/sam.reef.net/kelp", "git@tangled.org:sam.reef.net/kelp", "Star on Tangled")
 	lacks(t, "the repo", home, "<script>alert", `/watch"`, `/fork"`, `/follow"`, "/pulls", "/releases", "/stacks")
 	amy.get(kelp+"/tree/main/src/main.go").want(t, 200, "func main")

@@ -8,6 +8,7 @@ admin panel of Casts that can update to it.
 - Tangled: open its people and public repos from your own Cast. Paste a link or a handle such as `@sam.example.com` in the search, or choose Tangled beside Repos and People to search it for words. Those words then go to Tangled.
 - Follow, star and vouch on Tangled with the account you linked. These are real and public there. Your provider asks once to allow exactly these three, never posts, and you can take it back in your settings. Linking alone still gives the Cast no access.
 - Admins switch Tangled on or off under Other Casts. It is on where any Cast may be opened, and off otherwise.
+- People and repos from elsewhere show their short name with a badge that says where they are from: Tangled, or the address of the other Cast.
 - After restoring a backup, people have to allow this once more, because backups leave out the key that opens the stored access.
 
 ## 0.1.2

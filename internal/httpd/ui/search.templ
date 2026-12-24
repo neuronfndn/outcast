@@ -108,7 +108,8 @@ templ Search(v SearchView) {
 					<li>
 						@avatar(u.Username, "", u.Kind == "org")
 						<div>
-							<strong><a href={ templ.URL(profileURL(u.Username + "@" + u.Host)) }>{ u.Username }{ "@" + u.Host }</a></strong>
+							<strong><a href={ templ.URL(profileURL(u.Username + "@" + u.Host)) }>{ u.Username }</a></strong>
+							@from(u.Username + "@" + u.Host)
 							<small>{ u.Bio }</small>
 						</div>
 						if u.Kind == "org" {
@@ -150,7 +151,10 @@ templ tangledFound(v SearchView) {
 			for _, name := range v.There {
 				<li>
 					@avatar(name, "", false)
-					<div><strong><a href={ templ.URL(profileURL(name)) }>{ name }</a></strong></div>
+					<div>
+						<strong><a href={ templ.URL(profileURL(name)) }>{ shortName(name) }</a></strong>
+						@from(name)
+					</div>
 				</li>
 			}
 		</ul>

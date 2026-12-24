@@ -222,7 +222,7 @@ func sourceName(v *pull.View) string {
 }
 
 func pullLine(p pull.Listed) string {
-	s := "#" + num(p.Number) + " by " + orDeleted(p.AuthorName) + ", from " + p.Source + fromFork(p.SourceRepo)
+	s := "#" + num(p.Number) + " by " + shortName(orDeleted(p.AuthorName)) + ", from " + p.Source + fromFork(p.SourceRepo)
 	if p.State != pull.Open {
 		s += ", " + p.State
 	}

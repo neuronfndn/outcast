@@ -95,7 +95,7 @@ func (s *Server) castProfile(c *reqCtx) error {
 	if t := c.r.URL.Query().Get("tab"); t == "repos" || t == "vouches" && p.Kind != "bot" {
 		tab = t
 	}
-	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component {
+	return s.write(c, http.StatusOK, ui.Plain(p.Username), func(pg ui.Page) templ.Component {
 		return ui.ProfileShell(pg, p, tab, profile.Choices{})
 	})
 }
@@ -107,9 +107,9 @@ func (s *Server) castFiles(c *reqCtx, r *casts.Repo) error {
 	}
 	nav := ui.RepoNav{Tab: ui.TabCode}
 	if v.Branch.Name == "" {
-		return s.renderCast(c, r, nav, r.Path(), ui.RepoEmpty(r.Repo, ui.CloneURLs{}))
+		return s.renderCast(c, r, nav, ui.Plain(r.Path()), ui.RepoEmpty(r.Repo, ui.CloneURLs{}))
 	}
-	title := r.Path()
+	title := ui.Plain(r.Path())
 	if v.Path != "" {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
 	}
@@ -139,7 +139,7 @@ func (s *Server) castCommits(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, r.Path()+" commits", ui.RepoCommits(r.Repo, l))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, "Commits · "+ui.Plain(r.Path()), ui.RepoCommits(r.Repo, l))
 }
 
 func (s *Server) castCommit(c *reqCtx, r *casts.Repo) error {
@@ -148,7 +148,7 @@ func (s *Server) castCommit(c *reqCtx, r *casts.Repo) error {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, x.Subject()+" · "+r.Path(), ui.RepoCommit(r.Repo, x, nil, checks))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, x.Subject()+" · "+ui.Plain(r.Path()), ui.RepoCommit(r.Repo, x, nil, checks))
 }
 
 func (s *Server) castBranches(c *reqCtx, r *casts.Repo) error {
@@ -167,7 +167,7 @@ func (s *Server) castBranches(c *reqCtx, r *casts.Repo) error {
 	if more {
 		body = templ.Join(body, ui.CastMore(r.URL+"/branches", r.Cast))
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabBranches}, r.Path()+" branches", body)
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabBranches}, "Branches · "+ui.Plain(r.Path()), body)
 }
 
 func (s *Server) castPulls(c *reqCtx, r *casts.Repo) error {
@@ -181,7 +181,7 @@ func (s *Server) castPulls(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, r.Path()+" push requests", ui.PullList(ui.PullPage{Repo: r.Repo}, list, open))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, "Push requests · "+ui.Plain(r.Path()), ui.PullList(ui.PullPage{Repo: r.Repo}, list, open))
 }
 
 func (s *Server) castPull(c *reqCtx, r *casts.Repo) error {
@@ -193,7 +193,7 @@ func (s *Server) castPull(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+r.Path(), ui.CastPull(r, p))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+ui.Plain(r.Path()), ui.CastPull(r, p))
 }
 
 func (s *Server) castPullFiles(c *reqCtx, r *casts.Repo) error {
@@ -210,7 +210,7 @@ func (s *Server) castPullFiles(c *reqCtx, r *casts.Repo) error {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+r.Path(), ui.CastPullFiles(r, p, files, tooLarge))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+ui.Plain(r.Path()), ui.CastPullFiles(r, p, files, tooLarge))
 }
 
 func (s *Server) castReleases(c *reqCtx, r *casts.Repo) error {
@@ -218,7 +218,7 @@ func (s *Server) castReleases(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, r.Path()+" releases", ui.CastReleases(r, list))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, "Releases · "+ui.Plain(r.Path()), ui.CastReleases(r, list))
 }
 
 func (s *Server) castRelease(c *reqCtx, r *casts.Repo) error {
@@ -230,7 +230,7 @@ func (s *Server) castRelease(c *reqCtx, r *casts.Repo) error {
 	if i < 0 {
 		return fail.ErrNotFound
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, list[i].Tag+" · "+r.Path(), ui.CastRelease(r, &list[i]))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, list[i].Tag+" · "+ui.Plain(r.Path()), ui.CastRelease(r, &list[i]))
 }
 
 // castBookmark can also take back one of a repo or Cast that is gone.

@@ -169,7 +169,10 @@ templ Home(p Page, h HomeView) {
 						@icon("bookmark")
 					</span>
 					for _, r := range h.Bookmarks {
-						<a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }><small>{ r.Owner }/</small>{ r.Repo.Name }</a>
+						<a href={ templ.URL("/" + r.Owner + "/" + r.Repo.Name) }>
+							<small>{ shortName(r.Owner) }/</small>{ r.Repo.Name }
+							@from(r.Owner)
+						</a>
 					}
 					<a class="all" href="/-/bookmarks">All bookmarks</a>
 				</nav>
@@ -322,7 +325,8 @@ templ entry(e home.Entry) {
 			<div class="event">
 				@avatar(e.Actor, e.Avatar, e.Org)
 				<div class="line">
-					<strong><a href={ templ.URL("/" + e.Actor) }>{ e.Actor }</a></strong>
+					<strong><a href={ templ.URL("/" + e.Actor) }>{ shortName(e.Actor) }</a></strong>
+					@from(e.Actor)
 					if e.Bot {
 						@checkmark(badge.Bot)
 					}
@@ -333,7 +337,10 @@ templ entry(e home.Entry) {
 						} else if e.N == 1 && e.Title != "" {
 							<a href={ templ.URL(entryURL(e)) }>{ e.Title }</a>{ " in " }
 						}
-						<a href={ templ.URL("/" + e.Repo) }>{ e.Repo }</a>
+						<a href={ templ.URL("/" + e.Repo) }>{ shortName(e.Repo) }</a>
+						if !samePlace(e.Actor, e.Repo) {
+							@from(e.Repo)
+						}
 					</span>
 					if e.Private {
 						<span class="private" title="Private">

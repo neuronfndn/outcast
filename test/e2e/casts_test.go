@@ -57,6 +57,14 @@ func TestOtherCasts(t *testing.T) {
 
 	home := amy.get(kelp).want(t, 200, "Plant kelp", `href="`+kelp+`/tree/main/src/main.go"`, "Open on "+b.host(), "tide", b.url+"/sam/kelp.git", `aria-label="Bookmark"`)
 	lacks(t, "the repo page", home, "<script>alert", `/watch"`, `/fork"`, "/stacks", "/security")
+	named := func(p page) {
+		t.Helper()
+		p.want(t, 200, `<span class="origin" title="On `+b.host()+`">`, "<title>")
+		lacks(t, "the text of "+p.path, p, ">sam@", " sam@", b.host()+"/kelp</")
+	}
+	named(home)
+	named(amy.get(at))
+	named(amy.get(kelp + "/pulls/1"))
 	if home.header.Get("X-Robots-Tag") != "noindex" {
 		t.Error("search engines may list it")
 	}
@@ -66,7 +74,7 @@ func TestOtherCasts(t *testing.T) {
 	amy.get(kelp+"/commits/tide").want(t, 200, "Add a tide", "Plant kelp")
 	amy.get(kelp+"/commit/"+oid).want(t, 200, "Add a tide", "src/tide.go", "package main // tide")
 	amy.get(kelp+"/branches").want(t, 200, "tide", "default")
-	amy.get(kelp+"/pulls").want(t, 200, "Tides", "by sam@"+b.host())
+	amy.get(kelp+"/pulls").want(t, 200, "Tides", "by sam,")
 	amy.get(kelp+"/pulls/1").want(t, 200, "<strong>moves</strong>", "Looks wet", "Take part on")
 	amy.get(kelp+"/pulls/1/files").want(t, 200, "src/tide.go")
 	amy.get(kelp+"/releases").want(t, 200, "No releases yet")

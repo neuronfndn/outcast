@@ -92,7 +92,7 @@ func (s *Server) tangledProfile(c *reqCtx) error {
 	if t := c.r.URL.Query().Get("tab"); t == "repos" || t == "vouches" {
 		tab = t
 	}
-	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component {
+	return s.write(c, http.StatusOK, ui.Plain(p.Username), func(pg ui.Page) templ.Component {
 		return ui.ProfileShell(pg, p, tab, profile.Choices{})
 	})
 }
@@ -104,9 +104,9 @@ func (s *Server) tangledFiles(c *reqCtx, r *tangled.Repo) error {
 	}
 	nav := ui.RepoNav{Tab: ui.TabCode}
 	if v.Branch.Name == "" {
-		return s.renderTangled(c, r, nav, r.Path(), ui.RepoEmpty(r.Repo, ui.CloneURLs{}))
+		return s.renderTangled(c, r, nav, ui.Plain(r.Path()), ui.RepoEmpty(r.Repo, ui.CloneURLs{}))
 	}
-	title := r.Path()
+	title := ui.Plain(r.Path())
 	if v.Path != "" {
 		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
 	}
@@ -138,7 +138,7 @@ func (s *Server) tangledCommits(c *reqCtx, r *tangled.Repo) error {
 	if more {
 		body = templ.Join(body, ui.CastMore(r.URL+"/commits/"+url.PathEscape(l.Branch.Name), r.Cast))
 	}
-	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, r.Path()+" commits", body)
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, "Commits · "+ui.Plain(r.Path()), body)
 }
 
 func (s *Server) tangledCommit(c *reqCtx, r *tangled.Repo) error {
@@ -147,7 +147,7 @@ func (s *Server) tangledCommit(c *reqCtx, r *tangled.Repo) error {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, x.Subject()+" · "+r.Path(), ui.RepoCommit(r.Repo, x, nil, nil))
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, x.Subject()+" · "+ui.Plain(r.Path()), ui.RepoCommit(r.Repo, x, nil, nil))
 }
 
 func (s *Server) tangledBranches(c *reqCtx, r *tangled.Repo) error {
@@ -163,7 +163,7 @@ func (s *Server) tangledBranches(c *reqCtx, r *tangled.Repo) error {
 	if total > len(rows) {
 		body = templ.Join(body, ui.CastMore(r.URL+"/branches", r.Cast))
 	}
-	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabBranches}, r.Path()+" branches", body)
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabBranches}, "Branches · "+ui.Plain(r.Path()), body)
 }
 
 // tangledStars are the repos that the user starred there.

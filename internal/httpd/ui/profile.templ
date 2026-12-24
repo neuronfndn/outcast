@@ -6,7 +6,6 @@ import (
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/tangled"
 	"strconv"
-	"strings"
 )
 
 // ProfileShell shows a tab of a profile: "" for the overview, "repos", "vouches", or
@@ -15,7 +14,10 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 	@shell(p, false) {
 			<header class="bar">
 				@homeLink(p)
-				<span class="repo-name"><a href={ templ.URL(profileURL(who.Username)) }>{ who.Username }</a></span>
+				<span class="repo-name">
+					<a href={ templ.URL(profileURL(who.Username)) }>{ shortName(who.Username) }</a>
+					@from(who.Username)
+				</span>
 				<nav class="tabs" aria-label="Profile">
 					<a
 						href={ templ.URL(profileURL(who.Username)) }
@@ -68,21 +70,13 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 	}
 }
 
-// longName breaks a name from elsewhere before its host, if it has to.
-templ longName(name string) {
-	if who, host, ok := strings.Cut(name, "@"); ok {
-		<span>{ who }<wbr/>{ "@" + host }</span>
-	} else {
-		{ name }
-	}
-}
-
 templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 	<header class="person">
 		@avatar(p.Username, p.Avatar, p.Org)
 		<div class="person-text">
 			<h1 class="h2">
-				@longName(p.Username)
+				{ shortName(p.Username) }
+				@from(p.Username)
 				@checkmark(p.Badge)
 				@affiliation(p.At)
 				@distrustTag(p.Username, p.Distrust)
@@ -216,7 +210,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				</div>
 			} else {
 				<div class="nothing">
-					<p>{ p.Username } has no repos you can see.</p>
+					<p>{ shortName(p.Username) } has no repos you can see.</p>
 				</div>
 			}
 		</section>
@@ -269,7 +263,7 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 			@icon("shield")
 			if p.Vouches == 0 {
 				if p.Cast != "" {
-					<p>Nobody here vouches for { p.Username } yet.</p>
+					<p>Nobody here vouches for { shortName(p.Username) } yet.</p>
 				} else {
 					<p>Nobody vouches for { p.Username } yet.</p>
 				}
@@ -292,7 +286,8 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 					<li>
 						@avatar(g.ByName, "", false)
 						<div>
-							<strong><a href={ templ.URL(profileURL(g.ByName + "@" + g.Host)) }>{ g.ByName }{ "@" + g.Host }</a></strong>
+							<strong><a href={ templ.URL(profileURL(g.ByName + "@" + g.Host)) }>{ g.ByName }</a></strong>
+							@from(g.ByName + "@" + g.Host)
 							<small>
 								if g.Close {
 									You vouch for them.
@@ -308,12 +303,12 @@ templ profileVouches(p *profile.Profile, signedIn bool) {
 							<form method="post" action={ templ.URL("/-/guest-vouch/" + p.Username) }>
 								<input type="hidden" name="by" value={ g.ByName + "@" + g.Host }/>
 								if g.Hidden == 1 {
-									<button class="btn-flat" name="hide" value="0" aria-label={ "Show the vouch of " + g.ByName + "@" + g.Host }>
+									<button class="btn-flat" name="hide" value="0" aria-label={ "Show the vouch of " + Plain(g.ByName+"@"+g.Host) }>
 										@icon("eye")
 										Show
 									</button>
 								} else {
-									<button class="btn-flat" name="hide" value="1" aria-label={ "Hide the vouch of " + g.ByName + "@" + g.Host }>
+									<button class="btn-flat" name="hide" value="1" aria-label={ "Hide the vouch of " + Plain(g.ByName+"@"+g.Host) }>
 										@icon("close")
 										Hide
 									</button>
@@ -416,7 +411,7 @@ templ trustButtons(p *profile.Profile) {
 			}
 		</button>
 		if p.Vouched {
-			@dialog("vouch", "You vouch for "+p.Username) {
+			@dialog("vouch", "You vouch for "+Plain(p.Username)) {
 				if p.Refused {
 					<p>It only shows here, because { p.Cast } did not accept it.</p>
 				}
@@ -427,7 +422,7 @@ templ trustButtons(p *profile.Profile) {
 				</form>
 			}
 		} else {
-			@dialog("vouch", "Vouch for "+p.Username+"?") {
+			@dialog("vouch", "Vouch for "+Plain(p.Username)+"?") {
 				if p.Cast == tangled.Label {
 					<p>Do this for people you know and trust. Everyone can see it on Tangled, and people here see it on this page.</p>
 				} else if p.Cast != "" {
@@ -531,7 +526,7 @@ templ profileRepos(p *profile.Profile) {
 			if p.Mine {
 				<p>There are no repos here yet.</p>
 			} else {
-				<p>{ p.Username } has no repos you can see.</p>
+				<p>{ shortName(p.Username) } has no repos you can see.</p>
 			}
 		</div>
 	} else {

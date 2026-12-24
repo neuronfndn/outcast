@@ -206,13 +206,13 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 
 ### Other Casts
 
-- **Repos and people from other Casts** use the same pages as local ones, at `/sam@cast.example.com/kelp`. The name with its host is the only label they get. What cannot be done from here is left out instead of greyed out: Fork, Stacks, Security, Watch, Report, Distrust, Blame. Where local repos have Watch, they have Follow, because their news goes to the home page and not to the inbox.
+- **Repos and people from other Casts** use the same pages as local ones, at `/sam@cast.example.com/kelp`. After the short name comes a small badge with the star and the host, so that nobody passes for a person here. Chips on the home page have only the star. Where no badge fits, as in titles and labels, it is “sam on cast.example.com”. Addresses and forms keep the full name. What cannot be done from here is left out instead of greyed out: Fork, Stacks, Security, Watch, Report, Distrust, Blame. Where local repos have Watch, they have Follow, because their news goes to the home page and not to the inbox.
 - **The globe button** in the bar opens the same thing on its own Cast. On phones it is only the icon.
 - **In lists** they stand among local ones, not in a section of their own. Vouches are the exception: "From other Casts" comes below the local ones and is not in the number, since anyone can run a Cast full of invented people. The person can hide each one.
 
 ### Tangled
 
-- **The same pages again**, at `/sam.example.com@tangled/kelp`. The end of the name is the label. A repo has only Code and Branches; what Outcast cannot show has a link to Tangled.
+- **The same pages again**, at `/sam.example.com@tangled/kelp`. The badge has the sheep of Tangled and the word Tangled, and the name is only the handle. A repo has only Code and Branches; what Outcast cannot show has a link to Tangled.
 - **A star instead of the bookmark**, filled when it is yours. A bookmark is private and a star is public, so they never share an icon. Starred repos stand among the bookmarks.
 - **Asking late:** Follow, Vouch and the star are there from the start. Without permission they lead to `/-/connect`, and Done leads back to where the person was.
 - **Public things say so**, in the dialog for a vouch and in the hint of the other buttons.

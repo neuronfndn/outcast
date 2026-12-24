@@ -416,6 +416,15 @@ img.avatar { object-fit: cover; }
 .repo-card > p { grid-area: text; margin: 0; font-size: 15px; line-height: 1.45; }
 .repo-card .repo-facts { grid-area: facts; margin: 6px 0 0; }
 .dot { width: 10px; height: 10px; }
+.origin { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-left: 2px; padding: 0 8px 0 6px; border-radius: var(--r-pill); background: light-dark(#e4eefc, #1b2c44); color: light-dark(#174c8f, #a9ccfa); font-size: 12px; font-weight: 500; line-height: 20px; letter-spacing: 0; vertical-align: 1px; white-space: nowrap; }
+.origin svg { flex: none; width: 13px; height: 13px; fill: currentColor; }
+.origin svg[viewBox="0 0 127 78"] { width: 17px; height: 11px; }
+.origin span { overflow: hidden; text-overflow: ellipsis; }
+.person h1 .origin { margin-left: 4px; padding: 0 11px 0 8px; font-size: 14px; line-height: 26px; vertical-align: .3em; }
+.person h1 .origin svg { width: 16px; height: 16px; }
+.repo-name .origin { flex: none; margin: 0; }
+.active .origin { margin: 0 0 0 5px; padding: 0; background: none; }
+.active .origin > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .checkmark { display: inline-block; margin-left: .25em; color: var(--on-surface); line-height: 0; vertical-align: -.12em; white-space: nowrap; }
 .checkmark svg { width: 1.1em; height: 1.1em; min-width: 16px; min-height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .checkmark .tick { stroke-width: 2.2; }

@@ -30,7 +30,8 @@ func (r RepoRow) facts() string {
 templ repoRow(r RepoRow) {
 	@icon("repo")
 	<div>
-		<strong><a href={ templ.URL(r.path()) }>{ r.path()[1:] }</a></strong>
+		<strong><a href={ templ.URL(r.path()) }>{ shortName(r.path()[1:]) }</a></strong>
+		@from(r.Owner)
 		if r.Repo.Description != "" {
 			<small>{ r.Repo.Description }</small>
 		}
@@ -60,7 +61,8 @@ templ someone(name string) {
 	if name == "" {
 		<span class="name">deleted user</span>
 	} else {
-		<a class="name" href={ templ.URL(profileURL(name)) }>{ name }</a>
+		<a class="name" href={ templ.URL(profileURL(name)) }>{ shortName(name) }</a>
+		@from(name)
 	}
 }
 
@@ -98,7 +100,7 @@ templ castPullHead(r *casts.Repo, p *casts.Pull, files bool) {
 
 func castSource(p *casts.Pull) string {
 	if p.Fork != "" {
-		return p.Fork + ":" + p.Source
+		return shortName(p.Fork) + ":" + p.Source
 	}
 	return p.Source
 }
@@ -312,11 +314,11 @@ type Followed struct {
 
 templ Following(list []Followed) {
 	<p class="caption">
-		What they do shows up on your home page. Nobody else sees whom you follow
 		if site(ctx).OnTangled() {
-			, except on Tangled
+			What they do shows up on your home page. Nobody else sees whom you follow, except on Tangled.
+		} else {
+			What they do shows up on your home page. Nobody else sees whom you follow.
 		}
-		.
 	</p>
 	if len(list) == 0 {
 		<div class="nothing"><p>Nobody yet. The follow button is on every profile, and on repos of other Casts.</p></div>
@@ -326,14 +328,15 @@ templ Following(list []Followed) {
 				<li>
 					@avatar(f.Name, f.Avatar, f.Org)
 					<div>
-						<strong><a href={ templ.URL("/" + f.Name) }>{ f.Name }</a></strong>
+						<strong><a href={ templ.URL("/" + f.Name) }>{ shortName(f.Name) }</a></strong>
+						@from(f.Name)
 						<small>
 							Since
 							@when(f.At)
 						</small>
 					</div>
 					<form method="post" action={ unfollowURL(f) }>
-						<button class="btn-flat" aria-label={ "Stop following " + f.Name }>
+						<button class="btn-flat" aria-label={ "Stop following " + Plain(f.Name) }>
 							@icon("close")
 							Unfollow
 						</button>
