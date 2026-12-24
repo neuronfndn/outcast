@@ -333,6 +333,9 @@ func (s *Service) prune(ctx context.Context) error {
 		if err := q.PruneGuestVouches(ctx, now.Add(-24*time.Hour).Unix()); err != nil {
 			return err
 		}
+		if err := q.PruneCastThreads(ctx, now.Add(-oldThread).Unix()); err != nil {
+			return err
+		}
 		return q.PrunePeers(ctx)
 	})
 }

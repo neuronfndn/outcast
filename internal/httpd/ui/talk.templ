@@ -25,17 +25,13 @@ templ person(p pull.Person) {
 		@checkmark(p.Badge)
 		@affiliation(p.At)
 		if p.From != "" {
-			<small class="from" title={ strangerTitle(p) }>from { p.From }</small>
+			@from("@" + p.From)
+			if !p.Sure {
+				<small class="from" title={ p.From + " could not be asked when the repo came here." }>not confirmed</small>
+			}
 		}
 		@distrustTag(p.Name, p.Distrust)
 	</span>
-}
-
-func strangerTitle(p pull.Person) string {
-	if p.Sure {
-		return p.From + " confirmed this when the repo came here."
-	}
-	return "Not confirmed: " + p.From + " could not be asked when the repo came here."
 }
 
 // event is something that happened, on one line between the posts.

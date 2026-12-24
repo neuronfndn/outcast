@@ -163,7 +163,7 @@ func TestOutport(t *testing.T) {
 		t.Errorf("branches differ:\n%s\n\n%s", a, b)
 	}
 	const landed = "/mel/kelp/pulls"
-	p := mel.get(landed+"/2").want(t, 200, "Second change", "What about @amy and @root?", "My own words", "from "+f.Host(), "Not confirmed", "This was taken down")
+	p := mel.get(landed+"/2").want(t, 200, "Second change", "What about @amy and @root?", "My own words", `title="On `+f.Host()+`"`, ">not confirmed<", "This was taken down")
 	lacks(t, "landed push request", p, "Something awful", `href="/amy"`, `href="/root"`, `href="/bob"`)
 	mel.get(landed+"/1").want(t, 200, "First change", "Merged")
 	if got := c.row("SELECT COUNT(*) FROM pull_people WHERE user_id IN (?, ?)", root.userID("bob"), root.userID("amy")); got != "0" {
@@ -206,7 +206,7 @@ func TestOutport(t *testing.T) {
 	amy.uploadPod(file).want(t, 200, "amy from")
 	amy.land(nil, [4]string{kelpAt, "", "kelp2", "private"}).want(t, 200)
 	amy.filled("amy/kelp2")
-	amy.get("/amy/kelp2/pulls/2").want(t, 200, "confirmed this when the repo came here")
+	amy.get("/amy/kelp2/pulls/2").want(t, 200, `title="On `)
 	_, key, _ := ed25519.GenerateKey(nil)
 	var fake bytes.Buffer
 	if err := pod.NewWriter(&fake).Close(&pod.Pod{Cast: old.url, User: pod.User{Name: "bob"}}, key); err != nil {
@@ -360,7 +360,7 @@ func TestHostilePods(t *testing.T) {
 	if p := amy.get("/amy/r0").want(t, 200); strings.Contains(p.body, "This did not work") {
 		t.Fatalf("the good repo did not come in:\n%s", regexp.MustCompile(`(?s)<main.*</main>`).FindString(p.body))
 	}
-	page := amy.get("/amy/r0/pulls/1").want(t, 200, "Pull 1", "root", "someone", "from cast.invalid")
+	page := amy.get("/amy/r0/pulls/1").want(t, 200, "Pull 1", "root", "someone", `title="On cast.invalid"`)
 	lacks(t, "push request", page, "admin&#34;", "<b>")
 	if got := c.row("SELECT group_concat(number) FROM (SELECT number FROM pulls WHERE repo_id = ? ORDER BY number)", repoID(t, c, "r0")); got != "1,16" {
 		t.Errorf("push requests %s came in", got)

@@ -3,10 +3,12 @@ package httpd
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/neuronfndn/outcast/internal/admin"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -49,13 +51,17 @@ func (s *Server) reportComment(c *reqCtx, r *repo.Repo, n int64) error {
 	if it == nil {
 		return fail.ErrNotFound
 	}
-	u, err := s.Accounts.AdminUser(c.ctx(), it.Actor)
-	if err != nil {
+	subject, who := it.Actor, ""
+	if name, host, ok := pull.GuestOf(it.Actor); ok {
+		who = name + "@" + host
+	} else if u, err := s.Accounts.AdminUser(c.ctx(), it.Actor); err != nil {
 		return err // whoever deleted their account cannot be dealt with
+	} else {
+		who = u.Username
 	}
 	back := pullURL(r, n)
-	return s.report(c, admin.Report{Kind: "comment", Target: it.ID, RepoID: r.ID, Subject: u.ID,
-		Label: "a comment by " + u.Username + " in " + r.Path() + " #" + strconv.FormatInt(n, 10), URL: back + "#c-" + it.ID, Excerpt: it.Body}, back)
+	return s.report(c, admin.Report{Kind: "comment", Target: it.ID, RepoID: r.ID, Subject: subject,
+		Label: "a comment by " + who + " in " + r.Path() + " #" + strconv.FormatInt(n, 10), URL: back + "#c-" + it.ID, Excerpt: it.Body}, back)
 }
 
 func (s *Server) adminReports(c *reqCtx) error {
@@ -84,7 +90,7 @@ func (s *Server) adminReportAction(c *reqCtx) error {
 		outcome = "hidden"
 	case action == "disable" && r.Kind == "repo":
 		outcome, err = "disabled", s.Repos.SetDisabled(c.ctx(), c.sess, r.Target, true)
-	case action == "suspend":
+	case action == "suspend" && !strings.HasPrefix(r.SubjectID, "~"):
 		outcome, err = "suspended", s.Accounts.SetSuspended(c.ctx(), c.sess, r.SubjectID, true)
 	default:
 		return fail.ErrNotFound

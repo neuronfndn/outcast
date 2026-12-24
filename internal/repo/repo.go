@@ -271,6 +271,16 @@ func (m *Manager) SetBotsMerge(ctx context.Context, r *Repo, on bool) error {
 	})
 }
 
+// SetGuests lets people of other Casts take part in a repo, or stops them.
+func (m *Manager) SetGuests(ctx context.Context, r *Repo, on bool) error {
+	if r.Access < Own {
+		return fail.ErrForbidden
+	}
+	return m.db.Tx(ctx, func(q *dbq.Queries) error {
+		return q.SetRepoGuests(ctx, dbq.SetRepoGuestsParams{Guests: flag(on), ID: r.ID})
+	})
+}
+
 func (m *Manager) Delete(ctx context.Context, a Actor, r *Repo) error {
 	if r.Access < Own {
 		return fail.ErrForbidden

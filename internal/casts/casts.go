@@ -28,15 +28,17 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/netsafe"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
 	"github.com/neuronfndn/outcast/internal/wire"
 )
 
 const (
-	timeout = 12 * time.Second // for all of an answer
-	fresh   = time.Minute      // how long an answer is used again
-	rest    = 20 * time.Second // for a Cast that did not answer
+	timeout  = 12 * time.Second // for all of an answer
+	patience = 90 * time.Second // when it has to do something first
+	fresh    = time.Minute      // how long an answer is used again
+	rest     = 20 * time.Second // for a Cast that did not answer
 
 	maxAnswer  = 8 << 20
 	maxPicture = 1 << 20
@@ -53,17 +55,25 @@ type Service struct {
 	settings *settings.Store
 	log      *slog.Logger
 	client   *http.Client
+	patient  *http.Client // for notes, as the other Cast may have to fetch something first
 	cache    *cache.Cache
 	self     *url.URL
 	networks []netip.Prefix
 	sign     func([]byte) []byte // with the key of this Cast
-	keys     chan struct{}       // one place for each unknown key that is asked for
+	repos    *repo.Manager
+	pulls    *pull.Service
+	keys     chan struct{} // one place for each unknown key that is asked for
 
-	wake, wakeNotes, wakeNews chan struct{}
+	wake, wakeNotes, wakeOut, wakeNews chan struct{}
 
 	mu    sync.Mutex
 	all   int
 	casts map[string]*load
+	seen  map[string]time.Time // IDs of notes that arrived lately
+	turn  map[string]int       // grows for a Cast when what it said before is out of date
+
+	guests guestLimits
+	onNews func(ctx context.Context, userID, place string, number int64)
 }
 
 // load is what goes on with a Cast right now.
@@ -74,12 +84,18 @@ type load struct {
 
 // New returns a Service for the Cast at self. Other Casts are on the public
 // internet or in one of the networks. sign uses the key of this one.
-func New(d *db.DB, st *settings.Store, log *slog.Logger, self *url.URL, networks []netip.Prefix, sign func([]byte) []byte) *Service {
-	return &Service{
+func New(d *db.DB, st *settings.Store, log *slog.Logger, self *url.URL, networks []netip.Prefix, sign func([]byte) []byte, repos *repo.Manager, pulls *pull.Service) *Service {
+	s := &Service{
+		repos: repos, pulls: pulls, seen: map[string]time.Time{}, turn: map[string]int{}, guests: newGuestLimits(),
 		db: d, settings: st, log: log, self: self, networks: networks, cache: cache.New(16 << 20), casts: map[string]*load{}, sign: sign, keys: make(chan struct{}, 2),
-		wake: make(chan struct{}, 1), wakeNotes: make(chan struct{}, 1), wakeNews: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), wakeNotes: make(chan struct{}, 1), wakeOut: make(chan struct{}, 1), wakeNews: make(chan struct{}, 1),
 		client: &http.Client{Transport: netsafe.Transport(netsafe.Within(networks), nil), CheckRedirect: netsafe.Stay, Timeout: timeout},
 	}
+	patient := *s.client
+	patient.Timeout = patience
+	s.patient = &patient
+	pulls.SetFar(s)
+	return s
 }
 
 var hostRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$`)
@@ -219,7 +235,10 @@ func (s *Service) about(ctx context.Context, host string) (*wire.Cast, error) {
 // get asks for something from the API of a Cast. What it returns can be shared
 // with others, so it must not be changed.
 func get[T any](ctx context.Context, s *Service, host, path string) (*T, error) {
-	key := fmt.Sprint(host, " ", path, " ", time.Now().Unix()/int64(fresh.Seconds()))
+	s.mu.Lock()
+	turn := s.turn[host]
+	s.mu.Unlock()
+	key := fmt.Sprint(host, " ", path, " ", turn, " ", time.Now().Unix()/int64(fresh.Seconds()))
 	return cache.Through(s.cache, key, func() (*T, int, error) {
 		data, _, err := s.fetch(ctx, host, "/-/api/v1"+path, maxAnswer)
 		if err != nil {

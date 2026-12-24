@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,10 +24,6 @@ const (
 	maxFound   = 50
 )
 
-func sortSaid(list []Said) {
-	slices.SortStableFunc(list, func(a, b Said) int { return int(a.At - b.At) })
-}
-
 // Run keeps the lists and news of other Casts up to date, and tells them who
 // vouches for their people. One that is slow holds up only its own kind of work.
 func (s *Service) Run(ctx context.Context) {
@@ -37,7 +32,7 @@ func (s *Service) Run(ctx context.Context) {
 		what string
 		wake chan struct{}
 		do   func(context.Context) error
-	}{{"index", s.wake, s.indexDue}, {"notes", s.wakeNotes, s.sendDue}, {"news", s.wakeNews, s.newsDue}, {"prune", nil, s.prune}} {
+	}{{"index", s.wake, s.indexDue}, {"notes", s.wakeNotes, s.sendDue}, {"replies", s.wakeOut, s.sendOut}, {"news", s.wakeNews, s.newsDue}, {"prune", nil, s.prune}} {
 		wg.Go(func() {
 			t := time.NewTicker(time.Minute)
 			defer t.Stop()

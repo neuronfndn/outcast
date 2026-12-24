@@ -223,6 +223,8 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.ClearCastBookmarks(ctx, userID),
 		q.ClearFollows(ctx, userID),
 		q.ClearCastFollows(ctx, userID),
+		q.ClearCastThreads(ctx, userID),
+		q.ClearGuestBlocks(ctx, userID),
 		q.ClearTangledMarks(ctx, userID),
 		q.ClearGuestVouches(ctx, userID),
 		q.RetractCastVouches(ctx, dbq.RetractCastVouchesParams{Now: &now, UserID: userID}), // the other Casts are told

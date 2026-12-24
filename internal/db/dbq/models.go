@@ -148,6 +148,13 @@ type CastFollow struct {
 	CreatedAt int64
 }
 
+type CastFork struct {
+	RepoID string
+	Host   string
+	Owner  string
+	Name   string
+}
+
 type CastNews struct {
 	Host   string
 	Kind   string
@@ -160,6 +167,14 @@ type CastNews struct {
 	Tag    string
 	N      int64
 	At     int64
+}
+
+type CastOutbox struct {
+	ID     int64
+	Host   string
+	Note   string
+	NextAt int64
+	Tries  int64
 }
 
 type CastPeer struct {
@@ -183,6 +198,23 @@ type CastRepo struct {
 	Description string
 	CreatedAt   int64
 	PushedAt    *int64
+}
+
+type CastThread struct {
+	UserID string
+	Host   string
+	Repo   string
+	Number int64
+	Mine   int64
+	ForkID string
+	Source string
+	Title  string
+	State  string
+	Muted  int64
+	What   string
+	Actor  string
+	At     int64
+	ReadAt *int64
 }
 
 type CastVouch struct {
@@ -281,6 +313,13 @@ type Fill struct {
 type Follow struct {
 	UserID    string
 	ByID      string
+	CreatedAt int64
+}
+
+type GuestBlock struct {
+	OwnerID   string
+	Host      string
+	Name      string
 	CreatedAt int64
 }
 
@@ -553,6 +592,7 @@ type Repo struct {
 	RootID           string
 	BotsMerge        int64
 	Secrets          string
+	Guests           int64
 }
 
 type RepoAccess struct {

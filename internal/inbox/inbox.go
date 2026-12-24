@@ -63,7 +63,27 @@ func (s *Service) List(ctx context.Context, userID string, everything bool) ([]I
 	if everything {
 		all = 1
 	}
-	return s.db.Read().Inbox(ctx, dbq.InboxParams{UserID: userID, Everything: all, Most: shown})
+	list, err := s.db.Read().Inbox(ctx, dbq.InboxParams{UserID: userID, Everything: all, Most: shown})
+	for i := range list {
+		if name, host, ok := pull.GuestOf(list[i].ActorID); ok {
+			list[i].Actor = name + " on " + host
+		}
+	}
+	return list, err
+}
+
+// MailFar tells someone by mail that something happened in a push request on
+// another Cast, if they want such mails. The place is host/owner/name. Nothing
+// that the other Cast wrote is in it.
+func (s *Service) MailFar(ctx context.Context, userID, place string, number int64) {
+	if !s.mail.Enabled() {
+		return
+	}
+	to, err := s.db.Read().InboxAddress(ctx, userID)
+	if err != nil {
+		return // they want none, or it is in the inbox at least
+	}
+	s.mail.Send(mail.Message{To: to, Subject: fmt.Sprintf("%s: news in push request #%d", place, number), Body: fmt.Sprintf("Something happened in a push request that you take part in.\n%s/-/inbox\n\nTo stop these mails, go to %s/-/settings#email", s.base, s.base)})
 }
 
 func (s *Service) Unread(ctx context.Context, userID string) (int64, error) {

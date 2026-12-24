@@ -299,6 +299,7 @@ type FullRepo struct {
 	Repo
 	DefaultBranch string `json:"default_branch"`
 	Access        string `json:"access"`
+	Guests        bool   `json:"guests"` // people of other Casts can take part
 	CloneHTTP     string `json:"clone_http"`
 	CloneSSH      string `json:"clone_ssh"`
 }
@@ -416,4 +417,5 @@ type FullPull struct {
 	Checks    []Check   `json:"checks"`
 	Reviews   []Review  `json:"reviews"`
 	Comments  []Comment `json:"comments"`
+	View      *PullView `json:"view,omitempty"` // only for those who ask for it
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/db/dbq"
@@ -99,9 +100,68 @@ templ visibilityField(private bool) {
 	}
 }
 
-templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule, hooks []webhook.Hook) {
+func repoSections(guests bool, list []section) []section {
+	if !guests {
+		return list
+	}
+	return slices.Insert(list, 3, section{"casts", "globe", "Other Casts"})
+}
+
+func guestName(b dbq.GuestBlock) string {
+	if b.Name == "" {
+		return "Everyone"
+	}
+	return b.Name
+}
+
+func guestFull(b dbq.GuestBlock) string {
+	if b.Name == "" {
+		return b.Host
+	}
+	return b.Name + "@" + b.Host
+}
+
+templ guestSettings(r *repo.Repo, blocks []dbq.GuestBlock) {
+	@settingsSection("casts", "Other Casts", "", "Block someone", "block-guest") {
+		<form class="group" method="post" action={ repoURL(r, "/settings/guests") } data-dirty>
+			<label class="setting-row">
+				<div>
+					<strong>People from other Casts can take part</strong>
+					<small>They can comment, review and offer changes. Their approvals never count.</small>
+				</div>
+				<input class="switch" type="checkbox" name="on" checked?={ r.Guests == 1 }/>
+			</label>
+			<div class="setting-row"><button class="btn">Save</button></div>
+		</form>
+		if len(blocks) > 0 {
+			<h3 class="group-title">Blocked from all repos of { r.Owner }</h3>
+			<ul class="group">
+				for i, b := range blocks {
+					<li class="setting-row">
+						<div>
+							<strong>{ guestName(b) }</strong>
+							@from("@" + b.Host)
+						</div>
+						@remove("unblock-"+num(int64(i)), repoURL(r, "/settings/unblock-guest"), "Remove", "Unblock "+guestFull(b)+"?", "They can take part again.") {
+							<input type="hidden" name="who" value={ guestFull(b) }/>
+						}
+					</li>
+				}
+			</ul>
+		}
+		@dialog("block-guest", "Block someone") {
+			<form method="post" action={ repoURL(r, "/settings/block-guest") }>
+				<label class="stacked">Person or Cast <input class="field" name="who" required autofocus maxlength="300" placeholder="sam@cast.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
+				<p class="caption">This is for all repos of { r.Owner }. Enter only cast.example.com to block everyone there.</p>
+				@dialogActions("block-guest", "Block", "btn-evil")
+			</form>
+		}
+	}
+}
+
+templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRule, hooks []webhook.Hook, guests bool, blocks []dbq.GuestBlock) {
 	<div class="settings">
-		@settingsNav([]section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"branches", "branch", "Protected branches"}, {"secrets", "key", "Passwords and keys"}, {"webhooks", "link", "Webhooks"}, {"danger", "trash", "Delete repo"}})
+		@settingsNav(repoSections(guests, []section{{"general", "settings", "General"}, {"collaborators", "person", "Collaborators"}, {"bots", "bot", "Bots"}, {"branches", "branch", "Protected branches"}, {"secrets", "key", "Passwords and keys"}, {"webhooks", "link", "Webhooks"}, {"danger", "trash", "Delete repo"}}))
 		<div>
 			@settingsSection("general", "General", "", "", "") {
 				<div class="group">
@@ -175,6 +235,9 @@ templ RepoSettings(r *repo.Repo, list []repo.Collaborator, rules []dbq.ReviewRul
 					</label>
 					<div class="setting-row"><button class="btn">Save</button></div>
 				</form>
+			}
+			if guests {
+				@guestSettings(r, blocks)
 			}
 			@settingsSection("branches", "Protected branches", "Nobody can push to these directly, owners included.", "Protect a branch", "add-rule") {
 				<ul class="group">

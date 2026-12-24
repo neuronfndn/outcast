@@ -26,6 +26,13 @@ func (s *Service) from(ctx context.Context, a repo.Actor, r *repo.Repo, name str
 		}
 		return "", nil
 	}
+	if _, host, ok := GuestOf(a.UserID); ok {
+		// Their Cast says that they may push to this repo there.
+		if _, at, _, ok := farRepo(sureStranger + name); !ok || at != host {
+			return "", fail.ErrNotFound
+		}
+		return sureStranger + name, nil
+	}
 	owner, short, _ := strings.Cut(name, "/")
 	src, err := s.repos.Find(ctx, a, owner, short, repo.Write)
 	if err != nil {
@@ -43,6 +50,10 @@ func (s *Service) sources(ctx context.Context, repoID, from string) (map[string]
 	if from == "" {
 		return s.branches(ctx, repoID)
 	}
+	if _, _, _, ok := farRepo(from); ok {
+		branches, _ := ctx.Value(farKey{}).(map[string]string)
+		return branches, nil
+	}
 	r, err := s.db.Read().RepoByID(ctx, from)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.State != "active" {
 		return nil, nil
@@ -59,6 +70,9 @@ func (s *Service) bring(ctx context.Context, b *batch, from, commit string) erro
 	}
 	if _, err := s.commit(ctx, b.repo.ID, commit); !errors.Is(err, repo.ErrMissing) {
 		return err
+	}
+	if _, _, _, ok := farRepo(from); ok {
+		return fail.Invalid("The fork changed at the same time. Try again.")
 	}
 	return s.repos.Bring(ctx, b.actor, from, b.repo, commit)
 }

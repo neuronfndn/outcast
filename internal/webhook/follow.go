@@ -138,7 +138,7 @@ func (s *Service) messages(ctx context.Context, e events.Event) ([]Message, erro
 	}
 	site := s.site.Repo(r, people[r.OwnerID].Name)
 	message := func(typ string) Message {
-		return Message{Type: typ, Timestamp: wire.Time(time.Now().Unix()), Data: Data{Repo: site, Actor: people[e.ActorID].Name}}
+		return Message{Type: typ, Timestamp: wire.Time(time.Now().Unix()), Data: Data{Repo: site, Actor: people[e.ActorID].Full()}}
 	}
 	switch e.Type {
 	case repo.EventPush:

@@ -555,7 +555,7 @@ func (q *Queries) PublicOrgs(ctx context.Context, limit int64) ([]PublicOrgsRow,
 
 const publicRepos = `-- name: PublicRepos :many
 
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.private = 0 AND r.state = 'active' AND r.parent_id = '' AND o.state = 'active' AND r.pushed_at IS NOT NULL
 ORDER BY r.pushed_at DESC LIMIT ?
 `
@@ -594,6 +594,7 @@ func (q *Queries) PublicRepos(ctx context.Context, limit int64) ([]PublicReposRo
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 		); err != nil {
 			return nil, err

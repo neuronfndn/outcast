@@ -76,7 +76,8 @@ templ Inbox(list []inbox.Item, all bool, now int64) {
 					<div>
 						<strong><a href={ templ.URL(inbox.URL(it)) }>{ inbox.Sentence(it) }</a></strong>
 						<small>
-							{ it.Owner }/{ it.Repo }
+							{ shortName(it.Owner) }/{ it.Repo }
+							@from(it.Owner)
 							@when(it.At)
 						</small>
 					</div>

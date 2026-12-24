@@ -20,17 +20,19 @@ import (
 // A note tells another Cast what someone here did there. The whole of it is
 // signed with the key of this Cast, which speaks for its own people only.
 type Note struct {
-	Type string `json:"type"` // vouch
+	Type string `json:"type"` // vouch, pull or news
 	From string `json:"from"` // host of the Cast that sends it
 	To   string `json:"to"`   // host of the Cast that it is for
 	Sent int64  `json:"sent"`
 
-	By  string `json:"by"`  // username there
-	For string `json:"for"` // username here
-	On  bool   `json:"on"`  // or it is taken back
+	By  string `json:"by"`            // username there
+	For string `json:"for,omitempty"` // username here
+	On  bool   `json:"on,omitempty"`  // or it is taken back
 	// Changed grows with every change, so that the newest note counts, no
 	// matter in which order they arrive.
-	Changed int64 `json:"changed"`
+	Changed int64 `json:"changed,omitempty"`
+
+	*PullNote // of the other types
 }
 
 const (
@@ -56,12 +58,28 @@ var (
 )
 
 // Receive checks a note from another Cast and does what it says.
-func (s *Service) Receive(ctx context.Context, body, sig []byte) error {
+func (s *Service) Receive(ctx context.Context, body, sig []byte) (Answer, error) {
+	var n Note
+	if err := s.check(ctx, body, sig, &n); err != nil {
+		return Answer{}, err
+	}
+	switch {
+	case n.Type == "vouch":
+		return Answer{}, s.takeVouch(ctx, n)
+	case n.PullNote == nil || !idRE.MatchString(n.ID):
+	case n.Type == "pull":
+		return s.takeAct(ctx, n)
+	case n.Type == "news":
+		return Answer{}, s.takeNews(ctx, n)
+	}
+	return Answer{}, fail.Invalid("This Cast does not know this kind of note.")
+}
+
+func (s *Service) check(ctx context.Context, body, sig []byte, n *Note) error {
 	if !s.settings.Get().Federated() {
 		return fail.ErrNotFound
 	}
-	var n Note
-	if err := json.Unmarshal(body, &n); err != nil {
+	if err := json.Unmarshal(body, n); err != nil {
 		return fail.Invalid("This is not a note.")
 	}
 	if n.To != s.self.Host {
@@ -76,12 +94,10 @@ func (s *Service) Receive(ctx context.Context, body, sig []byte) error {
 	if err := s.allow(ctx, n.From); err != nil {
 		return fail.ErrForbidden // who is blocked does not have to know
 	}
-	if err := s.verify(ctx, n.From, body, sig); err != nil {
-		return err
-	}
-	if n.Type != "vouch" {
-		return fail.Invalid("This Cast does not know this kind of note.")
-	}
+	return s.verify(ctx, n.From, body, sig)
+}
+
+func (s *Service) takeVouch(ctx context.Context, n Note) error {
 	if account.CheckUsername(n.By) != nil || n.Changed < 0 || n.Changed > time.Now().Add(24*time.Hour).Unix() {
 		return fail.Invalid("This is not a note.")
 	}
@@ -219,36 +235,45 @@ func (s *Service) sendVouch(ctx context.Context, v dbq.DueCastVouchesRow) error 
 var errRefused = errors.New("the other Cast refused a note")
 
 func (s *Service) post(ctx context.Context, host string, n Note) error {
-	body, err := json.Marshal(n)
-	if err != nil {
-		return err
+	_, _, err := s.tell(ctx, s.client, host, n)
+	return err
+}
+
+// tell sends a note and returns the answer, also with errRefused.
+func (s *Service) tell(ctx context.Context, client *http.Client, host string, n Note) (status int, answer []byte, err error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // it would make some comments six times as long
+	if err := enc.Encode(n); err != nil {
+		return 0, nil, err
 	}
+	body := b.Bytes()
 	if err := s.begin(host); err != nil {
-		return err
+		return 0, nil, err
 	}
 	down := false
 	defer func() { s.end(host, down) }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.base(host)+NotesPath, bytes.NewReader(body))
 	if err != nil {
-		return errRefused
+		return 0, nil, errRefused
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Outcast")
 	req.Header.Set(SignatureHeader, encode(s.sign(append([]byte(noteDomain), body...))))
-	res, err := s.client.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		down = ctx.Err() == nil
-		return silent(host)
+		return 0, nil, silent(host)
 	}
 	defer res.Body.Close()
-	io.CopyN(io.Discard, res.Body, 4<<10)
+	answer, _ = io.ReadAll(io.LimitReader(res.Body, 4<<10))
 	switch c := res.StatusCode; {
 	case c >= 200 && c < 300:
-		return nil
+		return c, answer, nil
 	case c >= 400 && c < 500 && c != http.StatusTooManyRequests && c != http.StatusRequestTimeout:
-		return errRefused
+		return c, answer, errRefused
 	}
-	return silent(host)
+	return res.StatusCode, nil, silent(host)
 }
 
 // SetVouch says that someone here knows and trusts someone there, or takes it

@@ -55,13 +55,15 @@ templ ownerField(owners []string, owner string) {
 }
 
 templ RepoFork(r *repo.Repo, owners []string) {
-	<h2 class="h3">Fork { r.Path() }</h2>
+	<h2 class="h3">Fork { Plain(r.Path()) }</h2>
 	<p>A fork is your own copy of the branches and tags. You can change anything in it, and offer your changes back as a push request.</p>
 	<form method="post" action={ repoURL(r, "/fork") }>
 		@ownerField(owners, "")
 		<p><label class="stacked">Name <input class="field" name="name" required maxlength="100" value={ r.Name } autocapitalize="none" spellcheck="false"/></label></p>
 		if r.Private == 1 {
 			<p class="caption">The fork starts out private, because this repo is.</p>
+		} else if r.Cast != "" {
+			<p class="caption">The fork is public, so that { r.Cast } can take changes from it.</p>
 		} else {
 			@visibilityField(!site(ctx).PublicRepos)
 		}

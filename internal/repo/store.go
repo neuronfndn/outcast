@@ -72,6 +72,10 @@ type Store interface {
 	// Import fills an empty repository with the branches and tags at a public
 	// https address and returns the name of the default branch, if there is one.
 	Import(ctx context.Context, id, url string, max int64) (branch string, err error)
+	// Fetch brings the commits of one branch at an address, like Import, and
+	// returns how much arrived. Nothing refers to them until UpdateRefs. It fails
+	// with ErrTooLarge above max bytes.
+	Fetch(ctx context.Context, id, url, branch string, max int64) (int64, error)
 	// Export writes a Git bundle with every ref, also those of the server. The
 	// repo must have at least one.
 	Export(ctx context.Context, id string, w io.Writer) error

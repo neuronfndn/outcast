@@ -37,11 +37,17 @@ type filling struct {
 	kind, source string
 	parent, root string
 	size         int64 // known in advance, or 0
+	far          *Far  // the original, if that is on another Cast
 }
 
 func (f *filling) save(ctx context.Context, q *dbq.Queries, rid, actorID string) error {
 	if f.parent != "" {
 		if err := q.SetRepoParent(ctx, dbq.SetRepoParentParams{ParentID: f.parent, RootID: f.root, ID: rid}); err != nil {
+			return err
+		}
+	}
+	if f.far != nil {
+		if err := q.AddCastFork(ctx, dbq.AddCastForkParams{RepoID: rid, Host: f.far.Host, Owner: f.far.Owner, Name: f.far.Name}); err != nil {
 			return err
 		}
 	}
@@ -71,6 +77,32 @@ func (m *Manager) Fork(ctx context.Context, a Actor, src *Repo, owner dbq.User, 
 	_, err := m.create(ctx, a.UserID, owner, name, private || src.Private == 1, "", &filling{kind: fillFork, source: src.ID, parent: src.ID, root: family(src.Repo), size: src.SizeBytes})
 	m.wakeFills()
 	return err
+}
+
+// Far is a public repo on another Cast. Address is where Git finds it.
+type Far struct{ Host, Owner, Name, Address string }
+
+// ForkFar copies the branches and tags of a repo on another Cast into a new
+// one, and remembers where it is from.
+func (m *Manager) ForkFar(ctx context.Context, a Actor, src Far, owner dbq.User, name string) error {
+	if a.Anonymous() || a.ReadOnly {
+		return fail.ErrForbidden
+	}
+	if !m.settings.Get().Forks {
+		return fail.Invalid("Forks are turned off on this Cast.")
+	}
+	_, err := m.create(ctx, a.UserID, owner, name, false, "", &filling{kind: fillImport, source: src.Address, far: &src})
+	m.wakeFills()
+	return err
+}
+
+// FarOf tells which repo of another Cast this one is a fork of, or nil.
+func (m *Manager) FarOf(ctx context.Context, r *Repo) (*dbq.CastFork, error) {
+	f, err := m.db.Read().CastForkOf(ctx, r.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &f, err
 }
 
 // Import copies the branches and tags of a public repo elsewhere.
@@ -336,6 +368,15 @@ func (m *Manager) Level(ctx context.Context, userID, repoID string) (Access, err
 
 // Bring copies a commit from a related repo, for a push request by actorID.
 func (m *Manager) Bring(ctx context.Context, actorID, from string, to dbq.Repo, commit string) error {
+	return m.take(ctx, actorID, to, func(limit int64) (int64, error) { return m.store.Copy(ctx, from, to.ID, []string{commit}, limit) })
+}
+
+// BringFar does the same with a branch of a fork on another Cast.
+func (m *Manager) BringFar(ctx context.Context, actorID, address, branch string, to dbq.Repo) error {
+	return m.take(ctx, actorID, to, func(limit int64) (int64, error) { return m.store.Fetch(ctx, to.ID, address, branch, limit) })
+}
+
+func (m *Manager) take(ctx context.Context, actorID string, to dbq.Repo, get func(limit int64) (int64, error)) error {
 	level, err := m.Level(ctx, actorID, to.ID)
 	if err != nil {
 		return err
@@ -357,7 +398,7 @@ func (m *Manager) Bring(ctx context.Context, actorID, from string, to dbq.Repo, 
 		}
 		limit = max(0, min(limit, maxOutsideCopy, maxOutsidePerson-used.Own, st.MaxBytesPerRepo/2-used.Total))
 	}
-	n, err := m.store.Copy(ctx, from, to.ID, []string{commit}, limit)
+	n, err := get(limit)
 	if errors.Is(err, ErrTooLarge) {
 		return fail.Invalid("These commits are too large for this repo to take from a fork.")
 	} else if err != nil || n == 0 {

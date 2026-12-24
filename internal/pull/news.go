@@ -72,6 +72,8 @@ type Crowd struct {
 	Author    string
 	Reviewers []string
 	Others    []string // who wrote in it, reviewed it or takes care of it
+
+	Title, State string // of the push request
 }
 
 func (s *Service) Crowd(ctx context.Context, repoID string, number int64) (c Crowd, err error) {
@@ -83,7 +85,7 @@ func (s *Service) Crowd(ctx context.Context, repoID string, number int64) (c Cro
 	if err != nil {
 		return c, err
 	}
-	c.Author, c.Others = p.Author, slices.Clone(p.Assignees)
+	c.Author, c.Others, c.Title, c.State = p.Author, slices.Clone(p.Assignees), p.Title, p.State
 	for _, it := range p.Items {
 		switch {
 		case it.Landed: // on another Cast

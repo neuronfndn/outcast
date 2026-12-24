@@ -91,6 +91,8 @@ func (s *Server) apiRoutes(m *http.ServeMux) {
 	in("GET", "/pulls/{number}", toRead, repo.Read, s.apiPull)
 	in("PATCH", "/pulls/{number}", toWrite, repo.Read, s.apiPullEdit)
 	in("GET", "/pulls/{number}/files", toRead, repo.Read, s.apiPullFiles)
+	in("GET", "/pulls/{number}/commits/{oid}", toRead, repo.Read, s.apiPullCommit)
+	in("GET", "/stacks", toRead, repo.Read, s.apiStacks)
 	in("POST", "/pulls/{number}/comments", toWrite, repo.Read, s.apiComment)
 	in("POST", "/pulls/{number}/reviews", toWrite, repo.Read, s.apiReview)
 	in("POST", "/pulls/{number}/merge", toDecide, repo.Write, s.apiMerge)
@@ -305,7 +307,7 @@ func (s *Server) apiRepo(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	u := s.clone(r)
-	return ok(c, wire.FullRepo{Repo: s.site().Repo(r.Repo, r.Owner), DefaultBranch: branch, Access: map[repo.Access]string{repo.Read: "read", repo.Write: "write", repo.Own: "own"}[r.Access], CloneHTTP: u.HTTP, CloneSSH: u.SSH})
+	return ok(c, wire.FullRepo{Repo: s.site().Repo(r.Repo, r.Owner), DefaultBranch: branch, Access: map[repo.Access]string{repo.Read: "read", repo.Write: "write", repo.Own: "own"}[r.Access], Guests: s.Casts.TakesGuests(r), CloneHTTP: u.HTTP, CloneSSH: u.SSH})
 }
 
 func (s *Server) apiBranches(c *reqCtx, r *repo.Repo) error {
@@ -480,7 +482,7 @@ func (s *Server) sendPull(c *reqCtx, r *repo.Repo, n int64, status int) error {
 	if err != nil {
 		return err
 	}
-	name := func(id string) string { return v.People[id].Name }
+	name := func(id string) string { return v.People[id].Full() }
 	out := wire.FullPull{
 		Pull: s.site().Pull(r.Path(), v.Pull, v.Fork, name), Mergeable: v.State == pull.Open && v.Mergeable && len(v.Missing) == 0,
 		Conflicts: append([]string{}, v.Conflicts...), Missing: append([]string{}, v.Missing...), Stack: []int64{},
@@ -499,6 +501,9 @@ func (s *Server) sendPull(c *reqCtx, r *repo.Repo, n int64, status int) error {
 		case "review":
 			out.Reviews = append(out.Reviews, wire.NewReview(it, name))
 		}
+	}
+	if c.r.URL.Query().Get("view") != "" {
+		out.View = wire.NewPullView(v)
 	}
 	return writeJSON(c.w, status, out)
 }
@@ -593,11 +598,39 @@ func (s *Server) apiPullFiles(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	ch, err := s.Pulls.Changes(c.ctx(), c.actor(), r, n, rev, 0)
+	from, err := count(c.r.URL.Query().Get("from"))
 	if err != nil {
 		return err
 	}
-	return ok(c, map[string]any{"revision": ch.Revision, "files": wire.NewFiles(ch.Files), "too_large": ch.TooLarge})
+	ch, err := s.Pulls.Changes(c.ctx(), c.actor(), r, n, rev, from)
+	if err != nil {
+		return err
+	}
+	out := wire.NewPullFiles(ch)
+	if c.r.URL.Query().Get("view") == "" {
+		out.Threads = nil
+	}
+	return ok(c, out)
+}
+
+func (s *Server) apiPullCommit(c *reqCtx, r *repo.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	_, x, err := s.commitOf(c, r, n)
+	if err != nil {
+		return err
+	}
+	return ok(c, wire.FullCommit{Commit: s.commitJSON(r, x.Commit), Files: wire.NewFiles(x.Files), TooLarge: x.TooLarge})
+}
+
+func (s *Server) apiStacks(c *reqCtx, r *repo.Repo) error {
+	list, err := s.Pulls.Stacks(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	return ok(c, wire.NewStacks(list))
 }
 
 // latest finds what the caller just added to a push request.

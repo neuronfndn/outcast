@@ -249,7 +249,7 @@ func (s *Service) Brief(ctx context.Context, repoID string, number int64) (*Brie
 	if err != nil {
 		return nil, err
 	}
-	b.Fork = forks[p.From]
+	b.Fork = forkName(forks, p.From)
 	ids := map[string]bool{p.Author: true}
 	for _, u := range slices.Concat(p.Assignees, p.Requested) {
 		ids[u] = true
@@ -259,7 +259,7 @@ func (s *Service) Brief(ctx context.Context, repoID string, number int64) (*Brie
 	}
 	names, err := s.people(ctx, ids)
 	for id, x := range names {
-		b.People[id] = x.Name
+		b.People[id] = x.Full()
 	}
 	return b, err
 }

@@ -21,6 +21,9 @@ type PullPage struct {
 	Actor repo.Actor
 	Hook  string // address of the commit-msg hook
 
+	There string // address of the repo, if it is on another Cast
+
+	NoMute         bool // there is nothing to mute
 	Muted          bool // the viewer hears nothing more of it
 	Ask            bool // the viewer may ask people for something
 	Assign, Review []dbq.PeopleWithAccessRow
@@ -32,6 +35,9 @@ func (p PullPage) url(n int64, rest string) templ.SafeURL {
 
 func (p PullPage) signedIn() bool { return !p.Actor.Anonymous() }
 func (p PullPage) write() bool    { return p.Repo.Access >= repo.Write }
+
+// canReport is false on other Casts, whose staff answers for what is there.
+func (p PullPage) canReport() bool { return p.signedIn() && p.There == "" }
 
 func md(s string) templ.Component { return templ.Raw(markdown.HTML(s)) }
 
@@ -216,7 +222,7 @@ func fromFork(id string) string {
 // sourceName is the branch that a push request comes from, in full.
 func sourceName(v *pull.View) string {
 	if v.Fork != "" {
-		return v.Fork + ":" + v.Source
+		return shortName(v.Fork) + ":" + v.Source
 	}
 	return v.Source
 }

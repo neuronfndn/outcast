@@ -122,8 +122,8 @@ func (q *Queries) CloseReports(ctx context.Context, arg CloseReportsParams) ([]C
 }
 
 const closedReports = `-- name: ClosedReports :many
-SELECT r.id, r.reporter_id, r.kind, r.target, r.repo_id, r.subject_id, r.label, r.url, r.excerpt, r.reason, r.created_at, r.closed_at, r.closed_by, r.outcome, w.username AS reporter, s.username AS subject
-FROM reports r JOIN users w ON w.id = r.reporter_id JOIN users s ON s.id = r.subject_id
+SELECT r.id, r.reporter_id, r.kind, r.target, r.repo_id, r.subject_id, r.label, r.url, r.excerpt, r.reason, r.created_at, r.closed_at, r.closed_by, r.outcome, w.username AS reporter, COALESCE(s.username, '') AS subject
+FROM reports r JOIN users w ON w.id = r.reporter_id LEFT JOIN users s ON s.id = r.subject_id
 WHERE r.closed_at IS NOT NULL ORDER BY r.closed_at DESC LIMIT 50
 `
 
@@ -264,7 +264,7 @@ func (q *Queries) HideComment(ctx context.Context, arg HideCommentParams) error 
 }
 
 const largestRepos = `-- name: LargestRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND instr(lower(o.username || '/' || r.name), lower(CAST(?1 AS TEXT))) > 0
 ORDER BY r.size_bytes DESC, r.id LIMIT ?2
 `
@@ -307,6 +307,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -323,7 +324,7 @@ func (q *Queries) LargestRepos(ctx context.Context, arg LargestReposParams) ([]L
 }
 
 const listAllRepos = `-- name: ListAllRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state <> 'deleting' AND r.id > ?1
 AND instr(lower(o.username || '/' || r.name), lower(CAST(?2 AS TEXT))) > 0
 AND CASE CAST(?3 AS TEXT)
@@ -379,6 +380,7 @@ func (q *Queries) ListAllRepos(ctx context.Context, arg ListAllReposParams) ([]L
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -628,8 +630,8 @@ func (q *Queries) LogoByHash(ctx context.Context, hash string) (LogoByHashRow, e
 }
 
 const openReports = `-- name: OpenReports :many
-SELECT r.id, r.reporter_id, r.kind, r.target, r.repo_id, r.subject_id, r.label, r.url, r.excerpt, r.reason, r.created_at, r.closed_at, r.closed_by, r.outcome, w.username AS reporter, s.username AS subject, s.state AS subject_state, s.is_admin + s.is_moderator AS subject_staff
-FROM reports r JOIN users w ON w.id = r.reporter_id JOIN users s ON s.id = r.subject_id
+SELECT r.id, r.reporter_id, r.kind, r.target, r.repo_id, r.subject_id, r.label, r.url, r.excerpt, r.reason, r.created_at, r.closed_at, r.closed_by, r.outcome, w.username AS reporter, COALESCE(s.username, '') AS subject, COALESCE(s.state, '') AS subject_state, CAST(COALESCE(s.is_admin + s.is_moderator, 0) AS INTEGER) AS subject_staff
+FROM reports r JOIN users w ON w.id = r.reporter_id LEFT JOIN users s ON s.id = r.subject_id
 WHERE r.closed_at IS NULL ORDER BY r.created_at LIMIT 100
 `
 
@@ -641,6 +643,7 @@ type OpenReportsRow struct {
 	SubjectStaff int64
 }
 
+// The subject is empty for people of other Casts.
 func (q *Queries) OpenReports(ctx context.Context) ([]OpenReportsRow, error) {
 	rows, err := q.db.QueryContext(ctx, openReports)
 	if err != nil {

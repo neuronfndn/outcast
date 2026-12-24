@@ -56,6 +56,7 @@ type Service struct {
 	db       *db.DB
 	repos    *repo.Manager
 	store    repo.Store
+	far      Far
 	settings *settings.Store
 	host     string
 	base     string // address of this Cast
@@ -638,9 +639,22 @@ type Person struct {
 	// Distrust warns the reader. Only pages about one thing have it, not lists.
 	Distrust badge.Distrust
 
-	// For someone on another Cast, from before the repo came here.
+	// For someone on another Cast, who takes part from there or did before the
+	// repo came here.
 	From string
 	Sure bool // that Cast confirmed it
+}
+
+// Full is the name in the form that other Casts understand, or empty. A ? in
+// front means that nobody confirmed it.
+func (p Person) Full() string {
+	switch {
+	case p.From == "":
+		return p.Name
+	case !p.Sure:
+		return "?" + p.Name + "@" + p.From
+	}
+	return p.Name + "@" + p.From
 }
 
 // String tells people on other Casts apart from those here.

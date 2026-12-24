@@ -624,7 +624,7 @@ func (q *Queries) CountPeers(ctx context.Context) (int64, error) {
 }
 
 const directoryRepos = `-- name: DirectoryRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner, o.kind AS owner_kind, o.bio AS owner_bio FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner, o.kind AS owner_kind, o.bio AS owner_bio FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state = 'active' AND r.private = 0 AND o.state = 'active'
 ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.id LIMIT ? OFFSET ?
 `
@@ -670,6 +670,7 @@ func (q *Queries) DirectoryRepos(ctx context.Context, arg DirectoryReposParams) 
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 			&i.OwnerKind,
 			&i.OwnerBio,

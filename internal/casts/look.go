@@ -13,9 +13,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
-	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/fail"
-	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/markdown"
 	"github.com/neuronfndn/outcast/internal/profile"
 	"github.com/neuronfndn/outcast/internal/pull"
@@ -28,6 +26,7 @@ type Repo struct {
 	*repo.Repo
 	URL       string // its page there
 	HTTP, SSH string // addresses to clone it from
+	Guests    bool   // people of other Casts can take part
 	host      string
 	path      string // in the API
 }
@@ -51,7 +50,7 @@ func (s *Service) Repo(ctx context.Context, owner, name string) (*Repo, error) {
 		return nil, fail.ErrNotFound
 	}
 	there := user + "/" + row.Name
-	r := &Repo{Repo: &repo.Repo{Repo: row, Owner: owner, Access: repo.Read, Cast: host}, URL: s.base(host) + "/" + there, host: host, path: "/repos/" + there}
+	r := &Repo{Repo: &repo.Repo{Repo: row, Owner: owner, Access: repo.Read, Cast: host}, URL: s.base(host) + "/" + there, Guests: full.Guests, host: host, path: "/repos/" + there}
 	r.ID = r.Path()
 	r.HTTP = r.URL + ".git"
 	if sshRE.MatchString(full.CloneSSH) && sshHost(full.CloneSSH) == hostname(host) && strings.HasSuffix(full.CloneSSH, there+".git") {
@@ -193,9 +192,21 @@ func (s *Service) Commit(ctx context.Context, r *Repo, oid string) (*browse.Chan
 	if err != nil {
 		return nil, nil, err
 	}
+	x, err := change(r, c, oid)
+	if err != nil {
+		return nil, nil, err
+	}
+	list, err := get[wire.Checks](ctx, s, r.host, r.path+"/commits/"+oid+"/checks")
+	if err != nil {
+		return nil, nil, err
+	}
+	return x, checks(list.Checks), nil
+}
+
+func change(r *Repo, c *wire.FullCommit, oid string) (*browse.Change, error) {
 	g, ok := commit(c.Commit)
 	if !ok || g.OID != oid {
-		return nil, nil, silent(r.host)
+		return nil, silent(r.host)
 	}
 	x := &browse.Change{Commit: g, Files: files(c.Files), TooLarge: c.TooLarge}
 	for _, h := range g.Headers {
@@ -206,11 +217,7 @@ func (s *Service) Commit(ctx context.Context, r *Repo, oid string) (*browse.Chan
 	for _, f := range x.Files {
 		x.Added, x.Removed = x.Added+f.Added, x.Removed+f.Removed
 	}
-	list, err := get[wire.Checks](ctx, s, r.host, r.path+"/commits/"+oid+"/checks")
-	if err != nil {
-		return nil, nil, err
-	}
-	return x, checks(list.Checks), nil
+	return x, nil
 }
 
 func state(s string) string {
@@ -236,82 +243,10 @@ func (s *Service) Pulls(ctx context.Context, r *Repo, open bool, before int) ([]
 	var out []pull.Listed
 	for _, p := range first(list.Pulls, pull.ListSize) {
 		if p.Number > 0 {
-			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: clean.Line(p.Title, 256), State: state(p.State), Target: clean.Line(p.Target, 200), Source: clean.Line(p.Source, 200), UpdatedAt: clean.Time(p.UpdatedAt)}, AuthorName: person(p.Author, r.host), Checks: checkState(p.Checks)})
+			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: clean.Line(p.Title, 256), State: state(p.State), Target: clean.Line(p.Target, 200), Source: clean.Line(p.Source, 200), UpdatedAt: clean.Time(p.UpdatedAt)}, AuthorName: s.local(s.fullName(p.Author, r.host)), Checks: checkState(p.Checks)})
 		}
 	}
 	return out, nil
-}
-
-// Pull is a push request with everything around it, oldest first.
-type Pull struct {
-	Number                     int64
-	Title, Body, State, Author string
-	Source, Target, Fork       string
-	Created                    int64
-	Commits                    []gitobj.Commit
-	Checks                     []pull.Check
-	Said                       []Said
-}
-
-// Said is a comment or a review.
-type Said struct {
-	By, Body, Verdict string
-	Place             string // file and lines, for a comment on them
-	At                int64
-	Deleted           bool
-	Replies           []Said
-}
-
-func (s *Service) Pull(ctx context.Context, r *Repo, number int64) (*Pull, error) {
-	p, err := get[wire.FullPull](ctx, s, r.host, r.path+"/pulls/"+strconv.FormatInt(number, 10))
-	if err != nil {
-		return nil, err
-	}
-	if p.Number != number {
-		return nil, silent(r.host)
-	}
-	out := &Pull{
-		Number: number, Title: clean.Line(p.Title, 256), Body: p.Body, State: state(p.State), Author: person(p.Author, r.host), Created: clean.Time(p.CreatedAt),
-		Source: clean.Line(p.Source, 200), Target: clean.Line(p.Target, 200), Commits: commits(p.Commits), Checks: checks(p.Checks),
-	}
-	if owner, name, ok := strings.Cut(p.Fork, "/"); ok && person(owner, r.host) != "" && nameRE.MatchString(name) {
-		out.Fork = person(owner, r.host) + "/" + name
-	}
-	where := map[string]int{}
-	for _, c := range first(p.Comments, maxRows) {
-		x := Said{By: person(c.Author, r.host), Body: c.Body, At: clean.Time(c.CreatedAt), Deleted: c.Deleted}
-		if i, ok := where[c.ReplyTo]; ok && c.ReplyTo != "" {
-			out.Said[i].Replies = append(out.Said[i].Replies, x)
-			continue
-		}
-		if c.Path != "" {
-			x.Place = clean.Line(c.Path, 200)
-			if c.Start > 0 {
-				x.Place += " line " + strconv.Itoa(c.Start)
-			}
-		}
-		where[c.ID] = len(out.Said)
-		out.Said = append(out.Said, x)
-	}
-	for _, v := range first(p.Reviews, maxRows) {
-		if v.Verdict == pull.Approve || v.Verdict == pull.RequestChanges {
-			out.Said = append(out.Said, Said{By: person(v.Author, r.host), Body: v.Body, Verdict: v.Verdict, At: clean.Time(v.CreatedAt)})
-		}
-	}
-	sortSaid(out.Said)
-	return out, nil
-}
-
-// PullFiles is what a push request changes now.
-func (s *Service) PullFiles(ctx context.Context, r *Repo, number int64) (list []diff.File, tooLarge bool, err error) {
-	f, err := get[struct {
-		Files    []wire.File `json:"files"`
-		TooLarge bool        `json:"too_large"`
-	}](ctx, s, r.host, r.path+"/pulls/"+strconv.FormatInt(number, 10)+"/files")
-	if err != nil {
-		return nil, false, err
-	}
-	return files(f.Files), f.TooLarge, nil
 }
 
 // Release is a release on another Cast. Its files are loaded from there.

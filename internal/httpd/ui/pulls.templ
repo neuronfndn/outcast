@@ -112,10 +112,10 @@ templ PullNew(pg PullPage, pr *pull.Proposal) {
 	</div>
 	if len(pr.Repos) == 0 {
 		if site(ctx).Forks {
-			<p>You cannot push to { pg.Repo.Path() }, but you can still offer changes. Fork it, push a branch to your fork, and come back here.</p>
+			<p>You cannot push to { Plain(pg.Repo.Path()) }, but you can still offer changes. Fork it, push a branch to your fork, and come back here.</p>
 			<p><a class="btn btn-active" href={ repoURL(pg.Repo, "/fork") }>Fork { pg.Repo.Name }</a></p>
 		} else {
-			<p>You cannot push to { pg.Repo.Path() }, and forks are turned off on this Cast. Ask its owner to add you.</p>
+			<p>You cannot push to { Plain(pg.Repo.Path()) }, and forks are turned off on this Cast. Ask its owner to add you.</p>
 		}
 	} else {
 		@pullForm(pg, pr)
@@ -217,7 +217,12 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 	<div class="line under-title">
 		@pullState(v)
 		@person(v.Person(v.Author))
-		<span>{ wants(v.State) } to merge <code>{ sourceName(v) }</code></span>
+		<span>
+			{ wants(v.State) } to merge <code>{ sourceName(v) }</code>
+			if v.Fork != "" {
+				@from(v.Fork)
+			}
+		</span>
 		if v.From != "" && v.Fork == "" {
 			<span>from a fork you cannot see</span>
 		}
@@ -359,7 +364,7 @@ templ pullRail(pg PullPage, v *pull.View) {
 				</ol>
 			</section>
 		}
-		if pg.signedIn() {
+		if pg.signedIn() && !pg.NoMute {
 			<form method="post" action={ pg.url(v.Number, "/mute") }>
 				if pg.Muted {
 					<button class="btn-flat">
@@ -466,6 +471,8 @@ templ PullShow(pg PullPage, v *pull.View) {
 templ composer(pg PullPage, v *pull.View) {
 	if v.Unreadable {
 		<p>You cannot comment here.</p>
+	} else if !pg.signedIn() && pg.There != "" {
+		@takePart(pg, v)
 	} else if !pg.signedIn() {
 		<p><a href="/-/login">Sign in</a> to comment.</p>
 	} else {
@@ -654,7 +661,7 @@ templ timelineItem(pg PullPage, v *pull.View, it *pull.Item) {
 					<div class="bubble">
 						<header>
 							@reviewLine(v, it)
-							if pg.signedIn() && it.Actor != pg.Actor.UserID {
+							if pg.canReport() && it.Actor != pg.Actor.UserID {
 								<span class="tools">
 									@reportComment(pg, v, it)
 								</span>
@@ -742,10 +749,12 @@ templ comment(pg PullPage, v *pull.View, it *pull.Item) {
 					<span>(edited)</span>
 				}
 			</small>
-			if pg.signedIn() && it.Actor != pg.Actor.UserID && (v.Unreadable || pg.Repo.Access < repo.Own) {
-				<span class="tools">
-					@reportComment(pg, v, it)
-				</span>
+			if it.Actor != pg.Actor.UserID && (v.Unreadable || pg.Repo.Access < repo.Own) {
+				if pg.canReport() {
+					<span class="tools">
+						@reportComment(pg, v, it)
+					</span>
+				}
 			} else if pg.signedIn() && !v.Unreadable {
 				<span class="tools">
 					if it.Actor != pg.Actor.UserID {

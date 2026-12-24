@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neuronfndn/outcast/internal/browse"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
@@ -137,21 +138,26 @@ func (s *Server) pullShow(c *reqCtx, r *repo.Repo) error {
 	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+v.Title, ui.PullShow(pg, v))
 }
 
+func (s *Server) commitOf(c *reqCtx, r *repo.Repo, n int64) (*pull.View, *browse.Change, error) {
+	v, err := s.Pulls.Get(c.ctx(), c.actor(), r, n)
+	if err != nil {
+		return nil, nil, err
+	}
+	i := slices.IndexFunc(v.Commits, func(x gitobj.Commit) bool { return x.OID == c.r.PathValue("oid") })
+	if i < 0 {
+		return nil, nil, fail.ErrNotFound
+	}
+	x, err := s.Browse.Change(c.ctx(), r, v.Commits[i])
+	return v, x, err
+}
+
 // pullCommit shows a commit of a push request, which may be on no branch here.
 func (s *Server) pullCommit(c *reqCtx, r *repo.Repo) error {
 	n, err := pullNumber(c)
 	if err != nil {
 		return err
 	}
-	v, err := s.Pulls.Get(c.ctx(), c.actor(), r, n)
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(v.Commits, func(x gitobj.Commit) bool { return x.OID == c.r.PathValue("oid") })
-	if i < 0 {
-		return fail.ErrNotFound
-	}
-	x, err := s.Browse.Change(c.ctx(), r, v.Commits[i])
+	v, x, err := s.commitOf(c, r, n)
 	if err != nil {
 		return err
 	}

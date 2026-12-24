@@ -51,7 +51,7 @@ func (q *Queries) CountUnread(ctx context.Context, userID string) (int64, error)
 }
 
 const inbox = `-- name: Inbox :many
-SELECT i.repo_id, i.kind, i.item, i.why, i.what, i.at, i.read_at IS NULL AS unread, r.name AS repo, o.username AS owner, r.private,
+SELECT i.repo_id, i.kind, i.item, i.why, i.what, i.actor_id, i.at, i.read_at IS NULL AS unread, r.name AS repo, o.username AS owner, r.private,
        COALESCE(w.username, '') AS actor, COALESCE(w.avatar, '') AS avatar,
        CAST(COALESCE(p.title, x.tag, v.title) AS TEXT) AS title, COALESCE(p.state, '') AS state
 FROM inbox i JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id LEFT JOIN users w ON w.id = i.actor_id AND w.state <> 'deleted'
@@ -76,6 +76,7 @@ type InboxRow struct {
 	Item    string
 	Why     int64
 	What    string
+	ActorID string
 	At      int64
 	Unread  bool
 	Repo    string
@@ -102,6 +103,7 @@ func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error
 			&i.Item,
 			&i.Why,
 			&i.What,
+			&i.ActorID,
 			&i.At,
 			&i.Unread,
 			&i.Repo,

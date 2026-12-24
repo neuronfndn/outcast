@@ -22,7 +22,7 @@ func open(t *testing.T) *Store {
 	lim := func() gitproc.Limits {
 		return gitproc.Limits{Procs: 4, PerRepo: 4, Queue: 10, Wait: time.Minute, Run: time.Minute}
 	}
-	s, err := Open(t.TempDir(), git, "/nonexistent", lim, slog.New(slog.DiscardHandler))
+	s, err := Open(t.TempDir(), git, "/nonexistent", nil, lim, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

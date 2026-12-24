@@ -263,34 +263,40 @@ func (s *Service) follow(ctx context.Context, repoID, actor, source, pushID stri
 		return err
 	}
 	for _, row := range pulls {
-		err := s.followIn(ctx, row.RepoID, actor, row.ID, row.SourceRepo, func(ctx context.Context, b *batch) error {
-			p, err := s.byID(ctx, row.RepoID, row.ID)
-			if err != nil || p.State != Open || p.Unreadable {
-				return err
-			}
-			return s.catchUp(ctx, b, p.ID, p.From, source, p.Target, p.Last().Head, u, func(target, tip string) error {
-				return s.revise(ctx, b, p, target, tip, pushID)
-			})
-		})
-		if err != nil {
+		if err := s.followPull(ctx, row.RepoID, actor, row.ID, row.SourceRepo, source, pushID, u); err != nil {
 			return err
 		}
 	}
 	for _, row := range stacks {
-		err := s.followIn(ctx, row.RepoID, actor, row.ID, row.SourceRepo, func(ctx context.Context, b *batch) error {
-			st, err := s.stackByID(ctx, row.RepoID, row.ID)
-			if err != nil || len(st.Entries) == 0 || st.Unreadable {
-				return err
-			}
-			return s.catchUp(ctx, b, st.ID, st.From, source, st.Target, st.Head(), u, func(target, tip string) error {
-				return s.submit(ctx, b, st, st.Target, source, target, tip, pushID)
-			})
-		})
-		if err != nil {
+		if err := s.followStack(ctx, row.RepoID, actor, row.ID, row.SourceRepo, source, pushID, u); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) followPull(ctx context.Context, repoID, actor, id, from, source, pushID string, u repo.RefUpdate) error {
+	return s.followIn(ctx, repoID, actor, id, from, func(ctx context.Context, b *batch) error {
+		p, err := s.byID(ctx, repoID, id)
+		if err != nil || p.State != Open || p.Unreadable {
+			return err
+		}
+		return s.catchUp(ctx, b, p.ID, p.From, source, p.Target, p.Last().Head, u, func(target, tip string) error {
+			return s.revise(ctx, b, p, target, tip, pushID)
+		})
+	})
+}
+
+func (s *Service) followStack(ctx context.Context, repoID, actor, id, from, source, pushID string, u repo.RefUpdate) error {
+	return s.followIn(ctx, repoID, actor, id, from, func(ctx context.Context, b *batch) error {
+		st, err := s.stackByID(ctx, repoID, id)
+		if err != nil || len(st.Entries) == 0 || st.Unreadable {
+			return err
+		}
+		return s.catchUp(ctx, b, st.ID, st.From, source, st.Target, st.Head(), u, func(target, tip string) error {
+			return s.submit(ctx, b, st, st.Target, source, target, tip, pushID)
+		})
+	})
 }
 
 // followIn runs fn as the only writer of the repo with a pull request, unless

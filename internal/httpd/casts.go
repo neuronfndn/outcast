@@ -3,10 +3,12 @@ package httpd
 import (
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/a-h/templ"
@@ -47,6 +49,13 @@ func (s *Server) castRoutes(m *http.ServeMux) {
 	at("GET /{owner}/{repo}/pulls", s.castPulls)
 	at("GET /{owner}/{repo}/pulls/{number}", s.castPull)
 	at("GET /{owner}/{repo}/pulls/{number}/files", s.castPullFiles)
+	at("GET /{owner}/{repo}/pulls/{number}/commits/{oid}", s.castPullCommit)
+	at("GET /{owner}/{repo}/pulls/new", s.castPullNew)
+	at("POST /{owner}/{repo}/pulls", s.castPullOpen)
+	at("POST /{owner}/{repo}/pulls/{number}/{action}", s.castPullAction)
+	at("GET /{owner}/{repo}/stacks", s.castStacks)
+	at("GET /{owner}/{repo}/fork", s.castForkNew)
+	at("POST /{owner}/{repo}/fork", s.castForkCreate)
 	at("GET /{owner}/{repo}/releases", s.castReleases)
 	at("GET /{owner}/{repo}/releases/{tag...}", s.castRelease)
 	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.user(s.castBookmark))
@@ -181,7 +190,16 @@ func (s *Server) castPulls(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, "Push requests · "+ui.Plain(r.Path()), ui.PullList(ui.PullPage{Repo: r.Repo}, list, open))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, "Push requests · "+ui.Plain(r.Path()), ui.PullList(s.castPullPage(c, r), list, open))
+}
+
+// castPullPage is for someone who takes part from here, if that Cast lets them.
+func (s *Server) castPullPage(c *reqCtx, r *casts.Repo) ui.PullPage {
+	pg := ui.PullPage{Repo: r.Repo, Hook: s.Config.PublicURL + "/-/static/commit-msg", There: r.URL, NoMute: true}
+	if r.Guests {
+		pg.Actor = s.Casts.Actor(c.sess.User)
+	}
+	return pg
 }
 
 func (s *Server) castPull(c *reqCtx, r *casts.Repo) error {
@@ -189,11 +207,23 @@ func (s *Server) castPull(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.Casts.Pull(c.ctx(), r, n)
+	v, err := s.Casts.Pull(c.ctx(), r, n)
 	if err != nil {
 		return err
 	}
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+ui.Plain(r.Path()), ui.CastPull(r, p))
+	pg := s.castPullPage(c, r)
+	host, path := r.There()
+	t, err := s.Casts.Thread(c.ctx(), c.sess.User.ID, host, path, n)
+	if err != nil {
+		return err
+	}
+	if t != nil {
+		pg.NoMute, pg.Muted = false, t.Muted == 1
+		if err := s.Casts.Seen(c.ctx(), c.sess.User.ID, host, path, n); err != nil {
+			return err
+		}
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, v.Title+" · "+ui.Plain(r.Path()), ui.PullShow(pg, v))
 }
 
 func (s *Server) castPullFiles(c *reqCtx, r *casts.Repo) error {
@@ -201,16 +231,135 @@ func (s *Server) castPullFiles(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.Casts.Pull(c.ctx(), r, n)
+	rev, err := count(c.r.URL.Query().Get("rev"))
 	if err != nil {
 		return err
 	}
-	files, tooLarge, err := s.Casts.PullFiles(c.ctx(), r, n)
+	from, err := count(c.r.URL.Query().Get("from"))
+	if err != nil {
+		return err
+	}
+	if rev > 0 && from >= rev {
+		return fail.Invalid("Compare a revision with an older one.")
+	}
+	ch, err := s.Casts.PullFiles(c.ctx(), r, n, rev, from)
 	if err != nil {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, p.Title+" · "+ui.Plain(r.Path()), ui.CastPullFiles(r, p, files, tooLarge))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, ch.Title+" · "+ui.Plain(r.Path()), ui.PullFiles(s.castPullPage(c, r), ch))
+}
+
+func (s *Server) castPullCommit(c *reqCtx, r *casts.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, x, err := s.Casts.PullCommit(c.ctx(), r, n, c.r.PathValue("oid"))
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, x.Subject()+" · "+ui.Plain(r.Path()), ui.RepoCommit(r.Repo, x, v, nil))
+}
+
+func (s *Server) castStacks(c *reqCtx, r *casts.Repo) error {
+	list, err := s.Casts.Stacks(c.ctx(), r)
+	if err != nil && !errors.Is(err, fail.ErrNotFound) { // older Casts do not tell
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabStacks}, "Stacks · "+ui.Plain(r.Path()), ui.StackList(r.Repo, list))
+}
+
+func (s *Server) castPullNew(c *reqCtx, r *casts.Repo) error {
+	if !r.Guests {
+		return fail.Invalidf("%s does not take part with other Casts.", ui.Plain(r.Path()))
+	}
+	if !s.limits.compare.Allow(c.sess.User.ID) {
+		return fail.ErrBusy
+	}
+	q := c.r.URL.Query()
+	p, err := s.Casts.Propose(c.ctx(), c.sess.User, r, q.Get("from"), q.Get("source"), q.Get("target"))
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, "New push request", ui.PullNew(s.castPullPage(c, r), p))
+}
+
+func castPullURL(r *casts.Repo, n int64) string {
+	return pullURL(r.Repo, n)
+}
+
+func (s *Server) castPullOpen(c *reqCtx, r *casts.Repo) error {
+	v := c.r.PostFormValue
+	n, err := s.Casts.Open(c.ctx(), c.sess.User, r, v("from"), v("source"), v("target"), v("title"), v("body"), v("stack") == "1")
+	return c.then(err, castPullURL(r, n))
+}
+
+// castPullAction asks the other Cast to do something in the name of the user.
+func (s *Server) castPullAction(c *reqCtx, r *casts.Repo) error {
+	n, err := pullNumber(c)
+	if err != nil {
+		return err
+	}
+	v, back, do := c.r.PostFormValue, castPullURL(r, n), c.r.PathValue("action")
+	p := casts.PullNote{Number: n, Do: do, Body: v("body")}
+	switch do {
+	case "mute":
+		host, path := r.There()
+		return c.then(s.Casts.Mute(c.ctx(), c.sess.User.ID, host, path, n, v("on") != ""), back)
+	case "comment":
+		p.ReplyTo = v("reply_to")
+		if v("rev") != "" {
+			at, err := lineRef(v)
+			if err != nil {
+				return err
+			}
+			p.Revision, p.Path, p.Start, p.End, p.Side = at.Revision, at.Path, at.Start, at.End, map[bool]string{true: "old", false: "new"}[at.Old]
+			back += "/files?rev=" + strconv.Itoa(at.Revision)
+		} else if strings.HasPrefix(v("back"), "/files?") {
+			back = safeNext(back + v("back"))
+		}
+	case "comment-edit":
+		p.Comment = v("comment")
+	case "comment-delete":
+		p.Comment, p.Body = v("comment"), ""
+	case "review":
+		p.Verdict, p.Head = v("verdict"), v("head")
+	case "edit":
+		p.Title, p.Target = v("title"), v("target")
+	case "close", "reopen": // what is in the comment box goes along
+		if strings.TrimSpace(p.Body) != "" {
+			if _, err := s.Casts.Act(c.ctx(), c.sess.User, r, casts.PullNote{Number: n, Do: "comment", Body: p.Body}); err != nil {
+				return err
+			}
+			p.Body = ""
+		}
+	default:
+		return fail.ErrNotFound
+	}
+	_, err = s.Casts.Act(c.ctx(), c.sess.User, r, p)
+	return c.then(err, back)
+}
+
+func (s *Server) castForkNew(c *reqCtx, r *casts.Repo) error {
+	if !s.Settings.Get().Forks {
+		return fail.ErrNotFound
+	}
+	owners, err := s.owners(c)
+	if err != nil {
+		return err
+	}
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabCode}, "Fork "+ui.Plain(r.Path()), ui.RepoFork(r.Repo, owners))
+}
+
+func (s *Server) castForkCreate(c *reqCtx, r *casts.Repo) error {
+	owner, err := s.newOwner(c)
+	if err != nil {
+		return err
+	}
+	name := c.r.PostFormValue("name")
+	return c.then(s.Casts.Fork(c.ctx(), c.actor(), r, owner, name), "/"+owner.Username+"/"+name)
 }
 
 func (s *Server) castReleases(c *reqCtx, r *casts.Repo) error {
@@ -324,14 +473,15 @@ func (s *Server) apiNote(c *reqCtx) error {
 	if err != nil {
 		return fail.Invalid("The signature cannot be read.")
 	}
-	b, err := io.ReadAll(io.LimitReader(c.r.Body, 16<<10))
+	b, err := io.ReadAll(io.LimitReader(c.r.Body, maxForm))
 	if err != nil {
 		return err
 	}
-	if err := s.Casts.Receive(c.ctx(), b, sig); err != nil {
+	answer, err := s.Casts.Receive(c.ctx(), b, sig)
+	if err != nil {
 		return err
 	}
-	return ok(c, struct{}{})
+	return ok(c, answer)
 }
 
 func (s *Server) apiNews(c *reqCtx) error {

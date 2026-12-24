@@ -56,7 +56,7 @@ func TestOtherCasts(t *testing.T) {
 	}
 
 	home := amy.get(kelp).want(t, 200, "Plant kelp", `href="`+kelp+`/tree/main/src/main.go"`, "Open on "+b.host(), "tide", b.url+"/sam/kelp.git", `aria-label="Bookmark"`)
-	lacks(t, "the repo page", home, "<script>alert", `/watch"`, `/fork"`, "/stacks", "/security")
+	lacks(t, "the repo page", home, "<script>alert", `/watch"`, "/security")
 	named := func(p page) {
 		t.Helper()
 		p.want(t, 200, `<span class="origin" title="On `+b.host()+`">`, "<title>")
@@ -75,7 +75,7 @@ func TestOtherCasts(t *testing.T) {
 	amy.get(kelp+"/commit/"+oid).want(t, 200, "Add a tide", "src/tide.go", "package main // tide")
 	amy.get(kelp+"/branches").want(t, 200, "tide", "default")
 	amy.get(kelp+"/pulls").want(t, 200, "Tides", "by sam,")
-	amy.get(kelp+"/pulls/1").want(t, 200, "<strong>moves</strong>", "Looks wet", "Take part on")
+	amy.get(kelp+"/pulls/1").want(t, 200, "<strong>moves</strong>", "Looks wet", "Write a comment")
 	amy.get(kelp+"/pulls/1/files").want(t, 200, "src/tide.go")
 	amy.get(kelp+"/releases").want(t, 200, "No releases yet")
 	amy.get(at+"/empty").want(t, 200, "Nobody has pushed")
@@ -218,6 +218,20 @@ func TestHostileCast(t *testing.T) {
 		}
 		return f
 	}
+	place := m{"path": evil, "side": evil, "start": 1, "end": 2}
+	view := m{"keeper": evil, "problem": evil, "note": evil, "below": evil, "branches": []string{evil, "../x", "main"}, "rows": []m{{"number": 1, "title": evil, "state": evil, "verdicts": m{evil: "approve", "sam": evil}}, {"number": -4}, {"number": 2, "title": evil}},
+		"approval": m{"need": -5, "have": -5}, "places": m{evil: place, "a1": m{"path": "../../x", "start": -1}, "a2": m{"path": "x", "start": 9, "end": 2}},
+		"revisions": []m{{"base": oid, "head": oid, "author": evil, "match": evil, "created_at": "never"}},
+		"timeline": []m{{"id": evil, "type": "comment", "author": "sam", "body": "bad id"}, {"id": "a1", "type": "comment", "author": evil, "body": evil + " [x](javascript:alert(1)) ![x](https://pictures.example/x.png)", "revision": 99, "on": place},
+			{"id": "a2", "type": "comment", "author": "sam@" + c.host(), "body": "loop", "reply_to": "a2"}, {"id": "a3", "type": "review", "author": "sam", "verdict": evil}, {"id": "a4", "type": "merge", "author": "sam"},
+			{"id": "a5", "type": "state", "author": "sam", "state": evil, "reason": evil}, {"id": "a6", "type": evil}, {"id": "a7", "type": "assign", "author": "sam", "added": []string{evil, "sam"}}, {"id": "a8", "type": "edit", "revision": -7}}}
+	hostile := func(change m) m {
+		p := m{"number": 1, "title": evil, "body": evil, "state": "open", "author": evil, "fork": evil + "/x", "base": oid, "head": oid, "target": evil, "source": evil, "conflicts": []string{evil}, "missing": []string{evil}, "commits": []m{commit}, "checks": []m{{"name": evil, "state": evil, "url": "javascript:alert(1)"}}, "view": view}
+		for k, v := range change {
+			p[k] = v
+		}
+		return p
+	}
 	all := m{
 		"/repos/sam/a": repo("a"), "/repos/sam/a/files": files(),
 		"/repos/sam/a/branches":                   m{"branches": []m{{"name": "main", "commit": oid, "latest": commit}, {"name": "x", "commit": "short"}, {"name": "../../y", "commit": oid}}},
@@ -225,8 +239,14 @@ func TestHostileCast(t *testing.T) {
 		"/repos/sam/a/commits/" + oid:             m{"id": oid, "message": evil, "files": []m{{"path": "x", "patch": "not a patch"}, {"patch": "diff --git a/x b/x\n@@ -1,-5 +99999999999999999999 @@ \n+" + evil + "\n"}, {"patch": "diff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-a\n+" + evil + "\n"}}},
 		"/repos/sam/a/commits/" + oid + "/checks": m{"checks": []m{{"name": evil, "state": "passed", "url": "javascript:alert(1)"}, {"name": "x", "state": ""}}},
 		"/repos/sam/a/pulls":                      m{"pulls": []m{{"number": 1, "title": evil, "state": evil, "author": evil}, {"number": -1, "title": "negative"}}},
-		"/repos/sam/a/pulls/1":                    m{"number": 1, "title": evil, "body": evil, "state": evil, "author": evil, "fork": evil + "/x", "comments": []m{{"id": "1", "body": evil, "path": evil, "start": -1}, {"id": "2", "reply_to": "1", "body": evil}, {"id": "3", "reply_to": "3"}}, "reviews": []m{{"verdict": evil}, {"verdict": "approve", "body": evil}}},
-		"/repos/sam/a/pulls/1/files":              m{"files": []m{{"patch": ""}, {}}},
+		"/repos/sam/a/stacks":                     m{"stacks": []m{{"target": evil, "source": evil, "author": evil, "updated_at": evil, "pulls": view["rows"]}, {}}},
+		"/repos/sam/a/pulls/1":                    hostile(nil),
+		"/repos/sam/a/pulls/3":                    hostile(m{"number": 3, "head": "--all"}),
+		"/repos/sam/a/pulls/4":                    hostile(m{"number": 4, "view": m{}}),
+		"/repos/sam/a/pulls/5":                    hostile(m{"number": 6}),
+		"/repos/sam/a/pulls/1/commits/" + oid:     m{"id": oid, "message": evil, "files": []m{{"patch": "diff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-a\n+" + evil + "\n"}}},
+		"/repos/sam/a/pulls/2":                    m{"number": 2, "title": evil, "body": evil, "state": evil, "author": evil, "base": oid, "head": oid, "fork": evil + "/x", "comments": []m{{"id": "1", "body": evil, "path": evil, "start": -1}, {"id": "2", "reply_to": "1", "body": evil}, {"id": "3", "reply_to": "3"}}, "reviews": []m{{"verdict": evil}, {"verdict": "approve", "body": evil}}},
+		"/repos/sam/a/pulls/1/files":              m{"files": []m{{"patch": ""}, {}, {"patch": "diff --git a/y b/y\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-a\n+" + evil + "\n"}}, "markers": []string{evil}, "threads": []m{{"comment": "a1", "place": place, "inline": true}, {"comment": "none"}, {"comment": "a2", "place": m{"path": "y", "start": 1, "end": 999999999}, "inline": true}}},
 		"/repos/sam/a/releases":                   m{"releases": []m{{"id": "../x", "tag": "v1", "title": evil, "notes": evil, "author": evil, "commit": "short", "files": []m{{"id": "x", "name": "x"}}}, {"tag": "../v2"}, {"id": "r", "tag": "v3", "files": []m{{"id": "f", "name": "ok.zip", "size": -1}}}}},
 		"/users/sam":                              m{"username": "sam", "kind": evil, "bio": evil + "\u202e", "pronouns": "✓", "links": []string{"javascript:alert(1)", "https://ok.example"}, "avatar": "https://tracker.example/x.png", "vouches": -3, "created_at": evil, "repos": []m{repo("a"), repo("../b"), {"name": "p", "private": true}}},
 		"/directory":                              m{"more": true, "repos": []m{repo("a"), repo("../b"), {"owner": "UP", "name": "x"}, {"owner": "sam", "name": "priv", "private": true}}, "people": []m{{"username": evil}, {"username": "sam", "kind": evil, "bio": evil}}},
@@ -246,7 +266,7 @@ func TestHostileCast(t *testing.T) {
 	}
 	answers.Store(all)
 
-	for _, path := range []string{"", "/a", "/a/branches", "/a/commits/main", "/a/commit/" + oid, "/a/pulls", "/a/pulls/1", "/a/pulls/1/files", "/a/releases", "/a/releases/v1", "/a/releases/v3"} {
+	for _, path := range []string{"", "/a", "/a/branches", "/a/commits/main", "/a/commit/" + oid, "/a/pulls", "/a/pulls/1", "/a/pulls/2", "/a/pulls/1/files", "/a/pulls/1/commits/" + oid, "/a/stacks", "/a/releases", "/a/releases/v1", "/a/releases/v3"} {
 		p := root.get(at+path).want(t, 200)
 		lacks(t, path, p, "<script>alert", `href="javascript:`, "onerror=alert", "tracker.example", "ProxyCommand", "/etc/x", "../", "\u202e", `src="http`)
 	}
@@ -254,6 +274,9 @@ func TestHostileCast(t *testing.T) {
 	root.get(at+"/a/commit/"+oid).want(t, 200, "&lt;script&gt;")
 	for i := range 7 {
 		root.get(fmt.Sprint(at, "/bad", i)).want(t, 422, "does not answer")
+	}
+	for i := range 3 {
+		root.get(fmt.Sprint(at, "/a/pulls/", i+3)).want(t, 422, "does not answer")
 	}
 	root.get(at+"/other").want(t, 404)
 	root.get(at+"/null").want(t, 404)

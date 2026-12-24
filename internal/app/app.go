@@ -163,7 +163,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 			Wait: time.Duration(v.GitQueueSeconds) * time.Second, Run: time.Duration(v.GitRunSeconds) * time.Second,
 		}
 	}
-	if a.store, err = local.Open(cfg.DataDir, gitPath, binary, gitLimits, log); err != nil {
+	if a.store, err = local.Open(cfg.DataDir, gitPath, binary, cfg.FederationNetworks(), gitLimits, log); err != nil {
 		return nil, err
 	}
 	a.repos = repo.New(a.db, a.store, st, a.accounts, log, func() { a.bus.Wake() })
@@ -174,8 +174,6 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	advisories := advisory.New(a.db, a.repos, a.pulls)
 	releases := release.New(a.db, a.store, a.repos, a.space, func() { a.bus.Wake() })
 	a.hooks = webhook.New(a.db, a.pulls, releases, st, log, cfg.PublicURL, cfg.WebhookNetworks())
-	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), a.hooks.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
-	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	gitLimit := ratelimit.New(600, 50*time.Millisecond)
 	if a.ssh, err = sshd.New(cfg.DataDir, a.accounts, a.repos, log, gitLimit); err != nil {
 		return nil, err
@@ -185,7 +183,10 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 		return nil, err
 	}
 	a.pods = pods
-	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign)
+	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign, a.repos, a.pulls)
+	a.casts.OnNews(a.inbox.MailFar)
+	a.bus = events.NewBus(a.db, log, a.repos.Deleter(), a.pulls.Follower(), profiles.Follower(), a.inbox.Follower(), a.hooks.Follower(), a.casts.Follower(), advisories.Follower(a.store, cfg.Host(), a.inbox.Alert))
+	a.admin = admin.New(a.db, a.accounts, st, log, cfg.BackupDir, filepath.Join(cfg.DataDir, admin.KeyFile), a.store.Backup, a.space, cfg.Updates, a.bus.Wake)
 	a.atproto, err = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks(), filepath.Join(cfg.DataDir, atproto.KeyFile), func(ctx context.Context, data []byte) (string, []byte, error) {
 		p, err := profiles.Shrink(ctx, data)
 		return p.Type, p.Data, err

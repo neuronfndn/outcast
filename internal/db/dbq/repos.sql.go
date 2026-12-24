@@ -107,7 +107,7 @@ func (q *Queries) DeleteRepoRow(ctx context.Context, id string) error {
 }
 
 const dueMaintenance = `-- name: DueMaintenance :one
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge, secrets FROM repos
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge, secrets, guests FROM repos
 WHERE state = 'active' AND pushed_at >= COALESCE(maintained_at, 0) AND maintain_after <= ?1
 AND (pushed_at <= ?2 OR COALESCE(maintained_at, created_at) <= ?3)
 ORDER BY pushed_at LIMIT 1
@@ -141,6 +141,7 @@ func (q *Queries) DueMaintenance(ctx context.Context, arg DueMaintenanceParams) 
 		&i.RootID,
 		&i.BotsMerge,
 		&i.Secrets,
+		&i.Guests,
 	)
 	return i, err
 }
@@ -242,7 +243,7 @@ func (q *Queries) ListPushIntents(ctx context.Context) ([]PushIntent, error) {
 }
 
 const listReposFor = `-- name: ListReposFor :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE o.state = 'active' AND r.state IN ('active', 'disabled')
 AND r.id IN (SELECT a.repo_id FROM repo_access a WHERE a.user_id = ?1)
 ORDER BY o.username, r.name
@@ -281,6 +282,7 @@ func (q *Queries) ListReposFor(ctx context.Context, userID string) ([]ListReposF
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 		); err != nil {
 			return nil, err
@@ -385,7 +387,7 @@ func (q *Queries) RenameRepo(ctx context.Context, arg RenameRepoParams) error {
 }
 
 const repoAccess = `-- name: RepoAccess :one
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner, o.avatar AS owner_avatar, o.verified_at AS owner_verified_at,
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner, o.avatar AS owner_avatar, o.verified_at AS owner_verified_at,
        o.kind AS owner_kind, CAST((SELECT COUNT(*) FROM valid_vouches v WHERE v.user_id = o.id) AS INTEGER) AS owner_vouches,
        CAST(COALESCE((SELECT MAX(a.level) FROM repo_access a WHERE a.repo_id = r.id AND a.user_id = ?1), 0) AS INTEGER) AS level
 FROM repos r JOIN users o ON o.id = r.owner_id
@@ -430,6 +432,7 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 		&i.Repo.RootID,
 		&i.Repo.BotsMerge,
 		&i.Repo.Secrets,
+		&i.Repo.Guests,
 		&i.Owner,
 		&i.OwnerAvatar,
 		&i.OwnerVerifiedAt,
@@ -441,7 +444,7 @@ func (q *Queries) RepoAccess(ctx context.Context, arg RepoAccessParams) (RepoAcc
 }
 
 const repoByID = `-- name: RepoByID :one
-SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge, secrets FROM repos WHERE id = ?
+SELECT id, owner_id, name, private, state, size_bytes, created_at, pushed_at, maintained_at, full_maintained_at, maintain_after, pulls_index, description, language, parent_id, root_id, bots_merge, secrets, guests FROM repos WHERE id = ?
 `
 
 func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
@@ -466,6 +469,7 @@ func (q *Queries) RepoByID(ctx context.Context, id string) (Repo, error) {
 		&i.RootID,
 		&i.BotsMerge,
 		&i.Secrets,
+		&i.Guests,
 	)
 	return i, err
 }

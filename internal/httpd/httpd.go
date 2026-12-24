@@ -585,6 +585,9 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 		p.User, p.Avatar, p.Admin, p.Staff, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), c.sess.IsStaff(), s.Accounts.CanInvite(c.sess)
 		if n, err := s.Inbox.Unread(c.ctx(), c.sess.User.ID); err == nil { // a page is worth more than its bell
 			p.Unread = n
+			if far, err := s.Casts.Unread(c.ctx(), c.sess.User.ID); err == nil {
+				p.Unread += far
+			}
 		} else if c.ctx().Err() == nil {
 			s.Log.Warn("count what is unread", "err", err)
 		}

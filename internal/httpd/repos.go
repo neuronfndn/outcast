@@ -351,6 +351,15 @@ func (s *Server) renderNav(c *reqCtx, n ui.RepoNav, title string, body templ.Com
 		return err
 	}
 	n.Parent = names[n.Repo.ParentID]
+	if n.Parent == "" {
+		far, err := s.Repos.FarOf(c.ctx(), n.Repo)
+		if err != nil {
+			return err
+		}
+		if far != nil {
+			n.Parent = far.Owner + "@" + far.Host + "/" + far.Name
+		}
+	}
 	if n.Bookmarked, err = s.Repos.Bookmarked(c.ctx(), c.actor(), n.Repo); err != nil {
 		return err
 	}
@@ -376,7 +385,11 @@ func (s *Server) repoSettings(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list, rules, hooks))
+	blocks, err := s.Casts.Blocks(c.ctx(), r.OwnerID)
+	if err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabSettings, r.Path()+" settings", ui.RepoSettings(r, list, rules, hooks, s.Settings.Get().Federated() && r.Private == 0, blocks))
 }
 
 func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
@@ -394,6 +407,10 @@ func (s *Server) repoAction(c *reqCtx, r *repo.Repo) error {
 		return c.then(s.Repos.SetPrivate(c.ctx(), r, v("visibility") != "public"), back)
 	case "bots":
 		return c.then(s.Repos.SetBotsMerge(c.ctx(), r, v("merge") != ""), back+"#bots")
+	case "guests":
+		return c.then(s.Repos.SetGuests(c.ctx(), r, v("on") != ""), back+"#casts")
+	case "block-guest", "unblock-guest":
+		return c.then(s.Casts.SetBlock(c.ctx(), r, v("who"), c.r.PathValue("action") == "block-guest"), back+"#casts")
 	case "secrets":
 		return c.then(s.Repos.SetSecrets(c.ctx(), r, v("secrets")), back+"#secrets")
 	case "collaborators":

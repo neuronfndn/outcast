@@ -42,9 +42,16 @@ const (
 )
 
 func (o Origin) stranger(id string) string {
+	// Who was a stranger there already is not from there, and only they said so.
+	if p, ok := stranger(id); ok {
+		if account.CheckUsername(p.Name) != nil || len(p.From) > 253 {
+			return someStranger + "someone@" + o.Host
+		}
+		return someStranger + p.Name + "@" + p.From
+	}
 	name := o.People[id]
 	if account.CheckUsername(name) != nil {
-		name = "someone"
+		return someStranger + "someone@" + o.Host // a real one there could have that name
 	}
 	mark := someStranger
 	if o.Confirmed {

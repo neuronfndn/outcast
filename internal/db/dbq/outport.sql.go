@@ -115,7 +115,7 @@ func (q *Queries) PodOf(ctx context.Context, userID string) (Pod, error) {
 }
 
 const podRepos = `-- name: PodRepos :many
-SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.owner_id, r.name, r.private, r.state, r.size_bytes, r.created_at, r.pushed_at, r.maintained_at, r.full_maintained_at, r.maintain_after, r.pulls_index, r.description, r.language, r.parent_id, r.root_id, r.bots_merge, r.secrets, r.guests, o.username AS owner FROM repos r JOIN users o ON o.id = r.owner_id
 WHERE r.state = 'active' AND o.state = 'active' AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.repo_id = r.id)
 AND (r.owner_id = ?1 OR EXISTS (SELECT 1 FROM members m WHERE m.org_id = o.id AND m.user_id = ?1 AND m.role = 3 AND m.accepted_at IS NOT NULL))
 ORDER BY o.username, r.name LIMIT ?2
@@ -160,6 +160,7 @@ func (q *Queries) PodRepos(ctx context.Context, arg PodReposParams) ([]PodReposR
 			&i.Repo.RootID,
 			&i.Repo.BotsMerge,
 			&i.Repo.Secrets,
+			&i.Repo.Guests,
 			&i.Owner,
 		); err != nil {
 			return nil, err

@@ -21,6 +21,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/gitproc"
 	"github.com/neuronfndn/outcast/internal/id"
+	"github.com/neuronfndn/outcast/internal/netsafe"
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
@@ -40,30 +41,12 @@ func (s *Store) Import(ctx context.Context, rid, url string, max int64) (string,
 	if err != nil {
 		return "", err
 	}
-	// The repo manager checks addresses for people; this is about safety.
-	if !strings.HasPrefix(url, "https://") {
-		return "", errNoPublic
-	}
-	g, err := openGate(max, s.reach)
+	g, err := s.gateFor(url, max)
 	if err != nil {
 		return "", err
 	}
 	defer g.close()
-	run := func(ctx context.Context, max int, stdin string, args ...string) ([]byte, error) {
-		out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Heavy, Dir: dir, Env: append(g.env(), s.importEnv...), Stdin: strings.NewReader(stdin), Args: args})
-		switch {
-		case err == nil:
-			return out, nil
-		case ctx.Err() != nil || errors.Is(err, fail.ErrBusy):
-			return nil, err
-		case g.over.Load():
-			return nil, errImportSize
-		case g.refused.Load():
-			return nil, errNotPublic
-		}
-		s.log.Info("import failed", "repo", rid, "err", err)
-		return nil, err
-	}
+	run := s.outside(g, rid, dir)
 
 	list, err := run(ctx, maxImportList, "", "ls-remote", "--symref", "--", url, "HEAD", "refs/heads/*", "refs/tags/*")
 	var inv fail.Invalid
@@ -105,6 +88,73 @@ func (s *Store) Import(ctx context.Context, rid, url string, max int64) (string,
 	return branch, err
 }
 
+// Fetch brings the commits of one branch at an address into a repo, and returns
+// how much arrived. No ref leads to them.
+func (s *Store) Fetch(ctx context.Context, rid, url, branch string, max int64) (int64, error) {
+	dir, err := s.path(rid)
+	if err != nil {
+		return 0, err
+	}
+	ref := "refs/heads/" + branch
+	if !importRefRE.MatchString(ref) {
+		return 0, errNoPublic
+	}
+	g, err := s.gateFor(url, max)
+	if err != nil {
+		return 0, err
+	}
+	defer g.close()
+	_, err = s.outside(g, rid, dir)(ctx, 1<<20, ref+"\n", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--no-recurse-submodules", "--stdin", "--", url)
+	var inv fail.Invalid
+	switch {
+	case errors.Is(err, errImportSize):
+		return 0, repo.ErrTooLarge
+	case err == nil:
+		return max - g.left.Load(), nil
+	case errors.As(err, &inv) || errors.Is(err, fail.ErrBusy) || ctx.Err() != nil:
+		return 0, err
+	}
+	return 0, errImport
+}
+
+// gateFor opens a way out to an address. The repo manager checks addresses for
+// people; this is about safety. Without encryption it is only for the private
+// networks where admins expect other Casts.
+func (s *Store) gateFor(url string, max int64) (*gate, error) {
+	host, plain := strings.CutPrefix(url, "http://")
+	host, _, _ = strings.Cut(host, "/")
+	if plain && netsafe.Near(s.networks, host) {
+		g, err := openGate(max, netsafe.Within(s.networks))
+		if err == nil {
+			g.plain.Store(true)
+		}
+		return g, err
+	}
+	if !strings.HasPrefix(url, "https://") {
+		return nil, errNoPublic
+	}
+	return openGate(max, s.reach)
+}
+
+// outside returns what runs Git with a gate as its only way out.
+func (s *Store) outside(g *gate, rid, dir string) func(ctx context.Context, max int, stdin string, args ...string) ([]byte, error) {
+	return func(ctx context.Context, max int, stdin string, args ...string) ([]byte, error) {
+		out, err := s.run.Output(ctx, max, gitproc.Cmd{Repo: rid, Class: gitproc.Heavy, Dir: dir, Env: append(g.env(), s.importEnv...), Stdin: strings.NewReader(stdin), Args: args})
+		switch {
+		case err == nil:
+			return out, nil
+		case ctx.Err() != nil || errors.Is(err, fail.ErrBusy):
+			return nil, err
+		case g.over.Load():
+			return nil, errImportSize
+		case g.refused.Load():
+			return nil, errNotPublic
+		}
+		s.log.Info("import failed", "repo", rid, "err", err)
+		return nil, err
+	}
+}
+
 // gate is the only way out for Git while it imports. It is an HTTP proxy that
 // opens connections to port 443 of public addresses and counts what comes
 // back. Checking the address of the connection itself, not of a name looked
@@ -115,6 +165,7 @@ type gate struct {
 	reach         func(netip.AddrPort) bool
 	left          atomic.Int64
 	over, refused atomic.Bool
+	plain         atomic.Bool // requests without encryption pass, too
 
 	mu    sync.Mutex
 	conns map[net.Conn]bool // nil once closed
@@ -159,6 +210,9 @@ func (g *gate) env() []string {
 		"protocol.allow", "never",
 		"protocol.https.allow", "always",
 	}
+	if g.plain.Load() {
+		conf = append(conf, "protocol.http.allow", "always")
+	}
 	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(conf)/2)}
 	for i := 0; i < len(conf); i += 2 {
 		n := strconv.Itoa(i / 2)
@@ -198,7 +252,8 @@ func (g *gate) close() {
 
 func (g *gate) serve(c net.Conn) {
 	c.SetDeadline(time.Now().Add(30 * time.Second))
-	in := bufio.NewReader(io.LimitReader(c, 16<<10))
+	head := &io.LimitedReader{R: c, N: 16 << 10}
+	in := bufio.NewReader(head)
 	r, err := http.ReadRequest(in)
 	if err != nil {
 		return
@@ -212,7 +267,8 @@ func (g *gate) serve(c net.Conn) {
 		g.refused.Store(true)
 		io.WriteString(c, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 	}
-	if r.Method != http.MethodConnect {
+	open := r.Method != http.MethodConnect
+	if open && (!g.plain.Load() || r.URL.Scheme != "http" || r.URL.Host == "") {
 		refuse()
 		return
 	}
@@ -238,6 +294,20 @@ func (g *gate) serve(c net.Conn) {
 		return
 	}
 	defer g.drop(up)
+	if open { // one request on each connection
+		head.N = maxImportList
+		for _, h := range []string{"Proxy-Authorization", "Proxy-Connection", "Connection"} {
+			r.Header.Del(h)
+		}
+		r.Close = true
+		up.SetDeadline(time.Now().Add(gateIdle))
+		c.SetDeadline(time.Now().Add(gateIdle))
+		if err := r.Write(up); err != nil {
+			return
+		}
+		g.pipe(c, up, &g.left)
+		return
+	}
 	io.WriteString(c, "HTTP/1.1 200 OK\r\n\r\n")
 	done := make(chan struct{})
 	go func() {

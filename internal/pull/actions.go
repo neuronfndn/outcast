@@ -100,6 +100,9 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, fork, so
 	if body, err = cleanBody(body, false); err != nil {
 		return 0, err
 	}
+	if ctx, err = s.ahead(ctx, a.UserID, r.Repo, from, source); err != nil {
+		return 0, err
+	}
 	var number int64
 	err = s.write(ctx, r.ID, a.UserID, func(ctx context.Context, b *batch) error {
 		head, onto, err := s.tips(ctx, r.ID, from, source, target)
@@ -139,6 +142,9 @@ func (s *Service) Open(ctx context.Context, a repo.Actor, r *repo.Repo, fork, so
 func (s *Service) OpenStack(ctx context.Context, a repo.Actor, r *repo.Repo, fork, source, target string) (int64, error) {
 	from, err := s.from(ctx, a, r, fork)
 	if err != nil {
+		return 0, err
+	}
+	if ctx, err = s.ahead(ctx, a.UserID, r.Repo, from, source); err != nil {
 		return 0, err
 	}
 	var number int64
@@ -340,10 +346,12 @@ func (s *Service) Review(ctx context.Context, a repo.Actor, r *repo.Repo, number
 	if a.Anonymous() {
 		return fail.ErrForbidden
 	}
-	if u, err := s.db.Read().UserByID(ctx, a.UserID); err != nil {
-		return err
-	} else if u.Kind == "bot" {
-		return fail.Invalid("Bots cannot review. They can comment.")
+	if _, _, guest := GuestOf(a.UserID); !guest { // other Casts do not send any of bots
+		if u, err := s.db.Read().UserByID(ctx, a.UserID); err != nil {
+			return err
+		} else if u.Kind == "bot" {
+			return fail.Invalid("Bots cannot review. They can comment.")
+		}
 	}
 	body, err := cleanBody(body, false)
 	if err != nil {
@@ -404,6 +412,16 @@ func (s *Service) Close(ctx context.Context, a repo.Actor, r *repo.Repo, number 
 // Reopen opens a closed pull request again and catches up with its branch. A
 // stack opens again as a whole.
 func (s *Service) Reopen(ctx context.Context, a repo.Actor, r *repo.Repo, number int64) error {
+	was, _, err := s.byNumber(ctx, r.ID, number)
+	if err != nil {
+		return err
+	}
+	_, _, _, far := farRepo(was.From)
+	if far && CanEdit(a, r, was) && was.State == Closed {
+		if ctx, err = s.ahead(ctx, a.UserID, r.Repo, was.From, was.Source); err != nil {
+			return err
+		}
+	}
 	return s.on(ctx, a, r, number, func(ctx context.Context, b *batch, p *Pull, stackID string) error {
 		if !CanEdit(a, r, p) {
 			return fail.ErrForbidden
@@ -421,7 +439,7 @@ func (s *Service) Reopen(ctx context.Context, a repo.Actor, r *repo.Repo, number
 		if err := s.free(ctx, r.ID, p.From, p.Source); err != nil {
 			return err
 		}
-		if p.From != "" {
+		if p.From != "" && !far {
 			// This takes whatever the branch has now, so they must be able to see it.
 			if level, err := s.repos.Level(ctx, a.UserID, p.From); err != nil {
 				return err

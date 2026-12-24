@@ -57,9 +57,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 						</span>
 					}
 					if n.Parent != "" {
-						<a class="fork-of" href={ templ.URL("/" + n.Parent) } title={ "Fork of " + n.Parent }>
+						<a class="fork-of" href={ templ.URL("/" + n.Parent) } title={ "Fork of " + Plain(n.Parent) }>
 							@icon("fork")
-							<span class="sr">Fork of { n.Parent }</span>
+							<span class="sr">Fork of { Plain(n.Parent) }</span>
 						</a>
 					}
 				</h1>
@@ -69,8 +69,10 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					if !onTangled(n.Repo) {
 						@tab(n, TabPulls, "/pulls", "push", "Push Requests")
 					}
-					if n.Repo.Cast == "" {
+					if !onTangled(n.Repo) {
 						@tab(n, TabStacks, "/stacks", "stack", "Stacks")
+					}
+					if n.Repo.Cast == "" {
 						@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
 					}
 					if n.Repo.Access >= repo.Own {
@@ -96,7 +98,8 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					}
 					if n.Repo.Cast != "" {
 						@openThere(n.Home, n.Repo.Cast)
-					} else if site(ctx).Forks {
+					}
+					if site(ctx).Forks && !onTangled(n.Repo) {
 						<a class="btn-flat" href={ repoURL(n.Repo, "/fork") } title="Make your own copy" aria-label="Fork">
 							@icon("fork")
 							<span class="wide">Fork</span>

@@ -50,7 +50,7 @@ func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int6
 	states, err := s.CheckStates(ctx, r.ID, heads...)
 	var out []Listed
 	for _, row := range rows {
-		out = append(out, Listed{row, names[row.AuthorID].String(), states[row.Head]})
+		out = append(out, Listed{row, names[row.AuthorID].Full(), states[row.Head]})
 	}
 	return out, err
 }
@@ -91,7 +91,7 @@ func (s *Service) Stacks(ctx context.Context, r *repo.Repo) ([]StackListed, erro
 		for _, e := range st.Entries {
 			if p, ok := pulls[e.Pull]; ok {
 				l.Rows = append(l.Rows, StackRow{Number: p.Number, Title: p.Title, State: p.State})
-				l.AuthorName, l.UpdatedAt = names[p.AuthorID].String(), max(l.UpdatedAt, p.UpdatedAt)
+				l.AuthorName, l.UpdatedAt = names[p.AuthorID].Full(), max(l.UpdatedAt, p.UpdatedAt)
 			}
 		}
 		if len(l.Rows) > 0 {
@@ -179,6 +179,10 @@ func (s *Service) propose(ctx context.Context, repoID, from string, pr *Proposal
 	if err := s.free(ctx, repoID, from, pr.Source); err != nil {
 		return err
 	}
+	return s.describe(ctx, repoID, onto, head, pr)
+}
+
+func (s *Service) describe(ctx context.Context, repoID, onto, head string, pr *Proposal) error {
 	base, err := s.mergeBase(ctx, repoID, onto, head)
 	if err != nil {
 		return err
@@ -267,7 +271,7 @@ func (s *Service) get(ctx context.Context, a repo.Actor, r *repo.Repo, number in
 	if err != nil {
 		return nil, err
 	}
-	v.Fork = names[p.From]
+	v.Fork = forkName(names, p.From)
 	ids := map[string]bool{p.Author: true}
 	for _, it := range p.Items {
 		ids[it.Actor] = true

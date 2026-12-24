@@ -55,13 +55,14 @@ SELECT COUNT(*) FROM reports WHERE closed_at IS NULL;
 SELECT COUNT(*) FROM reports WHERE closed_at IS NULL AND reporter_id = ?;
 
 -- name: OpenReports :many
-SELECT sqlc.embed(r), w.username AS reporter, s.username AS subject, s.state AS subject_state, s.is_admin + s.is_moderator AS subject_staff
-FROM reports r JOIN users w ON w.id = r.reporter_id JOIN users s ON s.id = r.subject_id
+-- The subject is empty for people of other Casts.
+SELECT sqlc.embed(r), w.username AS reporter, COALESCE(s.username, '') AS subject, COALESCE(s.state, '') AS subject_state, CAST(COALESCE(s.is_admin + s.is_moderator, 0) AS INTEGER) AS subject_staff
+FROM reports r JOIN users w ON w.id = r.reporter_id LEFT JOIN users s ON s.id = r.subject_id
 WHERE r.closed_at IS NULL ORDER BY r.created_at LIMIT 100;
 
 -- name: ClosedReports :many
-SELECT sqlc.embed(r), w.username AS reporter, s.username AS subject
-FROM reports r JOIN users w ON w.id = r.reporter_id JOIN users s ON s.id = r.subject_id
+SELECT sqlc.embed(r), w.username AS reporter, COALESCE(s.username, '') AS subject
+FROM reports r JOIN users w ON w.id = r.reporter_id LEFT JOIN users s ON s.id = r.subject_id
 WHERE r.closed_at IS NOT NULL ORDER BY r.closed_at DESC LIMIT 50;
 
 -- name: ReportByID :one

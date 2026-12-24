@@ -28,7 +28,7 @@ INSERT INTO inbox (user_id, repo_id, kind, item, why, what, actor_id, event_id, 
 ON CONFLICT (user_id, repo_id, kind, item) DO UPDATE SET why = excluded.why, what = excluded.what, actor_id = excluded.actor_id, event_id = excluded.event_id, at = excluded.at, read_at = NULL;
 
 -- name: Inbox :many
-SELECT i.repo_id, i.kind, i.item, i.why, i.what, i.at, i.read_at IS NULL AS unread, r.name AS repo, o.username AS owner, r.private,
+SELECT i.repo_id, i.kind, i.item, i.why, i.what, i.actor_id, i.at, i.read_at IS NULL AS unread, r.name AS repo, o.username AS owner, r.private,
        COALESCE(w.username, '') AS actor, COALESCE(w.avatar, '') AS avatar,
        CAST(COALESCE(p.title, x.tag, v.title) AS TEXT) AS title, COALESCE(p.state, '') AS state
 FROM inbox i JOIN repos r ON r.id = i.repo_id JOIN users o ON o.id = r.owner_id LEFT JOIN users w ON w.id = i.actor_id AND w.state <> 'deleted'

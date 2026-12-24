@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/clean"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/wire"
 )
 
 func service(networks ...netip.Prefix) *Service {
 	self, _ := url.Parse("https://a.example")
-	return New(nil, nil, slog.New(slog.DiscardHandler), self, networks, nil)
+	return New(nil, nil, slog.New(slog.DiscardHandler), self, networks, nil, nil, &pull.Service{})
 }
 
 func TestHost(t *testing.T) {
