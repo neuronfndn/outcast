@@ -850,10 +850,10 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 .link-screen { display: grid; align-content: center; justify-items: center; gap: 32px; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding: 72px 20px 48px; text-align: center; }
 .link-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--quiet); }
 .link-close:hover { color: var(--on-surface); }
-.link-logos { display: flex; align-items: center; gap: 28px; color: var(--on-surface); }
+.link-logos { display: flex; align-items: center; gap: 28px; color: #fff; }
 .link-logos svg:first-child { width: 92px; fill: currentColor; }
 .link-logos img { width: 64px; height: 64px; border-radius: calc(14px * var(--round)); object-fit: cover; }
-.link-logos .logo { width: 56px; height: 56px; color: #1185fe; }
+.link-logos .logo { width: 56px; height: 56px; }
 .link-body { display: grid; justify-items: center; gap: 24px; width: 100%; max-width: 400px; }
 .link-body h1 { text-wrap: balance; }
 .link-body p { margin: 0; }

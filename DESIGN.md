@@ -272,7 +272,7 @@ New repo and import share one layout, `.new-repo` in a `.column`: a group for ow
 
 ### Linking an account
 
-`/-/connect` fills the window, has no bar and is **always dark**, whatever the reader prefers (`Page.Dark`). It keeps their theme otherwise. On top are the logo of the Cast and the Bluesky butterfly in its own blue, then one narrow centred column (`.link-body`):
+`/-/connect` fills the window, has no bar and is **always dark**, whatever the reader prefers (`Page.Dark`). It keeps their theme otherwise. On top are the logo of the Cast and the Bluesky butterfly, both white, then one narrow centred column (`.link-body`):
 
 1. "Link your Bluesky account to your Outcast profile", the username, Connect, and what linking means in small print. Mistakes show under the field.
 2. The provider's own page, where people approve it.
