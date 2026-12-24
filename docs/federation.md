@@ -114,7 +114,8 @@ their own account. Tangled keeps code, issues and push requests on servers calle
 1. You connect the account you have in your settings, from Bluesky, Tangled or a server
    of your own. Your provider asks you to approve it, and your Cast never sees the
    password. *Built.* For now this only proves that the account is yours, and your
-   profile shows it. The Cast asks for no access to it and keeps none.
+   profile shows it. The Cast asks for no access to it and keeps none, only
+   a copy of its name and picture for your settings.
 2. Tangled people and repos open in your Cast, at `/sam.example.com@tangled/kelp`.
 3. Following, vouching and bookmarking there writes the same records that Tangled uses,
    so they show up in Tangled too. These are public, so your Cast says so first. The

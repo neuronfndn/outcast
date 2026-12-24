@@ -1,0 +1,99 @@
+package ui
+
+import "github.com/neuronfndn/outcast/internal/atproto"
+
+// Connect is the frame of the pages that link an account. They fill the window
+// and are always dark. The script swaps what is in link-body.
+templ Connect(p Page, body templ.Component) {
+	@shell(p, false) {
+		<main class="link-screen" id="main">
+			<a class="link-close" href="/-/settings#atproto" aria-label="Back to settings">
+				@icon("close")
+			</a>
+			<div class="link-logos" aria-hidden="true">
+				@logo()
+				@siteIcon("bluesky")
+			</div>
+			<div class="link-body" aria-live="polite">
+				@body
+			</div>
+		</main>
+	}
+}
+
+templ ConnectForm(name, problem string) {
+	<h1 class="h2">Link your Bluesky account to your { site(ctx).Name } profile</h1>
+	<form method="post" action="/-/connect" data-looking="Finding your account…">
+		<input class="field" name="name" value={ name } aria-label="Your username" required autofocus maxlength="300" placeholder="sam.bsky.social" autocomplete="off" autocapitalize="none" spellcheck="false" aria-invalid?={ problem != "" }/>
+		if problem != "" {
+			<p class="is-warning" role="alert">{ problem }</p>
+		}
+		<button class="btn btn-active btn-block">Connect</button>
+	</form>
+	<p class="link-legal">
+		By connecting, you confirm that this account is yours and that your profile here may show it. { site(ctx).Name } keeps a copy of its name and picture until you unlink it. It never sees your password and cannot post for you. Tangled and other AT Protocol accounts work too.
+	</p>
+}
+
+// ConnectLeaving is shown for the moment until the browser is at an account
+// provider.
+templ ConnectLeaving(host, to string) {
+	<h1 class="h2">Taking you to { host }</h1>
+	<p>Approve it there, and you come right back.</p>
+	<a class="btn btn-active btn-block" href={ templ.URL(to) }>Continue</a>
+}
+
+// ConnectAnswer is what an account provider sent along.
+type ConnectAnswer struct{ State, Issuer, Code string }
+
+templ Connecting(a *atproto.Account, v ConnectAnswer) {
+	<h1 class="h2">Linking accounts…</h1>
+	@linkedPerson(a)
+	<form method="post" action="/-/connect/finish" data-finish>
+		<input type="hidden" name="state" value={ v.State }/>
+		<input type="hidden" name="iss" value={ v.Issuer }/>
+		<input type="hidden" name="code" value={ v.Code }/>
+		<noscript><button class="btn btn-active btn-block">Continue</button></noscript>
+	</form>
+}
+
+templ Connected(a *atproto.Account) {
+	<h1 class="h2">Accounts linked</h1>
+	@linkedPerson(a)
+	<a class="btn btn-active btn-block" href="/-/settings#atproto">Done</a>
+}
+
+templ linkedPerson(a *atproto.Account) {
+	<div class="link-person">
+		@linkedPicture(a)
+		<strong>{ linkedName(a) }</strong>
+		if a.Name != "" || a.Handle == "" {
+			<span>{ linkedHandle(a) }</span>
+		}
+	</div>
+}
+
+templ linkedPicture(a *atproto.Account) {
+	if a.Picture == "" {
+		<span class="avatar" aria-hidden="true">{ initial(linkedName(a)) }</span>
+	} else {
+		<img class="avatar" src={ "/-/connect/picture/" + a.Picture } alt="" width="256" height="256"/>
+	}
+}
+
+func linkedName(a *atproto.Account) string {
+	switch {
+	case a.Name != "":
+		return a.Name
+	case a.Handle != "":
+		return "@" + a.Handle
+	}
+	return "Account"
+}
+
+func linkedHandle(a *atproto.Account) string {
+	if a.Handle != "" {
+		return "@" + a.Handle
+	}
+	return a.Did
+}

@@ -184,7 +184,10 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	}
 	a.pods = pods
 	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign)
-	a.atproto = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks())
+	a.atproto = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks(), func(ctx context.Context, data []byte) (string, []byte, error) {
+		p, err := profiles.Shrink(ctx, data)
+		return p.Type, p.Data, err
+	})
 	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, Atproto: a.atproto, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err

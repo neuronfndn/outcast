@@ -134,6 +134,7 @@ Only CSS, at the end of `style.css`, and none of it for people who ask for less 
 - Between pages: a quick fade, while the line under the current tab glides to the next one. Browsers without view transitions just show the page.
 - Buttons give a little when pressed. Menus and dialogs grow out of where they open. Checkboxes pop.
 - The star in the top bar turns when you point at it.
+- **The one long one:** "Link account" in Settings lets out dark smoke that fills the window in .75 s, and the linking page fades in where it was (`.smoke`, `page.js`). Keep it the only one.
 
 ## How the CSS differs from Figma
 
@@ -268,6 +269,14 @@ A centred welcome without a bar: the logo large in a soft glow, the name of the 
 The + beside the account picture is on every page: new repo, import, new organization, and an invite for people who may make them. Only what someone may do is listed. Its dialogs, `new-org` and `add-invite`, are part of the bar, so any button can open them.
 
 New repo and import share one layout, `.new-repo` in a `.column`: a group for owner, name and description, then who can see it. The owner is only there when there is a choice. New repo has a second group, "Start with", for the README, .gitignore and license. All three are off, since many people push something they already have; picking any makes the first commit, on `main`. The lists and their texts are in `internal/starter`.
+
+### Linking an account
+
+`/-/connect` fills the window, has no bar and is **always dark**, whatever the reader prefers (`Page.Dark`). It keeps their theme otherwise. On top are the logo of the Cast and the Bluesky butterfly in its own blue, then one narrow centred column (`.link-body`):
+
+1. "Link your Bluesky account to your Outcast profile", the username, Connect, and what linking means in small print. Mistakes show under the field.
+2. The provider's own page, where people approve it.
+3. "Linking accounts…" over the picture, name and username. The words fade into "Accounts linked" and Done appears below, while the person stays where they are. Without scripts there is a Continue button instead.
 
 ### Going back
 

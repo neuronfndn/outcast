@@ -81,10 +81,14 @@ type Announcement struct {
 }
 
 type AtprotoAccount struct {
-	IdentityID string
-	UserID     string
-	Handle     string
-	CheckedAt  int64
+	IdentityID  string
+	UserID      string
+	Handle      string
+	CheckedAt   int64
+	Name        string
+	Picture     string
+	PictureType string
+	PictureData []byte
 }
 
 type AuditLog struct {

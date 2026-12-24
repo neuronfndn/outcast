@@ -79,6 +79,7 @@ type attempt struct {
 	provider *provider
 	did      string
 	handle   string
+	face     face
 	state    string
 	verifier string
 	key      *ecdsa.PrivateKey // proves that every request comes from here
@@ -157,7 +158,7 @@ func (s *Service) post(ctx context.Context, a *attempt, at string, form url.Valu
 		if err != nil {
 			return nil, errSilent
 		}
-		data, err := read(res.Body)
+		data, err := read(res.Body, maxDocument)
 		res.Body.Close()
 		if err != nil {
 			return nil, err

@@ -243,27 +243,27 @@ templ SettingsPage(s Settings) {
 				</form>
 			}
 			if s.Connects() {
-				@settingsSection("connected", "Connected account", "From Bluesky, Tangled or a server of your own. Your profile shows that it is yours.", "", "") {
+				@settingsSection("atproto", "ATProto", "Your Bluesky, Tangled or other AT Protocol account.", "", "") {
 					<div class="group">
-						if s.Connected != nil {
-							<div class="setting-row">
+						<div class="setting-row">
+							if a := s.Connected; a != nil {
+								@linkedPicture(a)
+								<div>
+									<strong>{ linkedName(a) }</strong>
+									if a.Name != "" || a.Handle == "" {
+										<small class="clip">{ linkedHandle(a) }</small>
+									}
+									if a.Handle == "" {
+										<small class="is-warning">Its username does not lead back to it, so your profile does not show it.</small>
+									}
+								</div>
+								@remove("unlink", "/-/connect/remove", "Unlink", "Unlink this account?", "Your profile no longer shows it. Nothing changes in the account itself.")
+							} else {
 								@siteIcon("bluesky")
-								if s.Connected.Handle != "" {
-									<div><strong>{ "@" + s.Connected.Handle }</strong></div>
-								} else {
-									<div>
-										<strong class="clip">{ s.Connected.Did }</strong>
-										<small>Its name does not lead back to it, so your profile does not show it.</small>
-									</div>
-								}
-								@remove("disconnect", "/-/settings/connected/remove", "Disconnect", "Disconnect this account?", "Your profile no longer shows it. Nothing changes in the account itself.")
-							</div>
-						} else {
-							<form class="setting-block" method="post" action="/-/settings/connected">
-								<label class="stacked">Its name <input class="field" name="name" required maxlength="300" placeholder="sam.bsky.social" autocomplete="off" autocapitalize="none" spellcheck="false"/></label>
-								<button class="btn">Connect</button>
-							</form>
-						}
+								<div><strong>Not linked</strong></div>
+								<a class="btn btn-small" href="/-/connect" data-smoke>Link account</a>
+							}
+						</div>
 					</div>
 				}
 			}
@@ -449,10 +449,4 @@ templ SettingsPage(s Settings) {
 			@outportSettings()
 		</div>
 	</div>
-}
-
-// Leaving is shown for the moment until the browser is at an account provider.
-templ Leaving(host, to string) {
-	<p class="lead">Taking you to <strong>{ host }</strong>, where you can approve it.</p>
-	<p><a class="btn btn-active" href={ templ.URL(to) }>Continue</a></p>
 }

@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"html"
+	"image"
+	"image/png"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -87,6 +90,8 @@ type provider struct {
 	account string // who approves; the one that was asked for if empty
 	scope   string
 	meta    map[string]any // replaces parts of the metadata
+	profile string         // the record, or empty
+	blob    []byte
 }
 
 func startProvider(t *testing.T) *provider {
@@ -107,6 +112,21 @@ func startProvider(t *testing.T) *provider {
 			v[k] = x
 		}
 		p.json(w, 200, v)
+	})
+	m.HandleFunc("GET /xrpc/com.atproto.repo.getRecord", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if q := r.URL.Query(); p.profile == "" || q.Get("collection") != "app.bsky.actor.profile" || q.Get("rkey") != "self" || !strings.HasPrefix(q.Get("repo"), "did:plc:") {
+			p.json(w, 400, map[string]any{"error": "RecordNotFound"})
+			return
+		}
+		w.Write([]byte(p.profile))
+	})
+	m.HandleFunc("GET /xrpc/com.atproto.sync.getBlob", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		w.Header().Set("Content-Type", "text/html") // whatever it says, it must not matter
+		w.Write(p.blob)
 	})
 	m.HandleFunc("POST /par", p.form(func(w http.ResponseWriter, f url.Values, key string) {
 		meta := p.client(f.Get("client_id"))
@@ -234,17 +254,34 @@ func (p *provider) approve(to string) string {
 	return atproto.CallbackPath + "?" + url.Values{"iss": {p.URL}, "state": {asked.Get("state")}, "code": {code}}.Encode()
 }
 
-var continueRE = regexp.MustCompile(`<a class="btn btn-active" href="([^"]+)">Continue</a>`)
+var continueRE = regexp.MustCompile(`<a class="btn btn-active btn-block" href="([^"]+)">Continue</a>`)
 
 // leave starts to connect an account and returns where the page leads.
 func (b *browser) leave(name string) string {
 	b.t.Helper()
-	page := b.post("/-/settings/connected", "name", name).want(b.t, 200, "Taking you to")
+	page := b.post("/-/connect", "name", name).want(b.t, 200, "Taking you to")
 	m := continueRE.FindStringSubmatch(page.body)
 	if m == nil {
 		b.t.Fatal("the page leads nowhere")
 	}
 	return html.UnescapeString(m[1])
+}
+
+var hiddenRE = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)">`)
+
+// answer opens the page that a provider leads back to, and does what its script
+// does.
+func (b *browser) answer(path string) page {
+	b.t.Helper()
+	p := b.get(path)
+	if !strings.Contains(p.body, "Linking accounts") {
+		return p
+	}
+	var kv []string
+	for _, m := range hiddenRE.FindAllStringSubmatch(p.body, -1) {
+		kv = append(kv, m[1], html.UnescapeString(m[2]))
+	}
+	return b.post("/-/connect/finish", kv...)
 }
 
 // with changes one part of an address.
@@ -264,27 +301,27 @@ func TestConnectAccount(t *testing.T) {
 	name("amy.wave.social", did)
 	document(did, "amy.wave.social", p.URL)
 
-	amy.get("/-/settings").want(t, 200, "Connected account")
-	amy.post("/-/settings/connected/remove").want(t, 200) // nothing to do
+	amy.get("/-/settings").want(t, 200, "ATProto")
+	amy.post("/-/connect/remove").want(t, 200) // nothing to do
 
 	// The whole way, with the name written like people do.
 	back := p.approve(amy.leave(" @Amy.Wave.social "))
-	amy.get(back).want(t, 200, "@amy.wave.social", "Disconnect")
+	amy.answer(back).want(t, 200, "@amy.wave.social", "Accounts linked")
 	c.browser().get("/amy").want(t, 200, "@amy.wave.social", "https://bsky.app/profile/"+did, "proved to be theirs")
 	if len(p.revoked) != 1 || p.revoked[0] != "secret-access" {
 		t.Errorf("access was not given back: %v", p.revoked)
 	}
-	amy.get(back).want(t, 422, "did not start here") // only once
-	amy.post("/-/settings/connected", "name", did).want(t, 422, "Disconnect it first")
+	amy.answer(back).want(t, 422, "did not start here") // only once
+	amy.post("/-/connect", "name", did).want(t, 422, "Unlink it first")
 
 	// An account belongs to one person here.
-	bob.get(p.approve(bob.leave(did))).want(t, 422, "already connected to someone")
+	bob.answer(p.approve(bob.leave(did))).want(t, 422, "already linked to someone")
 	lacks(t, "the page of someone else", amy.get("/bob").want(t, 200), "amy.wave.social")
 
 	// Disconnecting frees it.
-	lacks(t, "the settings", amy.post("/-/settings/connected/remove").want(t, 200), "@amy.wave.social")
+	lacks(t, "the settings", amy.post("/-/connect/remove").want(t, 200), "@amy.wave.social")
 	lacks(t, "the profile", amy.get("/amy").want(t, 200), "amy.wave.social")
-	bob.get(p.approve(bob.leave(did))).want(t, 200, "@amy.wave.social")
+	bob.answer(p.approve(bob.leave(did))).want(t, 200, "@amy.wave.social")
 
 	// So does deleting its person.
 	root.post("/-/admin/users/"+root.userID("bob")+"/delete").want(t, 200)
@@ -311,25 +348,25 @@ func TestConnectAccountAttacks(t *testing.T) {
 
 	// A provider that Eve runs cannot speak for the account of someone else.
 	evil.account = victim
-	eve.get(evil.approve(eve.leave("eve.reef.social"))).want(t, 422, "another account")
+	eve.answer(evil.approve(eve.leave("eve.reef.social"))).want(t, 422, "another account")
 	none("a lying provider")
 	evil.account = ""
 
 	// Amy opens a link of Eve, which would connect the account of Eve to her.
 	back := evil.approve(eve.leave("eve.reef.social"))
-	amy.get(back).want(t, 422, "did not start here")
-	c.browser().get(back)
+	amy.answer(back).want(t, 422, "did not start here")
+	c.browser().answer(back)
 	none("a link of someone else")
 
 	// Answers that were changed on the way.
-	eve.get(with(back, "state", "x")).want(t, 422, "did not start here")
-	eve.get(with(back, "iss", p.URL)).want(t, 422, "did not start here")
-	eve.get(back).want(t, 422, "did not start here") // the wrong issuer ended it
-	eve.get(with(evil.approve(eve.leave(own)), "code", "guess")).want(t, 422, "did not confirm")
-	eve.get(with(evil.approve(eve.leave(own)), "error", "access_denied")).want(t, 422, "You did not approve")
-	eve.get(with(evil.approve(eve.leave(own)), "error", "<script>")).want(t, 422, "did not allow it")
+	eve.answer(with(back, "state", "x")).want(t, 422, "did not start here")
+	eve.answer(with(back, "iss", p.URL)).want(t, 422, "did not start here")
+	eve.answer(back).want(t, 422, "did not start here") // the wrong issuer ended it
+	eve.answer(with(evil.approve(eve.leave(own)), "code", "guess")).want(t, 422, "did not confirm")
+	eve.answer(with(evil.approve(eve.leave(own)), "error", "access_denied")).want(t, 422, "You did not approve")
+	eve.answer(with(evil.approve(eve.leave(own)), "error", "<script>")).want(t, 422, "did not allow it")
 	evil.scope = "other"
-	eve.get(evil.approve(eve.leave(own))).want(t, 422, "did not confirm")
+	eve.answer(evil.approve(eve.leave(own))).want(t, 422, "did not confirm")
 	evil.scope = "atproto"
 	none("a changed answer")
 }
@@ -341,7 +378,7 @@ func TestConnectAccountRefusals(t *testing.T) {
 	amy := root.invite("amy")
 	try := func(name, want string) {
 		t.Helper()
-		amy.post("/-/settings/connected", "name", name).want(t, 422, want)
+		amy.post("/-/connect", "name", name).want(t, 422, want)
 	}
 	try("amy", "not the name of an account")
 	try("localhost:8080", "not the name of an account")
@@ -373,9 +410,9 @@ func TestConnectAccountRefusals(t *testing.T) {
 		try("in.cove.social", "cannot connect it")
 	}
 	for range 5 {
-		amy.post("/-/settings/connected", "name", "x")
+		amy.post("/-/connect", "name", "x")
 	}
-	amy.post("/-/settings/connected", "name", "x").want(t, 429)
+	amy.post("/-/connect", "name", "x").want(t, 429)
 }
 
 func TestConnectedNameChanges(t *testing.T) {
@@ -384,7 +421,7 @@ func TestConnectedNameChanges(t *testing.T) {
 	did := newDID()
 	name("amy.tide.social", did)
 	document(did, "amy.tide.social", p.URL)
-	amy.get(p.approve(amy.leave("amy.tide.social"))).want(t, 200, "@amy.tide.social")
+	amy.answer(p.approve(amy.leave("amy.tide.social"))).want(t, 200, "@amy.tide.social")
 
 	// Someone else gets the name.
 	name("amy.tide.social", newDID())
@@ -407,7 +444,77 @@ func TestConnectedNameChanges(t *testing.T) {
 func TestConnectNeedsAddress(t *testing.T) {
 	c := startCast(t, nil)
 	amy := c.admin().invite("amy")
-	lacks(t, "the settings", amy.get("/-/settings").want(t, 200), "Connected account")
-	amy.post("/-/settings/connected", "name", "amy.bsky.social").want(t, 404)
+	lacks(t, "the settings", amy.get("/-/settings").want(t, 200), "ATProto")
+	amy.post("/-/connect", "name", "amy.bsky.social").want(t, 404)
 	c.browser().get(atproto.MetadataPath).want(t, 404)
+}
+
+func cid(c string) string { return "bafkrei" + strings.Repeat(c, 52) }
+
+func (p *provider) face(name, cid string, blob []byte) {
+	b, _ := json.Marshal(map[string]any{"value": map[string]any{"displayName": name, "avatar": map[string]any{"ref": map[string]string{"$link": cid}}}})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.profile, p.blob = string(b), blob
+}
+
+// The name and the picture of an account come from a server that anyone can run.
+func TestLinkedFace(t *testing.T) {
+	c, p := startCast(t, nearby), startProvider(t)
+	root := c.admin()
+	amy, bob := root.invite("amy"), root.invite("bob")
+	did := newDID()
+	name("amy.kelp.social", did)
+	document(did, "amy.kelp.social", p.URL)
+	var photo bytes.Buffer
+	png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 40, 30)))
+	first, second := cid("a"), cid("b")
+	at := func(cid string) string { return "/-/connect/picture/" + cid }
+
+	amy.get("/-/connect").want(t, 200, `class="is-dark"`, "Link your Bluesky account")
+	amy.get("/-/settings").want(t, 200, "Link account", `href="/-/connect"`)
+	p.face("Amy <b>\u202e\n of the  Sea "+strings.Repeat("x", 200), first, photo.Bytes())
+	back := p.approve(amy.leave("amy.kelp.social"))
+	page := amy.get(back).want(t, 200, "Linking accounts", "Amy &lt;b&gt; of the Sea xxx", "@amy.kelp.social", at(first))
+	lacks(t, "the page while linking", page, strings.Repeat("x", 60), "\u202e", "Accounts linked")
+	if n := c.row("SELECT COUNT(*) FROM atproto_accounts"); n != "0" {
+		t.Error("linked before the provider confirmed it")
+	}
+	amy.get(at(first)).want(t, 200)
+	bob.get(at(first)).want(t, 404)
+	amy.answer(back).want(t, 200, "Accounts linked", "@amy.kelp.social", at(first), "Done")
+	amy.get("/-/connect").want(t, 200, "Accounts linked")
+	amy.get("/-/settings").want(t, 200, at(first), "Unlink")
+	pic := amy.get(at(first)).want(t, 200)
+	if _, kind, err := image.Decode(strings.NewReader(pic.body)); err != nil || pic.body == photo.String() {
+		t.Error("the picture was not made anew", kind, err)
+	}
+	bob.get(at(first)).want(t, 404)
+	c.browser().get(at(first))
+
+	// It is looked at again. What is no picture is left out, and what is too
+	// large changes nothing.
+	again := func() {
+		c.exec("UPDATE atproto_accounts SET checked_at = checked_at - 100000")
+		c.stop()
+		c.start()
+	}
+	p.face("Amy", second, photo.Bytes())
+	again()
+	c.eventually("the new picture", func() bool { return strings.Contains(amy.get("/-/settings").body, at(second)) })
+	amy.get(at(second)).want(t, 200)
+	amy.get(at(first)).want(t, 404)
+	p.face("Big", cid("c"), make([]byte, 2<<20))
+	again()
+	c.eventually("the check", func() bool {
+		return c.row("SELECT COUNT(*) FROM atproto_accounts WHERE checked_at > unixepoch() - 1000") == "1"
+	})
+	amy.get("/-/settings").want(t, 200, at(second))
+	p.face("Evil", cid("d"), []byte("<svg onload=alert(1)>"))
+	again()
+	c.eventually("the picture to go", func() bool { return !strings.Contains(amy.get("/-/settings").body, "/-/connect/picture/") })
+	p.face("Odd", "../../../etc/passwd", photo.Bytes())
+	again()
+	c.eventually("the odd name", func() bool { return strings.Contains(amy.get("/-/settings").body, "<strong>Odd</strong>") })
+	lacks(t, "the settings", amy.get("/-/settings"), "passwd")
 }

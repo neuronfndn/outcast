@@ -146,6 +146,10 @@ func (s *Service) confirmed(ctx context.Context, d *document) (string, error) {
 }
 
 func (s *Service) get(ctx context.Context, c *http.Client, at string) (data []byte, kind string, err error) {
+	return s.getUpTo(ctx, c, at, maxDocument)
+}
+
+func (s *Service) getUpTo(ctx context.Context, c *http.Client, at string, limit int) (data []byte, kind string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at, nil)
 	if err != nil {
 		return nil, "", errNone
@@ -164,13 +168,13 @@ func (s *Service) get(ctx context.Context, c *http.Client, at string) (data []by
 	default:
 		return nil, "", errNone
 	}
-	data, err = read(res.Body)
+	data, err = read(res.Body, limit)
 	return data, res.Header.Get("Content-Type"), err
 }
 
-func read(r io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxDocument+1))
-	if err != nil || len(data) > maxDocument {
+func read(r io.Reader, limit int) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
+	if err != nil || len(data) > limit {
 		return nil, errSilent
 	}
 	return data, nil

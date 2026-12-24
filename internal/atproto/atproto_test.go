@@ -19,7 +19,7 @@ func service(networks ...string) *Service {
 		list = append(list, netip.MustParsePrefix(n))
 	}
 	self, _ := url.Parse("https://cast.example.com")
-	return New(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), self, list)
+	return New(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), self, list, nil)
 }
 
 func TestHandles(t *testing.T) {

@@ -845,6 +845,27 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 .welcome .btn .icon { width: 18px; height: 18px; }
 .welcome .caption { max-width: 20rem; }
 
+/* Linking an account: always dark, whatever the rest looks like */
+.is-dark, .smoke { color-scheme: dark; }
+.link-screen { display: grid; align-content: center; justify-items: center; gap: 32px; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding: 72px 20px 48px; text-align: center; }
+.link-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--quiet); }
+.link-close:hover { color: var(--on-surface); }
+.link-logos { display: flex; align-items: center; gap: 28px; color: var(--on-surface); }
+.link-logos svg:first-child { width: 92px; fill: currentColor; }
+.link-logos img { width: 64px; height: 64px; border-radius: calc(14px * var(--round)); object-fit: cover; }
+.link-logos .logo { width: 56px; height: 56px; color: #1185fe; }
+.link-body { display: grid; justify-items: center; gap: 24px; width: 100%; max-width: 400px; }
+.link-body h1 { text-wrap: balance; }
+.link-body p { margin: 0; }
+.link-body form { display: grid; gap: 12px; width: 100%; margin: 0; }
+.link-body form[data-finish] { min-height: 48px; } /* where Done will be */
+.link-body .field { width: 100%; min-height: 52px; text-align: center; }
+.link-body .btn-block { min-height: 48px; }
+.link-body .link-legal { color: var(--quiet); font-size: 13px; text-wrap: pretty; }
+.link-person { display: grid; justify-items: center; gap: 2px; max-width: 100%; color: var(--quiet); }
+.link-person .avatar { width: 96px; height: 96px; margin-bottom: 12px; font-size: 36px; }
+.link-person strong { color: var(--on-surface); font-size: 20px; font-weight: 600; }
+
 /* Motion: short, and only as an answer to what someone does. Without it
    everything works the same, so whoever asks for less gets none. */
 @media (prefers-reduced-motion: no-preference) {
@@ -872,12 +893,50 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 	.dialog[popover], .dialog[popover]::backdrop { opacity: 0; transition: opacity .2s, transform .25s var(--ease), display .25s allow-discrete, overlay .25s allow-discrete; }
 	.dialog[popover] { transform: translateY(12px) scale(.97); }
 	.dialog[popover]:popover-open, .dialog[popover]:popover-open::backdrop { opacity: 1; transform: none; }
+	/* Smoke that fills the window before an account is linked. The next page has
+	   the same colour, so it looks as if it was behind it. */
+	.is-smoking .shell > .bar, .is-smoking .tabs [aria-current]::after { view-transition-name: none; }
+	.smoke { position: fixed; z-index: 100; inset: 0; overflow: hidden; }
+	.smoke::after { content: ""; position: absolute; inset: 0; background: var(--page); animation: appear .3s .5s both; }
+	.smoke i {
+		--to: 0, 0; --by: 5;
+		position: absolute; left: calc(var(--x) - 25vmax); top: calc(var(--y) - 25vmax); width: 50vmax; height: 50vmax; border-radius: 50%;
+		background: radial-gradient(closest-side, var(--page) 15%, rgb(22 22 22 / .8) 35%, rgb(36 36 36 / .42) 58%, rgb(64 64 64 / .14) 80%, transparent);
+		animation: smoke 1s cubic-bezier(.3, .1, .3, 1) both;
+	}
+	.smoke i:nth-child(2) { --to: 34vmax, -22vmax; --by: 1.9; animation-delay: .03s; }
+	.smoke i:nth-child(3) { --to: -30vmax, -26vmax; --by: 2.2; animation-delay: .06s; }
+	.smoke i:nth-child(4) { --to: -44vmax, 6vmax; --by: 1.7; }
+	.smoke i:nth-child(5) { --to: -24vmax, 30vmax; --by: 2; animation-delay: .08s; }
+	.smoke i:nth-child(6) { --to: 20vmax, 34vmax; --by: 1.8; animation-delay: .02s; }
+	.smoke i:nth-child(7) { --to: 48vmax, 10vmax; --by: 2.1; animation-delay: .07s; }
+	.smoke i:nth-child(8) { --to: -8vmax, -44vmax; --by: 1.6; animation-delay: .04s; }
+	.smoke i:nth-child(9) { --to: -66vmax, -14vmax; --by: 2.3; animation-delay: .1s; }
+	.smoke i:nth-child(10) { --to: -58vmax, 28vmax; --by: 1.9; animation-delay: .12s; }
+	.smoke i:nth-child(11) { --to: 4vmax, 56vmax; --by: 2; animation-delay: .11s; }
+	.smoke i:nth-child(12) { --to: 14vmax, -60vmax; --by: 2.2; animation-delay: .13s; }
+	.smoke i:nth-child(13) { --to: -84vmax, 6vmax; --by: 2.4; animation-delay: .15s; }
+	.smoke i:nth-child(14) { --to: -42vmax, -52vmax; --by: 2.1; animation-delay: .14s; }
+	.link-logos, .link-body > * { animation: rise .5s var(--ease) both; }
+	.link-body > :nth-child(1) { animation-delay: .06s; }
+	.link-body > :nth-child(2) { animation-delay: .12s; }
+	.link-body > :nth-child(3) { animation-delay: .18s; }
+	.link-screen:has([role=alert]) :is(.link-logos, .link-body > *) { animation: none; } /* still the same page */
+	.link-body h1 { transition: opacity .22s; }
+	.link-body.is-leaving > :not(.link-person) { opacity: 0; animation: none; }
+	.link-body.is-next > h1 { animation: appear .4s both; }
+	.link-body.is-next > .link-person { animation: none; }
+	.link-body.is-next > .btn { animation-delay: .35s; }
+
 	@starting-style {
 		.dialog[popover]:popover-open { opacity: 0; transform: translateY(12px) scale(.97); }
 		.dialog[popover]:popover-open::backdrop { opacity: 0; }
 	}
 }
 @keyframes open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes smoke { from { transform: scale(.02); } to { transform: translate(var(--to)) scale(var(--by)); } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes appear { from { opacity: 0; } }
 @keyframes pop { 40% { transform: scale(1.15); } }
 
 /* Search */

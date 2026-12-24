@@ -262,8 +262,11 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/inbox/read", s.user(s.inboxRead))
 	m.HandleFunc("GET "+atproto.MetadataPath, s.connectMetadata)
 	m.HandleFunc("GET "+atproto.CallbackPath, s.user(s.connected))
-	m.HandleFunc("POST /-/settings/connected", s.user(s.connect))
-	m.HandleFunc("POST /-/settings/connected/remove", s.user(s.disconnect))
+	m.HandleFunc("GET /-/connect", s.user(s.connectPage))
+	m.HandleFunc("POST /-/connect", s.user(s.connect))
+	m.HandleFunc("POST /-/connect/finish", s.user(s.connectFinish))
+	m.HandleFunc("POST /-/connect/remove", s.user(s.disconnect))
+	m.HandleFunc("GET /-/connect/picture/{cid}", s.user(s.connectPicture))
 	m.HandleFunc("POST /-/settings/theme", s.user(func(c *reqCtx) error {
 		return c.then(s.Profiles.SetTheme(c.ctx(), c.sess.User.ID, c.r.PostFormValue("theme")), "/-/settings#appearance")
 	}))

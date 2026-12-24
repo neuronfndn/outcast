@@ -239,7 +239,7 @@ func shell(p Page, fill bool) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var13 = []any{templ.KV("theme-"+p.Theme, p.Theme != "")}
+			var templ_7745c5c3_Var13 = []any{templ.KV("theme-"+p.Theme, p.Theme != ""), templ.KV("is-dark", p.Dark)}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var13...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

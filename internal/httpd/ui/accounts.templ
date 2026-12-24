@@ -31,7 +31,7 @@ templ star() {
 // shell is the frame of every page.
 templ shell(p Page, fill bool) {
 	<!DOCTYPE html>
-	<html lang="en" class={ templ.KV("theme-"+p.Theme, p.Theme != "") }>
+	<html lang="en" class={ templ.KV("theme-"+p.Theme, p.Theme != ""), templ.KV("is-dark", p.Dark) }>
 		<head>
 			@head(p)
 		</head>

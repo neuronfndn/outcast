@@ -202,3 +202,65 @@ for (const box of document.querySelectorAll("[data-products]")) {
     count();
   });
 }
+
+// Linking an account opens in smoke that comes out of its button.
+for (const link of document.querySelectorAll("[data-smoke]")) {
+  link.addEventListener("click", (e) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    e.preventDefault();
+    if (document.querySelector(".smoke")) return;
+    const at = link.getBoundingClientRect();
+    const smoke = document.createElement("div");
+    smoke.className = "smoke";
+    smoke.style.setProperty("--x", at.left + at.width / 2 + "px");
+    smoke.style.setProperty("--y", at.top + at.height / 2 + "px");
+    for (let i = 0; i < 14; i++) smoke.append(document.createElement("i"));
+    document.documentElement.classList.add("is-smoking");
+    document.body.append(smoke);
+    setTimeout(() => (location.href = link.href), 750);
+  });
+}
+
+// The servers of an account can take a few seconds.
+const looking = document.querySelector("[data-looking]");
+if (looking) {
+  const button = looking.querySelector("button");
+  const label = button.textContent;
+  looking.addEventListener("submit", () => {
+    button.disabled = true;
+    button.textContent = looking.dataset.looking;
+  });
+  addEventListener("pageshow", () => {
+    button.disabled = false;
+    button.textContent = label;
+  });
+}
+// Someone who goes back finds the page without smoke.
+addEventListener("pageshow", () => {
+  document.documentElement.classList.remove("is-smoking");
+  document.querySelector(".smoke")?.remove();
+});
+
+// The last step of linking an account happens while its page is open.
+const finish = document.querySelector("[data-finish]");
+if (finish) {
+  const box = finish.closest(".link-body");
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const sent = new URLSearchParams(new FormData(finish));
+  history.replaceState(null, "", "/-/connect"); // the answer in the address works only once
+  Promise.all([fetch(finish.action, { method: "POST", body: sent }).then((res) => res.text()), wait(1100)])
+    .then(async ([text]) => {
+      const page = new DOMParser().parseFromString(text, "text/html");
+      const next = page.querySelector(".link-body");
+      if (!next) throw new Error("not the page that was expected");
+      box.classList.add("is-leaving");
+      await wait(250);
+      // The person stays where they are, only the words around them change.
+      next.querySelector(".link-person")?.replaceWith(box.querySelector(".link-person"));
+      box.replaceChildren(...next.childNodes);
+      box.classList.replace("is-leaving", "is-next");
+      document.title = page.title;
+    })
+    .catch(() => location.reload());
+}

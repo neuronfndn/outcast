@@ -10,14 +10,18 @@ import (
 )
 
 const addAtprotoAccount = `-- name: AddAtprotoAccount :exec
-INSERT INTO atproto_accounts (identity_id, user_id, handle, checked_at) VALUES (?, ?, ?, ?)
+INSERT INTO atproto_accounts (identity_id, user_id, handle, checked_at, name, picture, picture_type, picture_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddAtprotoAccountParams struct {
-	IdentityID string
-	UserID     string
-	Handle     string
-	CheckedAt  int64
+	IdentityID  string
+	UserID      string
+	Handle      string
+	CheckedAt   int64
+	Name        string
+	Picture     string
+	PictureType string
+	PictureData []byte
 }
 
 func (q *Queries) AddAtprotoAccount(ctx context.Context, arg AddAtprotoAccountParams) error {
@@ -26,12 +30,16 @@ func (q *Queries) AddAtprotoAccount(ctx context.Context, arg AddAtprotoAccountPa
 		arg.UserID,
 		arg.Handle,
 		arg.CheckedAt,
+		arg.Name,
+		arg.Picture,
+		arg.PictureType,
+		arg.PictureData,
 	)
 	return err
 }
 
 const atprotoAccount = `-- name: AtprotoAccount :one
-SELECT a.identity_id, a.handle, a.checked_at, i.subject AS did
+SELECT a.identity_id, a.handle, a.checked_at, a.name, a.picture, i.subject AS did
 FROM atproto_accounts a JOIN identities i ON i.id = a.identity_id WHERE a.user_id = ?
 `
 
@@ -39,6 +47,8 @@ type AtprotoAccountRow struct {
 	IdentityID string
 	Handle     string
 	CheckedAt  int64
+	Name       string
+	Picture    string
 	Did        string
 }
 
@@ -49,8 +59,31 @@ func (q *Queries) AtprotoAccount(ctx context.Context, userID string) (AtprotoAcc
 		&i.IdentityID,
 		&i.Handle,
 		&i.CheckedAt,
+		&i.Name,
+		&i.Picture,
 		&i.Did,
 	)
+	return i, err
+}
+
+const atprotoPicture = `-- name: AtprotoPicture :one
+SELECT picture_type, picture_data FROM atproto_accounts WHERE user_id = ? AND picture = ?
+`
+
+type AtprotoPictureParams struct {
+	UserID  string
+	Picture string
+}
+
+type AtprotoPictureRow struct {
+	PictureType string
+	PictureData []byte
+}
+
+func (q *Queries) AtprotoPicture(ctx context.Context, arg AtprotoPictureParams) (AtprotoPictureRow, error) {
+	row := q.db.QueryRowContext(ctx, atprotoPicture, arg.UserID, arg.Picture)
+	var i AtprotoPictureRow
+	err := row.Scan(&i.PictureType, &i.PictureData)
 	return i, err
 }
 
@@ -69,8 +102,43 @@ func (q *Queries) SetAtprotoHandle(ctx context.Context, arg SetAtprotoHandlePara
 	return err
 }
 
+const setAtprotoName = `-- name: SetAtprotoName :exec
+UPDATE atproto_accounts SET name = ? WHERE identity_id = ?
+`
+
+type SetAtprotoNameParams struct {
+	Name       string
+	IdentityID string
+}
+
+func (q *Queries) SetAtprotoName(ctx context.Context, arg SetAtprotoNameParams) error {
+	_, err := q.db.ExecContext(ctx, setAtprotoName, arg.Name, arg.IdentityID)
+	return err
+}
+
+const setAtprotoPicture = `-- name: SetAtprotoPicture :exec
+UPDATE atproto_accounts SET picture = ?, picture_type = ?, picture_data = ? WHERE identity_id = ?
+`
+
+type SetAtprotoPictureParams struct {
+	Picture     string
+	PictureType string
+	PictureData []byte
+	IdentityID  string
+}
+
+func (q *Queries) SetAtprotoPicture(ctx context.Context, arg SetAtprotoPictureParams) error {
+	_, err := q.db.ExecContext(ctx, setAtprotoPicture,
+		arg.Picture,
+		arg.PictureType,
+		arg.PictureData,
+		arg.IdentityID,
+	)
+	return err
+}
+
 const staleAtprotoAccounts = `-- name: StaleAtprotoAccounts :many
-SELECT a.identity_id, a.handle, a.checked_at, i.subject AS did
+SELECT a.identity_id, a.handle, a.checked_at, a.picture, i.subject AS did
 FROM atproto_accounts a JOIN identities i ON i.id = a.identity_id JOIN users u ON u.id = a.user_id
 WHERE a.checked_at < ? AND u.state = 'active' ORDER BY a.checked_at LIMIT ?
 `
@@ -84,6 +152,7 @@ type StaleAtprotoAccountsRow struct {
 	IdentityID string
 	Handle     string
 	CheckedAt  int64
+	Picture    string
 	Did        string
 }
 
@@ -100,6 +169,7 @@ func (q *Queries) StaleAtprotoAccounts(ctx context.Context, arg StaleAtprotoAcco
 			&i.IdentityID,
 			&i.Handle,
 			&i.CheckedAt,
+			&i.Picture,
 			&i.Did,
 		); err != nil {
 			return nil, err
