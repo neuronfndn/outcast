@@ -27,7 +27,7 @@ admin panel of Casts that can update to it.
 - Releases: notes and files for a tag, drafts, and source code as zip or tar.gz.
 - Security advisories name what is affected: the kind of package, its name, and the affected and patched versions. Scanners can read it.
 - The newest commit of a branch stands above its files.
-- Much less explaining text.
+- Calmer pages: small actions such as Edit and Remove are an icon and words, so the main button stands out. There is also much less explaining text.
 
 ## 0.1.1
 
