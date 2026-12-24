@@ -108,28 +108,42 @@ templ stat(added, removed int) {
 	<span class="stat"><b class="is-added">+{ num(int64(added)) }</b> <b class="is-removed">−{ num(int64(removed)) }</b></span>
 }
 
+templ patch(head, body string) {
+	<pre data-patch><span hidden>{ head }</span>{ body }</pre>
+}
+
 // changedFiles needs the script diff.js on the page, which draws the patches.
-templ changedFiles(files []diff.File, below func(diff.File) templ.Component) {
+// Tick is what ends the header of a file, below is under its lines, and folded
+// files show only their header. All three can be nil.
+templ changedFiles(files []diff.File, tick, below func(diff.File) templ.Component, folded func(diff.File) bool) {
 	<div class="changes">
 		if len(files) > 1 {
 			<nav data-tree hidden aria-label="Changed files"></nav>
 		}
 		<div>
 			for _, f := range files {
-				<section data-file data-name={ f.New } data-status={ f.Status } tabindex="-1">
+				<section class={ templ.KV("is-folded", folded != nil && folded(f)) } data-file data-name={ f.New } data-status={ f.Status } tabindex="-1">
 					<header>
+						if tick != nil {
+							<button type="button" class="fold" aria-label={ "Show or hide " + fileTitle(f) } data-fold hidden>
+								@icon("chevron")
+							</button>
+						}
 						<h2><code>{ fileTitle(f) }</code></h2>
 						if f.Status != "modified" {
 							<span class={ "tag", templ.KV("is-open", f.Status == "added"), templ.KV("is-closed", f.Status == "deleted") }>{ f.Status }</span>
 						}
 						@stat(f.Added, f.Removed)
+						if tick != nil {
+							@tick(f)
+						}
 					</header>
 					if f.Binary {
 						<p class="note">Binary file.</p>
 					} else if len(f.Hunks) == 0 {
 						<p class="note">No lines changed.</p>
 					} else {
-						<pre data-patch>{ patchText(f.Patch) }</pre>
+						@patch(patchParts(patchText(f.Patch)))
 					}
 					if below != nil {
 						@below(f)

@@ -529,6 +529,7 @@ type Pull struct {
 	SourceRepo string
 	MergedBy   string
 	MergedAt   int64
+	Comments   int64
 }
 
 type PullPerson struct {
@@ -542,6 +543,13 @@ type PullProblem struct {
 	RepoID   string
 	ObjectID string
 	Message  string
+}
+
+type PullVerdict struct {
+	RepoID  string
+	PullID  string
+	UserID  string
+	Verdict string
 }
 
 type PushIntent struct {
@@ -737,6 +745,15 @@ type ValidVouch struct {
 	UserID    string
 	ByName    string
 	CreatedAt int64
+}
+
+type ViewedFile struct {
+	UserID string
+	Repo   string
+	Number int64
+	Path   string
+	Mark   string
+	At     int64
 }
 
 type Vouch struct {

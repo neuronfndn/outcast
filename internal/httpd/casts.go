@@ -281,8 +281,12 @@ func (s *Server) castPullFiles(c *reqCtx, r *casts.Repo) error {
 	if err != nil {
 		return err
 	}
+	pg := s.castPullPage(c, r)
+	if err := s.ticks(c, &pg, r.Path(), ch); err != nil {
+		return err
+	}
 	s.allowInlineStyles(c)
-	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, ch.Title+" · "+ui.Plain(r.Path()), ui.PullFiles(s.castPullPage(c, r), ch))
+	return s.renderCast(c, r, ui.RepoNav{Tab: ui.TabPulls}, ch.Title+" · "+ui.Plain(r.Path()), ui.PullFiles(pg, ch))
 }
 
 func (s *Server) castPullCommit(c *reqCtx, r *casts.Repo) error {
@@ -340,6 +344,8 @@ func (s *Server) castPullAction(c *reqCtx, r *casts.Repo) error {
 	v, back, do := c.r.PostFormValue, castPullURL(r, n), c.r.PathValue("action")
 	p := casts.PullNote{Number: n, Do: do, Body: v("body")}
 	switch do {
+	case "viewed":
+		return s.setViewed(c, r.Path(), n, back)
 	case "mute":
 		host, path := r.There()
 		return c.then(s.Casts.Mute(c.ctx(), c.sess.User.ID, host, path, n, v("on") != ""), back)

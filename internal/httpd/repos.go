@@ -12,6 +12,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/starter"
 )
@@ -285,7 +286,7 @@ func (s *Server) repoBranches(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	open, err := s.Pulls.List(c.ctx(), r, true, 0)
+	open, err := s.Pulls.List(c.ctx(), r, pull.Filter{Open: true})
 	if err != nil {
 		return err
 	}

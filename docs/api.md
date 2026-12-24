@@ -58,7 +58,7 @@ The first five stand alone. All others start with `/repos/{owner}/{repo}`.
 | `GET /commits/{id}` | With what it changed. Only commits on a branch or tag |
 | `GET /commits/{id}/checks` | |
 | `POST /commits/{id}/checks` | `name`, `state`, `summary`, `url` |
-| `GET /pulls?state=&before=` | `open` or `closed`, 50 at a time, below the number `before` |
+| `GET /pulls?state=&before=` | `open` or `closed`, 50 at a time, below the number `before`. With `review` (`waiting`, `approved` or `changes`), `comments`, `stack_place` and `stack_size` |
 | `POST /pulls` | `source`, `target`, `title`, `body`, `fork`, `stack` |
 | `GET /pulls/{number}` | With commits, checks, reviews and comments, and what a merge still needs. `?view=1` adds what a page about it needs |
 | `PATCH /pulls/{number}` | `title`, `body`, `target`, `state` (`open` or `closed`) |

@@ -68,7 +68,7 @@ func TestForks(t *testing.T) {
 
 	bob.post("/"+kelp+"/pulls", "from", mine, "source", "grow", "target", "main", "title", "Grow longer").want(t, 200, "#1", mine+":grow", "No conflicts")
 	bob.post("/"+kelp+"/pulls", "from", mine, "source", "grow", "target", "main", "title", "Again").want(t, 422, "already open")
-	anon.get("/"+kelp+"/pulls").want(t, 200, "Grow longer", "in a fork")
+	anon.get("/"+kelp+"/pulls").want(t, 200, "Grow longer", "from a fork")
 	anon.get("/"+kelp+"/pulls/1/files").want(t, 200, "line 31")
 
 	// The author runs their push request, but does not merge it.

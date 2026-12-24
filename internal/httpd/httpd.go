@@ -431,7 +431,8 @@ func (s *Server) pageError(c *reqCtx, err error) {
 	case errors.As(err, &inv):
 		status, msg = http.StatusUnprocessableEntity, inv.Error()
 	case errors.Is(err, fail.ErrNotFound):
-		status, msg = http.StatusNotFound, "Not found."
+		s.renderStatus(c, http.StatusNotFound, "Not found", ui.NotFound())
+		return
 	case errors.Is(err, fail.ErrForbidden):
 		status, msg = http.StatusForbidden, "You do not have permission to do that."
 	case errors.Is(err, fail.ErrBusy):

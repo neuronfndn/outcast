@@ -14,47 +14,6 @@ import (
 	"github.com/neuronfndn/outcast/internal/repo"
 )
 
-const ListSize = 50
-
-type Listed struct {
-	dbq.ListPullsRow
-	AuthorName string
-	Checks     string // state of all, or empty without any
-}
-
-// List returns open or closed pull requests, newest first.
-func (s *Service) List(ctx context.Context, r *repo.Repo, open bool, before int64) ([]Listed, error) {
-	n := int64(0)
-	if open {
-		n = 1
-	}
-	if before <= 0 {
-		before = 1 << 60
-	}
-	rows, err := s.db.Read().ListPulls(ctx, dbq.ListPullsParams{RepoID: r.ID, Open: n, Before: before, N: ListSize})
-	if err != nil {
-		return nil, err
-	}
-	ids := map[string]bool{}
-	for _, row := range rows {
-		ids[row.AuthorID] = true
-	}
-	names, err := s.people(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	heads := make([]string, len(rows))
-	for i, row := range rows {
-		heads[i] = row.Head
-	}
-	states, err := s.CheckStates(ctx, r.ID, heads...)
-	var out []Listed
-	for _, row := range rows {
-		out = append(out, Listed{row, names[row.AuthorID].Full(), states[row.Head]})
-	}
-	return out, err
-}
-
 // StackListed is an open stack in a list.
 type StackListed struct {
 	Target, Source string

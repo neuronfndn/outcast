@@ -7,63 +7,122 @@ import (
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"slices"
+	"strconv"
 )
 
 templ PullList(pg PullPage, list []pull.Listed, open bool) {
-	<div class="page-head">
+	<div class="page-head pulls-head">
 		<h2 class="h3">Push requests</h2>
 		<nav class="segments" aria-label="Show">
 			<a
-				href={ repoURL(pg.Repo, "/pulls") }
+				href={ pg.listURL(true, nil) }
 				if open {
 					aria-current="true"
 				}
-			>Open</a>
+			>
+				Open
+				if pg.Counts.Open > 0 {
+					{ num(pg.Counts.Open) }
+				}
+			</a>
 			<a
-				href={ repoURL(pg.Repo, "/pulls?state=closed") }
+				href={ pg.listURL(false, nil) }
 				if !open {
 					aria-current="true"
 				}
 			>Merged and closed</a>
 		</nav>
 		if pg.signedIn() || pg.CanTake {
-			<a class="btn btn-small btn-active" href={ repoURL(pg.Repo, "/pulls/new") }>New push request</a>
+			<a class="btn btn-small btn-active" href={ repoURL(pg.Repo, "/pulls/new") } aria-label="New push request">
+				<span>New<span class="wide-word">{ " push request" }</span></span>
+			</a>
 		}
 	</div>
+	if pg.Filter != nil {
+		<div class="sift">
+			<nav aria-label="Filter">
+				for _, f := range pg.filters(open) {
+					<a
+						href={ pg.showURL(open, f.Show) }
+						if f.Show == pg.Filter.Show {
+							aria-current="true"
+						}
+					>
+						{ f.Label }
+						if f.Count > 0 {
+							<b>{ num(f.Count) }</b>
+						}
+					</a>
+				}
+			</nav>
+			<form method="get" action={ repoURL(pg.Repo, "/pulls") } role="search">
+				if !open {
+					<input type="hidden" name="state" value="closed"/>
+				}
+				if pg.Filter.Show != "" {
+					<input type="hidden" name="show" value={ pg.Filter.Show }/>
+				}
+				@icon("search")
+				<input type="search" name="q" value={ pg.Filter.Words } maxlength="200" placeholder="Find by title" aria-label="Find by title"/>
+			</form>
+		</div>
+	}
 	if len(list) == 0 {
 		<div class="nothing">
-			if open {
+			if pg.filtered() {
+				<p>No push requests like that.</p>
+				<a href={ pg.listURL(open, func(q url.Values) { q.Del("show"); q.Del("q") }) }>Show all</a>
+			} else if open {
 				<p>No open push requests.</p>
 			} else {
 				<p>Nothing was merged or closed yet.</p>
 			}
 		</div>
 	} else {
-		<ul class="group rows">
+		<ul class="group rows pulls">
 			for _, p := range list {
 				<li>
-					<span class={ "state-icon", "is-" + p.State }>
-						@icon(stateIcon(p.State))
-						<span class="sr">{ p.State }</span>
-					</span>
+					@avatar(orDeleted(p.AuthorName), p.Avatar, false)
 					<div>
 						<strong><a href={ repoURL(pg.Repo, "/pulls/"+num(p.Number)) }>{ p.Title }</a></strong>
+						if p.StackSize > 0 {
+							<span class="tag">Stack { num(int64(p.StackPlace)) } of { num(int64(p.StackSize)) }</span>
+						} else if p.StackID != "" {
+							<span class="tag">Stack</span>
+						}
 						<small>
-							<span>{ pullLine(p) }</span>
+							#{ num(p.Number) } by { shortName(orDeleted(p.AuthorName)) },
+							if p.SourceRepo != "" {
+								from a fork,
+							}
 							@when(p.UpdatedAt)
+							if p.Target != pg.Default {
+								<span class="into">into <code>{ p.Target }</code></span>
+							}
 						</small>
 					</div>
-					@checkMark(p.Checks)
-					if p.StackID != "" {
-						<span class="tag">Stack</span>
-					}
-					<span class="wide">
-						@icon("later")
-						<code>{ p.Target }</code>
+					<span class="stand">
+						@pullFact(p)
+						if p.Comments > 0 {
+							<span class="fact-count" title={ plural(int(p.Comments), "comment") }>
+								@icon("comment")
+								{ num(p.Comments) }
+							</span>
+						} else if anyListed(list, func(p pull.Listed) bool { return p.Comments > 0 }) {
+							<span class="fact-count is-none"></span>
+						}
+						if p.Checks != "" {
+							@checkMark(p.Checks)
+						} else if anyListed(list, func(p pull.Listed) bool { return p.Checks != "" }) {
+							<span class="fact-check is-none"></span>
+						}
 					</span>
 				</li>
 			}
 		</ul>
+	}
+	if pg.Older == "" && len(list) == pull.ListSize {
+		<p><a href={ pg.listURL(open, func(q url.Values) { q.Set("before", num(list[len(list)-1].Number)) }) }>Older</a></p>
 	}
 	if pg.Older != "" {
 		<p>
@@ -204,6 +263,15 @@ templ pullState(v *pull.View) {
 	}
 }
 
+templ pullFact(p pull.Listed) {
+	if class, name, words := reviewFact(p); words != "" {
+		<span class={ class }>
+			@icon(name)
+			{ words }
+		</span>
+	}
+}
+
 templ pullHeader(pg PullPage, v *pull.View, files bool) {
 	<div class="page-head">
 		<h2 class="h3">{ v.Title } <span class="secondary">#{ num(v.Number) }</span></h2>
@@ -239,7 +307,9 @@ templ pullHeader(pg PullPage, v *pull.View, files bool) {
 			<span>from a fork you cannot see</span>
 		}
 		<span>into <code>{ v.Target }</code></span>
-		<span class="caption">· revision { num(int64(len(v.Revisions))) }</span>
+		if !files {
+			<span class="caption">· revision { num(int64(len(v.Revisions))) }</span>
+		}
 	</div>
 	<nav class="page-tabs" aria-label="Push request">
 		<a
@@ -860,30 +930,7 @@ templ thread(pg PullPage, c *pull.Changes, t pull.Thread) {
 templ PullFiles(pg PullPage, c *pull.Changes) {
 	<script src={ asset("diff/diff.js") } type="module"></script>
 	@pullHeader(pg, c.View, true)
-	if len(c.Revisions) > 1 {
-		<form class="line picker" method="get" action={ pg.url(c.Number, "/files") }>
-			<label>
-				Show revision
-				<select class="field" name="rev">
-					for i := range c.Revisions {
-						<option selected?={ i+1 == c.Revision }>{ num(int64(i + 1)) }</option>
-					}
-				</select>
-			</label>
-			<label>
-				compared with
-				<select class="field" name="from">
-					<option value="0">its base</option>
-					for i := range c.Revisions {
-						if i+1 < len(c.Revisions) {
-							<option value={ num(int64(i + 1)) } selected?={ i+1 == c.From }>revision { num(int64(i + 1)) }</option>
-						}
-					}
-				</select>
-			</label>
-			<button class="btn btn-small">Show</button>
-		</form>
-	}
+	@slim(pg, c)
 	if c.From > 0 && !c.Rebased {
 		<p>This is what changed between revision { num(int64(c.From)) } and revision { num(int64(c.Revision)) }, without changes that came from elsewhere.</p>
 	}
@@ -904,18 +951,90 @@ templ PullFiles(pg PullPage, c *pull.Changes) {
 		<p class="warn">This diff is too large to show here. Fetch the branch and look at it with Git.</p>
 	} else if len(c.Files) == 0 {
 		<div class="nothing"><p>No changes.</p></div>
-	} else {
-		@filesSummary(c.Files)
 	}
+	@changedFiles(c.Files, func(f diff.File) templ.Component { return viewedTick(pg, c, f) }, func(f diff.File) templ.Component { return lineTalk(pg, c, f) }, func(f diff.File) bool { return isViewed(pg, f) })
+}
+
+// slim is the line above the files. It stays in view while one reads them.
+templ slim(pg PullPage, c *pull.Changes) {
+	<div class={ "slim", templ.KV("has-picker", len(c.Revisions) > 1) }>
+		<div class="slim-start">
+			if len(c.Revisions) > 1 {
+				<form class="picker" method="get" action={ pg.url(c.Number, "/files") } data-picker>
+					<span class="pick">
+<select name="rev" aria-label="Show">
+						for i := range c.Revisions {
+							<option value={ num(int64(i + 1)) } selected?={ i+1 == c.Revision }>Revision { num(int64(i + 1)) }</option>
+						}
+					</select>
+@icon("down")
+</span>
+					<span class="wide-word">compared with</span>
+					<span class="narrow-word" aria-hidden="true">vs</span>
+					<span class="pick">
+<select name="from" aria-label="Compared with">
+						<option value="0">its base</option>
+						for i := range c.Revisions {
+							if i+1 < len(c.Revisions) {
+								<option value={ num(int64(i + 1)) } selected?={ i+1 == c.From }>revision { num(int64(i + 1)) }</option>
+							}
+						}
+					</select>
+@icon("down")
+</span>
+					<button class="btn-flat">Show</button>
+				</form>
+			} else {
+				<span>{ plural(len(c.Files), "file") } changed</span>
+			}
+			if others := otherThreads(c); len(others) > 0 {
+				<button type="button" class="btn-flat" popovertarget="other-comments">
+					@icon("comment")
+					{ elsewhereLabel(others) }
+				</button>
+			}
+		</div>
+		if len(c.Files) > 0 {
+			<div class="slim-end">
+				@stat(totals(c.Files))
+				if pg.Viewed != nil {
+					<progress max={ strconv.Itoa(len(c.Files)) } value={ strconv.Itoa(viewedCount(pg, c.Files)) } aria-hidden="true" data-viewed-bar></progress>
+					<span aria-live="polite"><span data-viewed-count>{ strconv.Itoa(viewedCount(pg, c.Files)) }</span> of { strconv.Itoa(len(c.Files)) } viewed</span>
+				}
+			</div>
+		}
+	</div>
 	if others := otherThreads(c); len(others) > 0 {
-		<details open>
-			<summary>{ plural(len(others), "comment") } not on a line shown here</summary>
+		@dialog("other-comments", plural(len(others), "comment")+" not on a line shown here") {
 			for _, t := range others {
 				@thread(pg, c, t)
 			}
-		</details>
+		}
 	}
-	@changedFiles(c.Files, func(f diff.File) templ.Component { return lineTalk(pg, c, f) })
+}
+
+// viewedTick is a button, so that it also works without the script.
+templ viewedTick(pg PullPage, c *pull.Changes, f diff.File) {
+	if pg.Viewed != nil {
+		<form method="post" action={ pg.url(c.Number, "/viewed") } data-viewed>
+			<input type="hidden" name="path" value={ f.New }/>
+			<input type="hidden" name="mark" value={ pull.Mark(f) }/>
+			<input type="hidden" name="back" value={ filesQuery(c.Revision, 0) }/>
+			<input
+				type="hidden"
+				name="on"
+				if !isViewed(pg, f) {
+					value="1"
+				}
+			/>
+			<button class="viewed-tick" role="checkbox" aria-label="Viewed" title="Viewed" aria-checked={ strconv.FormatBool(isViewed(pg, f)) }>
+				<span class="viewed-box">
+					@icon("check")
+				</span>
+				<span class="wide-word">Viewed</span>
+			</button>
+		</form>
+	}
 }
 
 templ filesSummary(files []diff.File) {

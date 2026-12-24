@@ -29,6 +29,8 @@ function commentForm(file, range, done) {
 }
 
 function draw(file) {
+  if (file.classList.contains("is-folded") || file.dataset.drawn) return;
+  file.dataset.drawn = "1";
   const pre = file.querySelector("pre[data-patch]");
   const fileDiff = pre && processFile(pre.textContent, { isGitDiff: true });
   if (!fileDiff || fileDiff.hunks.length === 0) return;
@@ -95,5 +97,51 @@ const seen = new IntersectionObserver(
   { rootMargin: "800px" },
 );
 for (const file of document.querySelectorAll("[data-file]")) seen.observe(file);
+
+// Files that were read are ticked off and fold up.
+function showViewed(file, on) {
+  file.querySelector(".viewed-tick").setAttribute("aria-checked", on);
+  file.querySelector("form[data-viewed]").elements.on.value = on ? "" : "1";
+  fold(file, on);
+  file.querySelector("[data-fold]").hidden = !on;
+  const n = document.querySelectorAll('.viewed-tick[aria-checked="true"]').length;
+  document.querySelector("[data-viewed-count]").textContent = n;
+  document.querySelector("[data-viewed-bar]").value = n;
+  file.dispatchEvent(new CustomEvent("viewed", { bubbles: true }));
+}
+function fold(file, on) {
+  file.classList.toggle("is-folded", on);
+  file.querySelector("[data-fold]").setAttribute("aria-expanded", !on);
+  if (!on) draw(file);
+}
+for (const form of document.querySelectorAll("form[data-viewed]")) {
+  const file = form.closest("[data-file]");
+  const button = file.querySelector("[data-fold]");
+  const isViewed = () => form.querySelector(".viewed-tick").getAttribute("aria-checked") === "true";
+  button.hidden = !isViewed();
+  button.setAttribute("aria-expanded", !isViewed());
+  button.addEventListener("click", () => fold(file, !file.classList.contains("is-folded")));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (form.dataset.busy) return;
+    form.dataset.busy = "1";
+    const on = !isViewed();
+    const body = new URLSearchParams(new FormData(form));
+    showViewed(file, on);
+    // It answers with the way back to this page, which is already here.
+    const res = await fetch(form.action, { method: "POST", body, redirect: "manual" }).catch(() => null);
+    delete form.dataset.busy;
+    if (res?.type !== "opaqueredirect") showViewed(file, !on);
+  });
+}
+
+for (const form of document.querySelectorAll("form[data-picker]")) {
+  form.querySelector("button").hidden = true;
+  form.addEventListener("change", () => {
+    const { rev, from } = form.elements;
+    if (Number(from.value) >= Number(rev.value)) from.value = "0"; // only older ones compare
+    form.submit();
+  });
+}
 
 if (document.querySelector("[data-tree]")) import("./tree.js");

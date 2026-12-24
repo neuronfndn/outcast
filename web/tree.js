@@ -13,13 +13,21 @@ function jump(path) {
 
 try {
   let chosen = null;
+  const status = () => [...files].map(([path, f]) => ({ path, status: f.dataset.status }));
   const tree = new FileTree({
     paths: [...files.keys()],
     initialExpansion: "open",
     flattenEmptyDirectories: true,
     stickyFolders: true,
     search: files.size > 10,
-    gitStatus: [...files].map(([path, f]) => ({ path, status: f.dataset.status })),
+    gitStatus: status(),
+    // A tick for files that were read, or a dot for those with comments.
+    renderRowDecoration: ({ item }) => {
+      const file = files.get(item.path);
+      if (file?.querySelector('.viewed-tick[aria-checked="true"]')) return { text: "✓", title: "Viewed" };
+      if (file?.querySelector("[data-thread]")) return { text: "", title: "Has comments", parts: [{ text: "●", color: "var(--blue)" }] };
+      return null;
+    },
     onSelectionChange: (paths) => {
       chosen = paths.at(-1) ?? null;
       if (chosen !== null) jump(chosen);
@@ -27,6 +35,10 @@ try {
   });
   lists.hidden = false;
   tree.render({ containerWrapper: lists });
+  document.addEventListener("viewed", () => {
+    tree.setGitStatus([]); // the same status again would not draw the ticks
+    tree.setGitStatus(status());
+  });
   // Choosing the selected file again changes nothing, but should still jump.
   let before = null;
   lists.addEventListener("pointerdown", () => (before = chosen), true);

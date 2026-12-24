@@ -197,11 +197,13 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **Lists** of branches, commits, push requests and advisories are all the same card of rows: icon, title, one quiet line below, then what one can do. Titles are dark, not blue.
 - **Branches** has the default one on top and the rest newest first, each with its last commit. A row leads to its open push request or offers to make one.
 - **Commits** are grouped by day. A commit page has the whole message, who and when, its parents, and the diff. It only opens for commits that a branch or tag still has, because one that was force-pushed away may hold a mistake; commits of a push request open from there.
+- **The list of push requests** has the picture of the author on the left and where it stands on the right: review, comments, checks, each in its own column. Only "Your review" is blue. Filters sit in one row with the search. The target branch shows only when it is not the default one. From Tangled there are no reviews and checks, so nothing stands there.
+- **Changes of a push request:** one slim line on top stays in view, with the revision, what is outdated, the size and how many files are viewed. A viewed file folds to its header. In the file list a tick means viewed and a blue dot means comments.
 - **Push requests and advisories** read the same way: posts on the left, facts on the right (stack, reviews and revisions, or severity and versions). What people wrote is in a box; what merely happened is one line with an icon. A status box says what is left before merging or publishing. The comment box at the end has two buttons, on the right: Close (or Reopen, Withdraw) and Comment. Closing also posts what is in the box. Reviewing is a dialog behind the Review button in the header, on both tabs. Merging is one split button (`.split`): the arrow opens the three ways to merge, and the button says which one is chosen. On phones the facts follow the posts.
 - **Asking people:** who can write may assign people who can write, and ask anyone with access to the repo for a review. Reviewing takes the request away. `@name` in the text leads to a profile and puts the push request on that Home, if they can see it.
 - **Editing and deleting** open dialogs. Quiet actions are an icon and words without a background (`.btn-flat`).
 - **Times** are in words ("2 hours ago"); hovering shows the exact time.
-- **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself.
+- **Phones:** the tabs get their own row that scrolls sideways. The file list sits above the README; an opened file or folder shows only itself. Lists put the state below the title. Changes have no file list there, and of the slim line only the progress stays.
 - **Everything works without JavaScript.** Scripts only colour code, copy addresses, close menus and remember the scroll position of the file list.
 
 ### Other Casts

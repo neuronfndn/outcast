@@ -12,6 +12,11 @@ admin panel of Casts that can update to it.
 - Take part in push requests on Tangled from your own Cast: comment, also on lines, change or delete your comments, and edit, close or reopen what you opened. Your provider asks once more for this, the first time you do it. Tangled has no approvals and no replies there, so those are missing.
 - Fork a repo from Tangled to your Cast, and open push requests there from your fork. Your Cast makes a public fork in your account on Tangled for this and pushes the branch to it. What you push to the branch later follows by itself.
 - News in push requests on Tangled that you opened or commented on arrives in your inbox. Tangled does not send it, so your Cast looks about every 15 minutes.
+- The list of push requests shows where each one stands: its reviews, comments, checks and place in a stack. Narrow it down to what needs your review, yours or the approved ones, or find one by its title.
+- Tick off files while you review a push request. They fold up, and the ticks are there on your other devices too. A tick goes away when the file changes. This also works for push requests on other Casts and Tangled.
+- The changes of a push request have one slim line for the revision and your progress, which stays in view. Comments on older code are behind "outdated" there.
+- Phones: clearer lists of push requests, more room for changes, and a shorter repo page.
+- After this update a Cast reads its push requests from Git once more when it starts. That takes longer with many repos.
 
 ## 0.1.3
 

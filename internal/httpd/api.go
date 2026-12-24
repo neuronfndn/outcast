@@ -469,13 +469,13 @@ func (s *Server) apiPulls(c *reqCtx, r *repo.Repo) error {
 	if state != "" && state != "open" && state != "closed" {
 		return fail.Invalid("The state is open or closed. Closed ones include those that were merged.")
 	}
-	list, err := s.Pulls.List(c.ctx(), r, state != "closed", int64(before))
+	list, err := s.Pulls.List(c.ctx(), r, pull.Filter{Open: state != "closed", Before: int64(before)})
 	if err != nil {
 		return err
 	}
 	out := wire.Pulls{Pulls: []wire.ListedPull{}, More: len(list) == pull.ListSize}
 	for _, p := range list {
-		out.Pulls = append(out.Pulls, wire.ListedPull{Number: p.Number, Title: p.Title, State: p.State, Author: p.AuthorName, Target: p.Target, Source: p.Source, Head: p.Head, Checks: p.Checks, URL: s.Config.PublicURL + pullURL(r, p.Number), UpdatedAt: wire.Time(p.UpdatedAt)})
+		out.Pulls = append(out.Pulls, wire.ListedPull{Number: p.Number, Title: p.Title, State: p.State, Author: p.AuthorName, Target: p.Target, Source: p.Source, Head: p.Head, Checks: p.Checks, Review: p.Review, Comments: p.Comments, StackPlace: p.StackPlace, StackSize: p.StackSize, URL: s.Config.PublicURL + pullURL(r, p.Number), UpdatedAt: wire.Time(p.UpdatedAt)})
 	}
 	return ok(c, out)
 }

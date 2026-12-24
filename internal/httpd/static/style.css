@@ -149,6 +149,9 @@
 .latest .latest-by { overflow: hidden; flex: none; max-width: 12em; color: var(--on-surface); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .subbar .icon { width: 16px; height: 16px; color: var(--quiet); }
 .files { background: var(--side); }
+.files > input + label { display: none; align-items: center; gap: 8px; margin: -12px 8px 12px; padding: 8px 12px; border-radius: calc(10px * var(--round)); color: var(--quiet); font-size: 14px; cursor: pointer; }
+.files > input:checked + label { display: none; }
+.files > input:focus-visible + label { outline: 2px solid var(--blue); }
 .files h2 { margin: 0; padding: 14px 20px 8px; color: var(--on-surface); font-size: 15px; font-weight: 600; }
 .files ul, .listing { margin: 0; padding: 0 8px 16px; list-style: none; }
 .row a { display: flex; align-items: center; gap: 8px; min-height: 34px; padding-right: 12px; border-radius: calc(10px * var(--round)); font-size: 15px; text-decoration: none; }
@@ -523,6 +526,27 @@ img.avatar { object-fit: cover; }
 .rows strong + .tag { margin-left: 6px; }
 .rows .wide { display: flex; align-items: center; gap: 8px; color: var(--quiet); }
 .rows .wide .icon { width: 15px; height: 15px; }
+/* Push requests: where each one stands is on the right, or below on a phone. */
+.pulls .avatar { flex: none; width: 30px; height: 30px; font-size: 12px; }
+.pulls small code { font-size: 12.5px; }
+.pulls .stand { display: flex; flex: none; align-items: center; gap: 16px; color: var(--quiet); font-size: 14px; }
+.pulls .stand > span:not(.state-icon) { display: inline-flex; align-items: center; gap: 5px; }
+.pulls .stand .icon { width: 15px; height: 15px; }
+.pulls .fact-count { min-width: 34px; }
+.pulls .fact-check { width: 18px; }
+.pulls .is-yours { color: var(--link); font-weight: 500; }
+.pulls .is-warn { color: light-dark(#8a3d00, #ffc27a); }
+.pulls .is-merged { color: var(--purple); }
+.sift { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; margin: -6px 0 14px; }
+.sift nav { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.shell .page .sift a { flex: none; padding: 5px 12px; border-radius: var(--r-pill); color: var(--quiet); font-size: 14px; text-decoration: none; white-space: nowrap; }
+.shell .page .sift a:hover { color: var(--on-surface); }
+.shell .page .sift a[aria-current] { background: var(--hover); color: var(--on-surface); font-weight: 500; }
+.sift b { color: var(--link); font-weight: 600; }
+.page .sift form { display: flex; flex: none; align-items: center; gap: 8px; box-sizing: border-box; width: 214px; margin: 0; padding: 0 12px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); }
+.page .sift form:focus-within { box-shadow: inset 0 0 0 2px var(--blue); }
+.sift .icon { flex: none; width: 15px; height: 15px; }
+.sift input { appearance: none; flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: 0; background: none; color: var(--on-surface); font: 14px var(--sans); }
 .oid { flex: none; color: var(--quiet); }
 .group-title .icon { width: 16px; height: 16px; margin-right: 4px; vertical-align: -2px; color: var(--quiet); }
 /* A quiet button: an icon and words, with a background only under the pointer. */
@@ -700,6 +724,37 @@ small:empty, .setting > header p:empty { display: none; }
 .summary { gap: 4px 12px; margin: 20px 0 0; }
 .summary strong { color: var(--on-surface); font-weight: 500; }
 .changes > * { min-width: 0; }
+/* The line above the files stays in view. */
+.slim { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 48px; margin-top: -16px; background: var(--page); font-size: 14px; }
+.slim > div, .slim .picker { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 40px; margin: 0; }
+.slim .slim-end { gap: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slim ~ .changes [data-file]:first-child, .slim ~ .changes [data-tree] { margin-top: 4px; }
+.narrow-word { display: none; }
+[data-file] > header .tag { flex: none; margin: 0; }
+.pick { position: relative; display: flex; flex: none; align-items: center; }
+.pick .icon { position: absolute; right: 8px; width: 14px; height: 14px; color: var(--quiet); pointer-events: none; }
+.slim select { appearance: none; padding: 5px 26px 5px 10px; border: 0; border-radius: calc(9px * var(--round)); background: none; color: var(--on-surface); font: 500 14px/1.4 var(--sans); cursor: pointer; }
+.slim select:hover { background-color: var(--hover); }
+.slim option { background: var(--page); }
+.slim .pick:first-child { margin-left: -10px; }
+.slim progress { appearance: none; width: 70px; height: 5px; border: 0; border-radius: 9px; background: var(--hover); overflow: hidden; }
+.slim progress::-webkit-progress-bar { background: var(--hover); }
+.slim progress::-webkit-progress-value { background: var(--blue); }
+.slim progress::-moz-progress-bar { background: var(--blue); }
+.fold { display: grid; flex: none; margin: 0 -4px 0 -6px; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--quiet); cursor: pointer; }
+.fold[hidden] { display: none; }
+.fold:hover { background: var(--hover); }
+.fold .icon { width: 16px; height: 16px; transform: rotate(90deg); }
+.is-folded .fold .icon { transform: none; }
+.page [data-viewed] { flex: none; margin: 0; }
+.viewed-tick { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--quiet); font: 14px var(--sans); cursor: pointer; }
+.viewed-box { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--quiet); }
+.viewed-tick .icon { visibility: hidden; width: 12px; height: 12px; stroke-width: 3; color: #fff; }
+.viewed-tick[aria-checked="true"] .viewed-box { background: var(--blue); box-shadow: none; }
+.viewed-tick[aria-checked="true"] .icon { visibility: visible; }
+.viewed-tick:focus-visible, .fold:focus-visible, .slim select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+[data-file].is-folded > header { border-bottom: 0; }
+[data-file].is-folded > :not(header) { display: none; }
 [data-file], .thread { margin: 16px 0; }
 [data-file] { overflow: clip; border: 1px solid var(--line); box-shadow: none; }
 [data-file] > header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -713,7 +768,7 @@ small:empty, .setting > header p:empty { display: none; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .warn { padding-left: 12px; border-left: 4px solid var(--orange); }
 .page pre { overflow-x: auto; }
-[data-file] { scroll-margin-top: 8px; }
+[data-file] { scroll-margin-top: 60px; }
 .page [data-file] h2 { min-width: 0; margin: 0; font-size: 14px; font-weight: 500; letter-spacing: 0; }
 .page [data-file] h2 code { padding: 0; background: none; font-size: 13px; }
 [data-tree] { height: min(40vh, 220px); margin-top: 16px; border: 1px solid var(--line); border-radius: calc(16px * var(--round)); overflow: hidden; }
@@ -728,6 +783,7 @@ small:empty, .setting > header p:empty { display: none; }
 	.page:has([data-tree]) { max-width: 1536px; }
 	.changes:has([data-tree]:not([hidden])) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 16px; align-items: start; }
 	[data-tree] { position: sticky; top: 16px; height: calc(100vh - 32px); margin-top: 16px; }
+	.slim ~ .changes [data-tree] { top: 60px; height: calc(100vh - 76px); }
 }
 /* The name of the repo comes before the labels next to it. */
 @media (min-width: 60rem) and (max-width: 96rem) {
@@ -783,6 +839,33 @@ small:empty, .setting > header p:empty { display: none; }
 	.rail > section:first-child { padding-top: 16px; }
 }
 @media (max-width: 45rem) {
+	.shell .rows.pulls > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 12px; }
+	.pulls .avatar { align-self: start; }
+	.pulls .stand { grid-column: 2; gap: 14px; }
+	.pulls .fact-count { min-width: 0; }
+	.shell .pulls .stand > .is-none { display: none; }
+	.pulls strong + .tag { margin-left: 4px; }
+	.sift { flex-wrap: wrap; }
+	.page .sift form { width: 100%; }
+	.sift input { height: 36px; font-size: 16px; }
+	.wide-word { display: none; }
+	.narrow-word { display: inline; }
+	[data-tree] { display: none; }
+	[data-file] > header { gap: 10px; }
+	[data-file] > header :is(.stat, form) { flex: none; }
+	[data-file] h2 code { overflow-wrap: anywhere; }
+	.setting-row > .value + .btn-flat { margin-left: auto; margin-right: -10px; }
+	.pulls-head > .segments { order: 1; }
+	.shell .subbar .wide { display: none; }
+	.shell .subbar > :is(a, form, .btn-flat) { padding: 0; }
+	.subbar:has(.latest) { gap: 0 4px; }
+	.subbar > a, .shell .subbar .btn-flat { justify-content: center; min-width: 40px; }
+	/* The README is near: the first files show, and all of them on demand. */
+	.files:has(> input:not(:checked)) li:nth-child(n + 7) { display: none; }
+	.files > input + label { display: flex; }
+	.slim.has-picker { top: -40px; } /* what was read stays, the picker scrolls away */
+	.slim .slim-end { width: 100%; }
+	.slim progress { flex: 1; }
 	.post { grid-template-columns: minmax(0, 1fr); }
 	.post > :is(.avatar, .event-icon) { display: none; }
 	.rows > li { flex-wrap: wrap; gap: 6px 12px; padding: 12px 14px; }
@@ -816,6 +899,10 @@ small:empty, .setting > header p:empty { display: none; }
 	.land-as input.field { order: -1; flex: 1 0 100%; }
 	.land-as select.field { flex: 1; }
 }
+
+/* Nothing here, or something went wrong */
+.lost { justify-items: center; }
+.lost > .icon { width: 32px; height: 32px; color: var(--quiet); }
 
 /* The pages around signing in: one narrow column in the middle */
 .page:has(> .door) { max-width: 448px; padding-top: clamp(32px, 14vh, 140px); }

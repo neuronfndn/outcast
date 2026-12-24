@@ -214,6 +214,8 @@ func (s *Server) tangledPullAction(c *reqCtx, r *tangled.Repo) error {
 	}
 	v, back, me := c.r.PostFormValue, pullURL(r.Repo, n), c.sess.User.ID
 	switch c.r.PathValue("action") {
+	case "viewed":
+		return s.setViewed(c, r.Path(), n, back)
 	case "mute":
 		host, path := r.There()
 		err = s.Casts.Mute(c.ctx(), me, host, path, n, v("on") != "")
@@ -363,6 +365,9 @@ func (s *Server) tangledPullFiles(c *reqCtx, r *tangled.Repo) error {
 	}
 	pg, err := s.tangledPullPage(c, r)
 	if err != nil {
+		return err
+	}
+	if err := s.ticks(c, &pg, r.Path(), ch); err != nil {
 		return err
 	}
 	s.allowInlineStyles(c)

@@ -5,11 +5,11 @@ UPDATE repos SET pulls_index = ? WHERE id = ?;
 SELECT id FROM repos WHERE state = 'active' AND pulls_index <> ? LIMIT 100;
 
 -- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, merged_by, merged_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, merged_by, merged_at, comments, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
     target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at,
-    merged_by = excluded.merged_by, merged_at = excluded.merged_at, data = excluded.data;
+    merged_by = excluded.merged_by, merged_at = excluded.merged_at, comments = excluded.comments, data = excluded.data;
 
 -- name: SetPullStack :exec
 UPDATE pulls SET stack_id = ? WHERE repo_id = ? AND id = ?;
@@ -37,10 +37,37 @@ SELECT * FROM pulls WHERE repo_id = ? AND id = ?;
 SELECT CAST(COALESCE(MAX(number), 0) + 1 AS INTEGER) FROM pulls WHERE repo_id = ?;
 
 -- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at,
-       CAST(COALESCE(json_extract(data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls
-WHERE repo_id = sqlc.arg(repo_id) AND (state = 'open') = CAST(sqlc.arg(open) AS INTEGER) AND number < sqlc.arg(before)
-ORDER BY number DESC LIMIT sqlc.arg(n);
+-- Each filter is off when it is empty. Only is a list of numbers, as JSON.
+SELECT p.id, p.number, p.title, p.state, p.author_id, p.target, p.source, p.source_repo, p.stack_id, p.updated_at, p.comments,
+       CAST(COALESCE(json_extract(p.data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls p
+WHERE p.repo_id = sqlc.arg(repo_id) AND (p.state = 'open') = CAST(sqlc.arg(open) AS INTEGER) AND p.number < sqlc.arg(before)
+  AND (CAST(sqlc.arg(author) AS TEXT) = '' OR p.author_id = sqlc.arg(author) OR p.author_id IN (SELECT b.id FROM users b WHERE b.owner_id = sqlc.arg(author)))
+  AND (CAST(sqlc.arg(words) AS TEXT) = '' OR instr(lower(p.title), lower(sqlc.arg(words))) > 0)
+  AND (CAST(sqlc.arg(only) AS TEXT) = '' OR p.number IN (SELECT value FROM json_each(iif(sqlc.arg(only) = '', '[]', sqlc.arg(only)))))
+ORDER BY p.number DESC LIMIT sqlc.arg(n);
+
+-- name: CountPulls :one
+SELECT COUNT(*) AS open, COUNT(CASE WHEN p.author_id = sqlc.arg(viewer) OR p.author_id IN (SELECT b.id FROM users b WHERE b.owner_id = sqlc.arg(viewer)) THEN 1 END) AS mine
+FROM pulls p WHERE p.repo_id = sqlc.arg(repo_id) AND p.state = 'open';
+
+-- name: PullsAskedOf :many
+-- Open push requests that wait for a review of this person.
+SELECT p.number FROM pull_people x JOIN pulls p ON p.repo_id = x.repo_id AND p.id = x.pull_id
+WHERE x.repo_id = ? AND x.user_id = ? AND x.reason = 1;
+
+-- name: OpenVerdicts :many
+-- Only those that count when merging: of people who can write.
+SELECT p.id, p.number, p.target, v.verdict, COUNT(*) AS n FROM pull_verdicts v JOIN pulls p ON p.repo_id = v.repo_id AND p.id = v.pull_id
+JOIN users u ON u.id = v.user_id
+WHERE v.repo_id = ? AND u.state = 'active' AND u.kind = 'person'
+  AND EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = v.repo_id AND a.user_id = v.user_id AND a.level >= 2)
+GROUP BY p.id, p.number, p.target, v.verdict;
+
+-- name: ClearVerdicts :exec
+DELETE FROM pull_verdicts WHERE repo_id = ? AND pull_id = ?;
+
+-- name: AddVerdict :exec
+INSERT INTO pull_verdicts (repo_id, pull_id, user_id, verdict) VALUES (?, ?, ?, ?);
 
 -- name: OpenPullsFrom :many
 SELECT * FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = '';

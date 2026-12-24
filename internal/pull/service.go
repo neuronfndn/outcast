@@ -34,7 +34,7 @@ const (
 
 	// indexVersion is raised whenever the meaning of the index changes; all
 	// repos are then indexed again from Git.
-	indexVersion = 2
+	indexVersion = 3
 
 	maxTitle   = 256
 	maxBody    = 64 << 10
@@ -380,9 +380,12 @@ func savePull(ctx context.Context, q *dbq.Queries, repoID string, p *Pull) error
 	err = q.UpsertPull(ctx, dbq.UpsertPullParams{
 		RepoID: repoID, ID: p.ID, Tip: p.Tip, Number: p.Number, State: p.State, Title: p.Title, AuthorID: p.Author,
 		Target: p.Target, Source: p.Source, SourceRepo: p.From, ChangeID: p.ChangeID, CreatedAt: p.Created, UpdatedAt: p.Updated,
-		MergedBy: mergedBy, MergedAt: mergedAt, Data: string(data),
+		MergedBy: mergedBy, MergedAt: mergedAt, Comments: p.comments(), Data: string(data),
 	})
 	if err != nil {
+		return err
+	}
+	if err := saveVerdicts(ctx, q, repoID, p); err != nil {
 		return err
 	}
 	return savePeople(ctx, q, repoID, p)
@@ -622,7 +625,11 @@ func (s *Service) bodies(ctx context.Context, repoID string, page []change, tree
 // which reach only the repos of their organization: whoever runs one there
 // could change the rules of the repo too.
 func (s *Service) behind(ctx context.Context, ids ...string) (func(string) string, error) {
-	rows, err := s.db.Read().PeopleBehind(ctx, ids)
+	return behind(ctx, s.db.Read(), ids...)
+}
+
+func behind(ctx context.Context, q *dbq.Queries, ids ...string) (func(string) string, error) {
+	rows, err := q.PeopleBehind(ctx, ids)
 	owners := map[string]string{}
 	for _, r := range rows {
 		owners[r.ID] = r.OwnerID

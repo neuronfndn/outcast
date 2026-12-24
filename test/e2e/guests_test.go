@@ -64,6 +64,19 @@ func TestTalkElsewhere(t *testing.T) {
 	a.eventually("the reply", func() bool { return strings.Contains(amy.get(there).body, "Thanks, amy") })
 	bob.get(there).want(t, 200, "Lovely")
 
+	// Ticks stay on the Cast of the reader.
+	marks, _ := ticks(amy.get(there+"/files").want(t, 200, "of 1 viewed"))
+	p = amy.post(there+"/viewed", "path", "tide.txt", "mark", marks["tide.txt"], "on", "1", "back", "/files?rev=1").want(t, 200, "tide.txt")
+	if _, on := ticks(p); !on["tide.txt"] {
+		t.Error("no tick on another Cast")
+	}
+	if _, on := ticks(bob.get(there + "/files")); on["tide.txt"] {
+		t.Error("bob has the tick of amy")
+	}
+	if got := row(t, amy.get("/sam@"+b.host()+"/kelp/pulls"), "Tides"); !strings.Contains(got, "Waiting for review") {
+		t.Errorf("the list says %q", got)
+	}
+
 	// It is in the inboxes of both.
 	sam.get("/-/inbox?show=all").want(t, 200, "amy on "+a.host())
 	a.eventually("news", func() bool { return strings.Contains(amy.get("/-/inbox?show=all").body, "sam commented on Tides") })

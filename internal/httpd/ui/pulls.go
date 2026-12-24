@@ -3,7 +3,9 @@ package ui
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/a-h/templ"
@@ -25,6 +27,11 @@ type PullPage struct {
 	Unsent  string // why the newest commits are not on Tangled yet
 	CanTake bool   // the viewer could allow this Cast to take part on Tangled
 	Older   string // what leads to older ones in a list from Tangled
+
+	Default string       // branch that push requests in a list go to without saying so
+	Filter  *pull.Filter // of a list; only for repos of this Cast
+	Counts  pull.Counts
+	Viewed  map[string]string // marks of files ticked off, or nil if the viewer cannot
 
 	NoMute         bool // there is nothing to mute
 	Muted          bool // the viewer hears nothing more of it
@@ -217,13 +224,6 @@ func filesQuery(rev, from int) string {
 	return fmt.Sprintf("/files?rev=%d", rev)
 }
 
-func fromFork(id string) string {
-	if id == "" {
-		return ""
-	}
-	return " in a fork"
-}
-
 // sourceName is the branch that a push request comes from, in full.
 func sourceName(v *pull.View) string {
 	if v.Fork != "" {
@@ -232,15 +232,120 @@ func sourceName(v *pull.View) string {
 	return v.Source
 }
 
-func pullLine(p pull.Listed) string {
-	s := "#" + num(p.Number) + " by " + shortName(orDeleted(p.AuthorName))
-	if p.Source != "" { // Tangled does not tell in a list
-		s += ", from " + p.Source + fromFork(p.SourceRepo)
+// listURL leads to a list with the same filter, but for what is changed.
+func (p PullPage) listURL(open bool, change func(url.Values)) templ.SafeURL {
+	q := url.Values{}
+	if f := p.Filter; f != nil {
+		if f.Words != "" {
+			q.Set("q", f.Words)
+		}
+		if f.Show != "" && (open || f.Show == pull.ShowMine) {
+			q.Set("show", f.Show)
+		}
 	}
-	if p.State != pull.Open {
-		s += ", " + p.State
+	if !open {
+		q.Set("state", "closed")
 	}
-	return s + ","
+	if change != nil {
+		change(q)
+	}
+	if len(q) == 0 {
+		return repoURL(p.Repo, "/pulls")
+	}
+	return repoURL(p.Repo, "/pulls?"+q.Encode())
+}
+
+func (p PullPage) showURL(open bool, show string) templ.SafeURL {
+	return p.listURL(open, func(q url.Values) {
+		q.Del("show")
+		if show != "" {
+			q.Set("show", show)
+		}
+	})
+}
+
+type pullFilter struct {
+	Show, Label string
+	Count       int64
+}
+
+func (p PullPage) filters(open bool) []pullFilter {
+	out := []pullFilter{{pull.ShowAll, "All", 0}}
+	if open && p.signedIn() {
+		out = append(out, pullFilter{pull.ShowAsked, "Needs my review", p.Counts.Asked})
+	}
+	if p.signedIn() {
+		mine := pullFilter{pull.ShowMine, "Mine", 0}
+		if open {
+			mine.Count = p.Counts.Mine
+		}
+		out = append(out, mine)
+	}
+	if open {
+		out = append(out, pullFilter{pull.ShowApproved, "Approved", 0})
+	}
+	return out
+}
+
+func (p PullPage) filtered() bool {
+	return p.Filter != nil && (p.Filter.Show != "" || p.Filter.Words != "")
+}
+
+// reviewFact is where a push request in a list stands: class, icon and words.
+func reviewFact(p pull.Listed) (class, icon, words string) {
+	switch {
+	case p.State == pull.Merged:
+		return "is-merged", "merge", "Merged"
+	case p.State != pull.Open:
+		return "is-bad", "close", "Closed"
+	case p.Asked:
+		return "is-yours", "eye", "Your review"
+	case p.Review == pull.ReviewChanges:
+		return "is-warn", "pencil", "Changes requested"
+	case p.Review == pull.ReviewApproved:
+		return "is-good", "check", "Approved"
+	case p.Review == pull.ReviewWaiting:
+		return "", "clock", "Waiting for review"
+	}
+	return "", "", ""
+}
+
+// anyListed keeps a column free only where some row fills it.
+func anyListed(list []pull.Listed, has func(pull.Listed) bool) bool {
+	return slices.ContainsFunc(list, has)
+}
+
+func isViewed(pg PullPage, f diff.File) bool {
+	return pg.Viewed != nil && pg.Viewed[f.New] == pull.Mark(f)
+}
+
+func viewedCount(pg PullPage, files []diff.File) int {
+	n := 0
+	for _, f := range files {
+		if isViewed(pg, f) {
+			n++
+		}
+	}
+	return n
+}
+
+// patchParts takes the lines before the first hunk apart. The script needs
+// them, and people do not.
+func patchParts(patch string) (head, body string) {
+	if i := strings.Index(patch, "\n@@"); i >= 0 {
+		return patch[:i+1], patch[i+1:]
+	}
+	return "", patch
+}
+
+// elsewhereLabel names the comments that have no line on the page.
+func elsewhereLabel(list []pull.Thread) string {
+	for _, t := range list {
+		if !t.Place.Outdated {
+			return plural(len(list), "other comment")
+		}
+	}
+	return strconv.Itoa(len(list)) + " outdated"
 }
 
 func stateIcon(state string) string {

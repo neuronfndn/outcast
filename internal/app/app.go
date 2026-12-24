@@ -265,6 +265,7 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.every(workCtx, time.Minute, "look for news in push requests on Tangled", a.tangled.Watch) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune webhooks", a.hooks.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune checks", a.pulls.PruneChecks) })
+	work.Go(func() { a.every(workCtx, 24*time.Hour, "prune viewed files", a.pulls.PruneViewed) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune inboxes", a.inbox.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep", a.store.Sweep) })
 	work.Go(func() { a.every(workCtx, time.Hour, "sweep pods", a.pods.Sweep) })

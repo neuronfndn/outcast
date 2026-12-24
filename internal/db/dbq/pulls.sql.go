@@ -10,6 +10,27 @@ import (
 	"strings"
 )
 
+const addVerdict = `-- name: AddVerdict :exec
+INSERT INTO pull_verdicts (repo_id, pull_id, user_id, verdict) VALUES (?, ?, ?, ?)
+`
+
+type AddVerdictParams struct {
+	RepoID  string
+	PullID  string
+	UserID  string
+	Verdict string
+}
+
+func (q *Queries) AddVerdict(ctx context.Context, arg AddVerdictParams) error {
+	_, err := q.db.ExecContext(ctx, addVerdict,
+		arg.RepoID,
+		arg.PullID,
+		arg.UserID,
+		arg.Verdict,
+	)
+	return err
+}
+
 const clearPullProblem = `-- name: ClearPullProblem :exec
 DELETE FROM pull_problems WHERE repo_id = ? AND object_id = ?
 `
@@ -22,6 +43,42 @@ type ClearPullProblemParams struct {
 func (q *Queries) ClearPullProblem(ctx context.Context, arg ClearPullProblemParams) error {
 	_, err := q.db.ExecContext(ctx, clearPullProblem, arg.RepoID, arg.ObjectID)
 	return err
+}
+
+const clearVerdicts = `-- name: ClearVerdicts :exec
+DELETE FROM pull_verdicts WHERE repo_id = ? AND pull_id = ?
+`
+
+type ClearVerdictsParams struct {
+	RepoID string
+	PullID string
+}
+
+func (q *Queries) ClearVerdicts(ctx context.Context, arg ClearVerdictsParams) error {
+	_, err := q.db.ExecContext(ctx, clearVerdicts, arg.RepoID, arg.PullID)
+	return err
+}
+
+const countPulls = `-- name: CountPulls :one
+SELECT COUNT(*) AS open, COUNT(CASE WHEN p.author_id = ?1 OR p.author_id IN (SELECT b.id FROM users b WHERE b.owner_id = ?1) THEN 1 END) AS mine
+FROM pulls p WHERE p.repo_id = ?2 AND p.state = 'open'
+`
+
+type CountPullsParams struct {
+	Viewer string
+	RepoID string
+}
+
+type CountPullsRow struct {
+	Open int64
+	Mine int64
+}
+
+func (q *Queries) CountPulls(ctx context.Context, arg CountPullsParams) (CountPullsRow, error) {
+	row := q.db.QueryRowContext(ctx, countPulls, arg.Viewer, arg.RepoID)
+	var i CountPullsRow
+	err := row.Scan(&i.Open, &i.Mine)
+	return i, err
 }
 
 const deletePullsOf = `-- name: DeletePullsOf :exec
@@ -59,20 +116,27 @@ func (q *Queries) LastMergedFrom(ctx context.Context, arg LastMergedFromParams) 
 }
 
 const listPulls = `-- name: ListPulls :many
-SELECT number, title, state, author_id, target, source, source_repo, stack_id, updated_at,
-       CAST(COALESCE(json_extract(data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls
-WHERE repo_id = ?1 AND (state = 'open') = CAST(?2 AS INTEGER) AND number < ?3
-ORDER BY number DESC LIMIT ?4
+SELECT p.id, p.number, p.title, p.state, p.author_id, p.target, p.source, p.source_repo, p.stack_id, p.updated_at, p.comments,
+       CAST(COALESCE(json_extract(p.data, '$.Revisions[#-1].Head'), '') AS TEXT) AS head FROM pulls p
+WHERE p.repo_id = ?1 AND (p.state = 'open') = CAST(?2 AS INTEGER) AND p.number < ?3
+  AND (CAST(?4 AS TEXT) = '' OR p.author_id = ?4 OR p.author_id IN (SELECT b.id FROM users b WHERE b.owner_id = ?4))
+  AND (CAST(?5 AS TEXT) = '' OR instr(lower(p.title), lower(?5)) > 0)
+  AND (CAST(?6 AS TEXT) = '' OR p.number IN (SELECT value FROM json_each(iif(?6 = '', '[]', ?6))))
+ORDER BY p.number DESC LIMIT ?7
 `
 
 type ListPullsParams struct {
 	RepoID string
 	Open   int64
 	Before int64
+	Author string
+	Words  string
+	Only   string
 	N      int64
 }
 
 type ListPullsRow struct {
+	ID         string
 	Number     int64
 	Title      string
 	State      string
@@ -82,14 +146,19 @@ type ListPullsRow struct {
 	SourceRepo string
 	StackID    string
 	UpdatedAt  int64
+	Comments   int64
 	Head       string
 }
 
+// Each filter is off when it is empty. Only is a list of numbers, as JSON.
 func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPullsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listPulls,
 		arg.RepoID,
 		arg.Open,
 		arg.Before,
+		arg.Author,
+		arg.Words,
+		arg.Only,
 		arg.N,
 	)
 	if err != nil {
@@ -100,6 +169,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPul
 	for rows.Next() {
 		var i ListPullsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Number,
 			&i.Title,
 			&i.State,
@@ -109,6 +179,7 @@ func (q *Queries) ListPulls(ctx context.Context, arg ListPullsParams) ([]ListPul
 			&i.SourceRepo,
 			&i.StackID,
 			&i.UpdatedAt,
+			&i.Comments,
 			&i.Head,
 		); err != nil {
 			return nil, err
@@ -136,7 +207,7 @@ func (q *Queries) NextPullNumber(ctx context.Context, repoID string) (int64, err
 }
 
 const openPullsFrom = `-- name: OpenPullsFrom :many
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = ''
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at, comments FROM pulls WHERE repo_id = ? AND source_repo = ? AND source = ? AND state = 'open' AND stack_id = ''
 `
 
 type OpenPullsFromParams struct {
@@ -172,6 +243,7 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 			&i.SourceRepo,
 			&i.MergedBy,
 			&i.MergedAt,
+			&i.Comments,
 		); err != nil {
 			return nil, err
 		}
@@ -187,7 +259,7 @@ func (q *Queries) OpenPullsFrom(ctx context.Context, arg OpenPullsFromParams) ([
 }
 
 const openPullsOnto = `-- name: OpenPullsOnto :many
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND target = ? AND state = 'open' AND stack_id = '' ORDER BY number
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at, comments FROM pulls WHERE repo_id = ? AND target = ? AND state = 'open' AND stack_id = '' ORDER BY number
 `
 
 type OpenPullsOntoParams struct {
@@ -222,6 +294,7 @@ func (q *Queries) OpenPullsOnto(ctx context.Context, arg OpenPullsOntoParams) ([
 			&i.SourceRepo,
 			&i.MergedBy,
 			&i.MergedAt,
+			&i.Comments,
 		); err != nil {
 			return nil, err
 		}
@@ -312,8 +385,54 @@ func (q *Queries) OpenStacksFrom(ctx context.Context, arg OpenStacksFromParams) 
 	return items, nil
 }
 
+const openVerdicts = `-- name: OpenVerdicts :many
+SELECT p.id, p.number, p.target, v.verdict, COUNT(*) AS n FROM pull_verdicts v JOIN pulls p ON p.repo_id = v.repo_id AND p.id = v.pull_id
+JOIN users u ON u.id = v.user_id
+WHERE v.repo_id = ? AND u.state = 'active' AND u.kind = 'person'
+  AND EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = v.repo_id AND a.user_id = v.user_id AND a.level >= 2)
+GROUP BY p.id, p.number, p.target, v.verdict
+`
+
+type OpenVerdictsRow struct {
+	ID      string
+	Number  int64
+	Target  string
+	Verdict string
+	N       int64
+}
+
+// Only those that count when merging: of people who can write.
+func (q *Queries) OpenVerdicts(ctx context.Context, repoID string) ([]OpenVerdictsRow, error) {
+	rows, err := q.db.QueryContext(ctx, openVerdicts, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenVerdictsRow
+	for rows.Next() {
+		var i OpenVerdictsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Target,
+			&i.Verdict,
+			&i.N,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pullByID = `-- name: PullByID :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND id = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at, comments FROM pulls WHERE repo_id = ? AND id = ?
 `
 
 type PullByIDParams struct {
@@ -342,12 +461,13 @@ func (q *Queries) PullByID(ctx context.Context, arg PullByIDParams) (Pull, error
 		&i.SourceRepo,
 		&i.MergedBy,
 		&i.MergedAt,
+		&i.Comments,
 	)
 	return i, err
 }
 
 const pullByNumber = `-- name: PullByNumber :one
-SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at FROM pulls WHERE repo_id = ? AND number = ?
+SELECT repo_id, id, tip, number, state, title, author_id, target, source, change_id, stack_id, updated_at, data, created_at, source_repo, merged_by, merged_at, comments FROM pulls WHERE repo_id = ? AND number = ?
 `
 
 type PullByNumberParams struct {
@@ -376,6 +496,7 @@ func (q *Queries) PullByNumber(ctx context.Context, arg PullByNumberParams) (Pul
 		&i.SourceRepo,
 		&i.MergedBy,
 		&i.MergedAt,
+		&i.Comments,
 	)
 	return i, err
 }
@@ -441,6 +562,40 @@ func (q *Queries) PullTips(ctx context.Context, repoID string) ([]PullTipsRow, e
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pullsAskedOf = `-- name: PullsAskedOf :many
+SELECT p.number FROM pull_people x JOIN pulls p ON p.repo_id = x.repo_id AND p.id = x.pull_id
+WHERE x.repo_id = ? AND x.user_id = ? AND x.reason = 1
+`
+
+type PullsAskedOfParams struct {
+	RepoID string
+	UserID string
+}
+
+// Open push requests that wait for a review of this person.
+func (q *Queries) PullsAskedOf(ctx context.Context, arg PullsAskedOfParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, pullsAskedOf, arg.RepoID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var number int64
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		items = append(items, number)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -718,11 +873,11 @@ func (q *Queries) StacksToFollow(ctx context.Context, arg StacksToFollowParams) 
 }
 
 const upsertPull = `-- name: UpsertPull :exec
-INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, merged_by, merged_at, data)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pulls (repo_id, id, tip, number, state, title, author_id, target, source, source_repo, change_id, created_at, updated_at, merged_by, merged_at, comments, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (repo_id, id) DO UPDATE SET tip = excluded.tip, state = excluded.state, title = excluded.title,
     target = excluded.target, change_id = excluded.change_id, updated_at = excluded.updated_at,
-    merged_by = excluded.merged_by, merged_at = excluded.merged_at, data = excluded.data
+    merged_by = excluded.merged_by, merged_at = excluded.merged_at, comments = excluded.comments, data = excluded.data
 `
 
 type UpsertPullParams struct {
@@ -741,6 +896,7 @@ type UpsertPullParams struct {
 	UpdatedAt  int64
 	MergedBy   string
 	MergedAt   int64
+	Comments   int64
 	Data       string
 }
 
@@ -761,6 +917,7 @@ func (q *Queries) UpsertPull(ctx context.Context, arg UpsertPullParams) error {
 		arg.UpdatedAt,
 		arg.MergedBy,
 		arg.MergedAt,
+		arg.Comments,
 		arg.Data,
 	)
 	return err

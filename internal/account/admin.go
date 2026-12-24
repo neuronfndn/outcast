@@ -220,6 +220,7 @@ func Retire(ctx context.Context, q *dbq.Queries, userID, actorID string) error {
 		q.ClearVouches(ctx, userID),
 		q.ClearDistrusts(ctx, userID),
 		q.ClearBookmarks(ctx, userID),
+		q.ClearViewed(ctx, userID),
 		q.ClearCastBookmarks(ctx, userID),
 		q.ClearFollows(ctx, userID),
 		q.ClearCastFollows(ctx, userID),

@@ -237,9 +237,9 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 	<div class="subbar">
 		@branchPicker(r, v.Branches, v.Branch.Name, func(b string) templ.SafeURL { return fileURL(r, b, "") })
 		@latestCommit(r, latest)
-		<a class="subbar-commits" href={ commitsURL(r, v.Branch.Name, 1) }>
+		<a class="subbar-commits" href={ commitsURL(r, v.Branch.Name, 1) } title="Commits">
 			@icon("commits")
-			Commits
+			<span class="wide">Commits</span>
 		</a>
 		if !onTangled(r) {
 			<a href={ repoURL(r, "/releases") } title="Releases and tags">
@@ -299,6 +299,13 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 					@fileRow(r, v, w)
 				}
 			</ul>
+			if v.Path == "" && len(v.Rows) > 7 {
+				<input class="sr" type="checkbox" id="all-files"/>
+				<label for="all-files">
+					@icon("down")
+					All { num(int64(len(v.Rows))) } files and folders
+				</label>
+			}
 		</nav>
 		<div class="content">
 			if v.Folder && v.Path != "" {
@@ -524,7 +531,7 @@ templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View, checks []pull.Che
 		<div class="nothing"><p>This commit changes no files.</p></div>
 	} else {
 		@filesSummary(x.Files)
-		@changedFiles(x.Files, nil)
+		@changedFiles(x.Files, nil, nil, nil)
 	}
 }
 

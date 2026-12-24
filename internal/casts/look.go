@@ -243,7 +243,11 @@ func (s *Service) Pulls(ctx context.Context, r *Repo, open bool, before int) ([]
 	var out []pull.Listed
 	for _, p := range first(list.Pulls, pull.ListSize) {
 		if p.Number > 0 {
-			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: clean.Line(p.Title, 256), State: state(p.State), Target: clean.Line(p.Target, 200), Source: clean.Line(p.Source, 200), UpdatedAt: clean.Time(p.UpdatedAt)}, AuthorName: s.local(s.fullName(p.Author, r.host)), Checks: checkState(p.Checks)})
+			place, size := p.StackPlace, p.StackSize
+			if place < 1 || place > size {
+				place, size = 0, 0
+			}
+			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: clean.Line(p.Title, 256), State: state(p.State), Target: clean.Line(p.Target, 200), Source: clean.Line(p.Source, 200), Comments: max(p.Comments, 0), UpdatedAt: clean.Time(p.UpdatedAt)}, AuthorName: s.local(s.fullName(p.Author, r.host)), Checks: checkState(p.Checks), Review: pull.ReviewState(p.Review), StackPlace: place, StackSize: size})
 		}
 	}
 	return out, nil

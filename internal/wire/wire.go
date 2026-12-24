@@ -389,16 +389,20 @@ type Readme struct {
 
 // ListedPull is a push request in a list.
 type ListedPull struct {
-	Number    int64  `json:"number"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Author    string `json:"author"`
-	Target    string `json:"target"`
-	Source    string `json:"source"`
-	Head      string `json:"head"`
-	Checks    string `json:"checks"` // running, passed, failed or empty
-	URL       string `json:"url"`
-	UpdatedAt string `json:"updated_at"`
+	Number     int64  `json:"number"`
+	Title      string `json:"title"`
+	State      string `json:"state"`
+	Author     string `json:"author"`
+	Target     string `json:"target"`
+	Source     string `json:"source"`
+	Head       string `json:"head"`
+	Checks     string `json:"checks"` // running, passed, failed or empty
+	Review     string `json:"review"` // waiting, approved or changes while it is open
+	Comments   int64  `json:"comments"`
+	StackPlace int    `json:"stack_place"` // from 1, the bottom, or 0 without a stack
+	StackSize  int    `json:"stack_size"`
+	URL        string `json:"url"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 type Pulls struct {

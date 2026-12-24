@@ -71,8 +71,26 @@ templ goBack(to templ.SafeURL, label string) {
 
 templ Problem(msg string) {
 	@door() {
-		<p class="lead">{ msg }</p>
-		<a class="btn btn-block" href="/">Go to the start page</a>
+		<div class="door lost">
+			<p class="lead">{ msg }</p>
+			<a class="btn" href="/">Go to the start page</a>
+		</div>
+	}
+}
+
+// NotFound says the same for what is private and what does not exist.
+templ NotFound() {
+	@door() {
+		<div class="door lost">
+			@icon("search")
+			<p class="lead">There is nothing at this address, or you do not have access to it.</p>
+			<div class="actions">
+				if site(ctx).User == "" {
+					<a class="btn btn-active" href="/-/login">Sign in</a>
+				}
+				<a class="btn" href="/">Go to the start page</a>
+			</div>
+		</div>
 	}
 }
 

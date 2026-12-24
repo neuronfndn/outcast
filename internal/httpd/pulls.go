@@ -68,12 +68,27 @@ func (s *Server) pullList(c *reqCtx, r *repo.Repo) error {
 	if err != nil {
 		return err
 	}
-	open := q.Get("state") != "closed"
-	list, err := s.Pulls.List(c.ctx(), r, open, int64(before))
+	f := pull.Filter{Viewer: c.actor().UserID, Open: q.Get("state") != "closed", Before: int64(before), Words: q.Get("q")}
+	switch show := q.Get("show"); {
+	case show == pull.ShowMine, f.Open && (show == pull.ShowAsked || show == pull.ShowApproved):
+		f.Show = show
+	}
+	if len(f.Words) > 200 {
+		return fail.Invalid("That is too long to look for.")
+	}
+	list, err := s.Pulls.List(c.ctx(), r, f)
 	if err != nil {
 		return err
 	}
-	return s.renderRepo(c, r, ui.TabPulls, r.Path()+" push requests", ui.PullList(s.pullPage(c, r), list, open))
+	pg := s.pullPage(c, r)
+	if pg.Counts, err = s.Pulls.Counts(c.ctx(), r, f.Viewer); err != nil {
+		return err
+	}
+	if pg.Default, _, err = s.Repos.DefaultBranch(c.ctx(), r.ID); err != nil {
+		return err
+	}
+	pg.Filter = &f
+	return s.renderRepo(c, r, ui.TabPulls, r.Path()+" push requests", ui.PullList(pg, list, f.Open))
 }
 
 func (s *Server) stackList(c *reqCtx, r *repo.Repo) error {
@@ -191,7 +206,30 @@ func (s *Server) pullFiles(c *reqCtx, r *repo.Repo) error {
 		return err
 	}
 	s.allowInlineStyles(c)
-	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+ch.Title, ui.PullFiles(s.pullPage(c, r), ch))
+	pg := s.pullPage(c, r)
+	if err := s.ticks(c, &pg, r.ID, ch); err != nil {
+		return err
+	}
+	return s.renderRepo(c, r, ui.TabPulls, "#"+strconv.FormatInt(n, 10)+" "+ch.Title, ui.PullFiles(pg, ch))
+}
+
+// ticks adds which files the viewer ticked off. What changed between two
+// revisions has none, because its files stand for something else.
+func (s *Server) ticks(c *reqCtx, pg *ui.PullPage, repo string, ch *pull.Changes) (err error) {
+	if c.sess == nil || ch.From > 0 {
+		return nil
+	}
+	pg.Viewed, err = s.Pulls.Viewed(c.ctx(), c.sess.User.ID, repo, ch.Number)
+	return err
+}
+
+// setViewed also works for push requests elsewhere, which hear nothing of it.
+func (s *Server) setViewed(c *reqCtx, repo string, n int64, back string) error {
+	v := c.r.PostFormValue
+	if strings.HasPrefix(v("back"), "/files?") {
+		back = safeNext(back + v("back"))
+	}
+	return c.then(s.Pulls.SetViewed(c.ctx(), c.sess.User.ID, repo, n, v("path"), v("mark"), v("on") == "1"), back)
 }
 
 func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
@@ -205,6 +243,11 @@ func (s *Server) pullAction(c *reqCtx, r *repo.Repo) error {
 		if _, err = s.Pulls.Get(c.ctx(), a, r, n); err == nil {
 			err = s.Inbox.SetMuted(c.ctx(), a.UserID, r.ID, inbox.Pull, strconv.FormatInt(n, 10), v("on") != "")
 		}
+	case "viewed":
+		if err = s.Pulls.Has(c.ctx(), r.ID, n); err != nil {
+			return err
+		}
+		return s.setViewed(c, r.ID, n, back)
 	case "comment":
 		var at *pull.LineRef
 		if v("rev") != "" {
