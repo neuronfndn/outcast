@@ -22,7 +22,7 @@ func (q *Queries) BotsMayMerge(ctx context.Context, id string) (int64, error) {
 }
 
 const botsOf = `-- name: BotsOf :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id FROM users WHERE owner_id = ? AND state <> 'deleted' ORDER BY username
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id, theme FROM users WHERE owner_id = ? AND state <> 'deleted' ORDER BY username
 `
 
 func (q *Queries) BotsOf(ctx context.Context, ownerID *string) ([]User, error) {
@@ -54,6 +54,7 @@ func (q *Queries) BotsOf(ctx context.Context, ownerID *string) ([]User, error) {
 			&i.IsModerator,
 			&i.Kind,
 			&i.OwnerID,
+			&i.Theme,
 		); err != nil {
 			return nil, err
 		}

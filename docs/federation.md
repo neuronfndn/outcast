@@ -111,13 +111,27 @@ December 2026:
 identity for all apps, and their follows, stars and vouches are public records in
 their own account. Tangled keeps code, issues and push requests on servers called knots.
 
-1. You connect your Bluesky or Tangled account in your settings. Your Cast gets
-   permission for the Tangled records only, not your posts.
+1. You connect the account you have in your settings, from Bluesky, Tangled or a server
+   of your own. Your provider asks you to approve it, and your Cast never sees the
+   password. It gets permission for the Tangled records only, not your posts.
 2. Tangled people and repos open in your Cast, at `/sam.example.com@tangled/kelp`.
 3. Following, vouching and bookmarking there writes the same records that Tangled uses,
    so they show up in Tangled too. These are public, so your Cast says so first.
 4. Then comments and push requests. Their pages do not describe a way to open one from
    outside, so this needs a trial first.
+
+**Casts do not host accounts for AT Protocol.** Whoever runs an account server (PDS)
+holds the whole online identity of people, so a small Cast that loses its disk would
+take their Bluesky account with it. It is also one more service to run, on servers that
+are often weak. An admin who wants one can run the official one beside the Cast and
+connect accounts from there like any other.
+
+- Connecting is optional. People still sign in to their Cast with a passkey.
+- Each Cast asks for permission by itself, so there is no central Outcast server. It
+  needs a public HTTPS address for that.
+- What a Cast stores to act for someone is encrypted, and goes when they disconnect.
+- Everything written to a connected account is public. The Cast says so first, and never
+  writes anything about private repos.
 
 The other direction, repos of a Cast showing up inside Tangled, means that a Cast also
 acts as a knot. That is possible in principle and a lot of work. Their formats changed
@@ -156,3 +170,4 @@ working on a private repo there. Nothing above needs it.
    Casts that exist already stay off until an admin turns it on.*
 3. Do vouches from elsewhere show without counting? *Yes, apart from paths through people
    you vouched for yourself.*
+4. Host accounts for AT Protocol, or connect existing ones? *Connect existing ones.*

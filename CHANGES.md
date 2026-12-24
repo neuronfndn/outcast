@@ -6,6 +6,7 @@ admin panel of Casts that can update to it.
 ## 0.1.2
 
 - Other Casts: open their public repos and people from your own, bookmark them, and find them in the search. Admins choose under Other Casts whether any, only listed ones or none can be opened. It stays off until then.
+- Themes, under Appearance in your settings: UBI as before, UBI Flat without shadows and gradients, and Mono with everything in a monospace font. Only you see yours.
 - Follow people, here and on other Casts, and repos on other Casts. What they do shows up on your home page, and nobody else sees whom you follow. News from other Casts can take 15 minutes.
 - Vouch for people on other Casts. It shows on both, apart from local vouches and without counting towards the checkmark. You can hide ones about you.
 - An API for programs: read code, open, review and merge push requests, report checks and publish releases. `docs/api.md` describes it.

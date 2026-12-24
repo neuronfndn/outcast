@@ -18,6 +18,7 @@ func asset(name string) string { return "/-/static/" + name + "?v=" + AssetVersi
 
 type Page struct {
 	Title, Cast   string
+	Theme         string // of the reader, empty for the default
 	User, Avatar  string
 	Admin, Invite bool
 	Staff         bool  // admins and moderators

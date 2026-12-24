@@ -294,6 +294,18 @@ func (s *Service) SetVouch(ctx context.Context, by, name string, on bool) error 
 	})
 }
 
+// Themes are how pages can look, besides the default. themes.css defines them.
+var Themes = []string{"flat", "mono"}
+
+func (s *Service) SetTheme(ctx context.Context, userID, theme string) error {
+	if theme != "" && !slices.Contains(Themes, theme) {
+		return fail.Invalid("There is no such theme.")
+	}
+	return s.db.Tx(ctx, func(q *dbq.Queries) error {
+		return q.SetTheme(ctx, dbq.SetThemeParams{Theme: theme, ID: userID})
+	})
+}
+
 // SetFollow puts what someone does on the home page of by, or stops that.
 func (s *Service) SetFollow(ctx context.Context, by, name string, on bool) error {
 	return s.judge(ctx, by, name, false, "follow", func(q *dbq.Queries, id string) error {

@@ -1,0 +1,44 @@
+/* Themes that people can choose in their settings, on top of ubi.css and
+   style.css. The class is on <html>. UBI itself needs nothing from here. */
+
+/* UBI Flat, and the ground that Mono stands on: one colour per thing, and thin
+   lines where UBI has light and shadow. */
+:is(.theme-flat, .theme-mono) {
+	--fill: light-dark(#e8e8e8, #2b2b2b);
+	--sunken: light-dark(#f1f1f1, #232323);
+	--edge: inset 0 0 0 1px var(--line);
+}
+:is(.theme-flat, .theme-mono) .btn { background: var(--fill); box-shadow: none; text-shadow: none; }
+:is(.theme-flat, .theme-mono) .field-group button { background: var(--fill); box-shadow: none; }
+:is(.theme-flat, .theme-mono) .btn-active { background: light-dark(#2a2a2a, #ececec); }
+:is(.theme-flat, .theme-mono) .btn-tinted { background: #0072e0; }
+:is(.theme-flat, .theme-mono) .btn-evil { background: #d8203f; }
+:is(.theme-flat, .theme-mono) .btn-green { background: #4fd62f; }
+:is(.theme-flat, .theme-mono) :is(.field, .field-group) { background-color: var(--sunken); box-shadow: var(--edge); }
+:is(.theme-flat, .theme-mono) .field-group .field { background: none; box-shadow: none; }
+:is(.theme-flat, .theme-mono) .chip { background: var(--fill); box-shadow: none; }
+:is(.theme-flat, .theme-mono) :is(.check, .radio, .switch) { box-shadow: none; }
+:is(.theme-flat, .theme-mono) :is(.check, .radio):checked { background: var(--blue); }
+:is(.theme-flat, .theme-mono) .check:checked::after { filter: none; }
+:is(.theme-flat, .theme-mono) :is(.radio:checked, .switch, .switch:checked, .switch.is-green:checked)::after { background: #fff; box-shadow: none; }
+:is(.theme-flat, .theme-mono) .divider { height: 1px; background: var(--line); }
+:is(.theme-flat, .theme-mono) .hero { background: var(--bg); }
+:is(.theme-flat, .theme-mono) :is(.dialog, .dialog[popover]) { background: light-dark(#fff, #1a1a1a); box-shadow: var(--edge); }
+:is(.theme-flat, .theme-mono) .menu-body { box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / .16), rgb(255 255 255 / .16)); }
+:is(.theme-flat, .theme-mono) :is(.pull-card, .group:not(.is-danger), .repo-card, .secret) { box-shadow: var(--edge); }
+:is(.theme-flat, .theme-mono) .activity { box-shadow: 0 0 0 1px var(--line); }
+:is(.theme-flat, .theme-mono) :is(.segments [aria-current], .segments button[aria-pressed=true], .rate .segments label:has(:checked)) { box-shadow: 0 0 0 1px var(--line); }
+:is(.theme-flat, .theme-mono) .welcome-mark::before { display: none; }
+
+/* Mono: like a terminal. The font is the one the device has, so nothing is
+   downloaded. It is wider than Inter, so it is drawn a little smaller. */
+.theme-mono {
+	--sans: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+	--mono: var(--sans);
+	--serif: var(--sans);
+	--round: .25;
+	--r-pill: 4px;
+	font-size-adjust: .48;
+}
+.theme-mono :is(.display, .h1, .h2, .h3, .greeting) { letter-spacing: -.05em; }
+.theme-mono .chart text { font-size: 13px; } /* its lines start where 8 pixels per letter end */

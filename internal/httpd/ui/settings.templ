@@ -231,6 +231,17 @@ templ SettingsPage(s Settings) {
 		@settingsNav(accountSections(s.Mail))
 		<div>
 			@profileSettings(s.User)
+			@settingsSection("appearance", "Appearance", "Only for you.", "", "") {
+				<form class="group setting-block" method="post" action="/-/settings/theme">
+					<fieldset class="options">
+						<legend class="sr">Theme</legend>
+						@option("theme", "", "stack", "UBI", "Soft, raised buttons and sunken fields.", s.User.Theme == "")
+						@option("theme", "flat", "overview", "UBI Flat", "The same shapes without shadows and shine.", s.User.Theme == "flat")
+						@option("theme", "mono", "terminal", "Mono", "Everything in a monospace font, flat, with tight corners.", s.User.Theme == "mono")
+					</fieldset>
+					<button class="btn btn-small btn-active">Save</button>
+				</form>
+			}
 			@settingsSection("passkeys", "Passkeys", "", "", "") {
 				<ul class="group">
 					for _, p := range s.Passkeys {

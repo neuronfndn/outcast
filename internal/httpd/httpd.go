@@ -256,6 +256,9 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /-/search", s.user(s.search))
 	m.HandleFunc("GET /-/inbox", s.user(s.inboxPage))
 	m.HandleFunc("POST /-/inbox/read", s.user(s.inboxRead))
+	m.HandleFunc("POST /-/settings/theme", s.user(func(c *reqCtx) error {
+		return c.then(s.Profiles.SetTheme(c.ctx(), c.sess.User.ID, c.r.PostFormValue("theme")), "/-/settings#appearance")
+	}))
 	m.HandleFunc("POST /-/settings/inbox-mail", s.user(func(c *reqCtx) error {
 		return c.then(s.Inbox.SetMail(c.ctx(), c.sess.User.ID, c.r.PostFormValue("on") != ""), "/-/settings#email")
 	}))
@@ -553,7 +556,7 @@ func (s *Server) write(c *reqCtx, status int, title string, frame func(ui.Page) 
 	v := s.Settings.Get()
 	p := ui.Page{Title: title, Cast: v.Name}
 	if c.sess != nil && !c.sess.Recovery {
-		p.Mail = s.Accounts.MailEnabled()
+		p.Mail, p.Theme = s.Accounts.MailEnabled(), c.sess.User.Theme
 		p.User, p.Avatar, p.Admin, p.Staff, p.Invite = c.sess.User.Username, c.sess.User.Avatar, c.sess.IsAdmin(), c.sess.IsStaff(), s.Accounts.CanInvite(c.sess)
 		if n, err := s.Inbox.Unread(c.ctx(), c.sess.User.ID); err == nil { // a page is worth more than its bell
 			p.Unread = n

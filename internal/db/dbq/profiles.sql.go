@@ -659,6 +659,20 @@ func (q *Queries) SetRepoLanguage(ctx context.Context, arg SetRepoLanguageParams
 	return err
 }
 
+const setTheme = `-- name: SetTheme :exec
+UPDATE users SET theme = ? WHERE id = ?
+`
+
+type SetThemeParams struct {
+	Theme string
+	ID    string
+}
+
+func (q *Queries) SetTheme(ctx context.Context, arg SetThemeParams) error {
+	_, err := q.db.ExecContext(ctx, setTheme, arg.Theme, arg.ID)
+	return err
+}
+
 const setUserAvatar = `-- name: SetUserAvatar :exec
 UPDATE users SET avatar = ? WHERE id = ?
 `

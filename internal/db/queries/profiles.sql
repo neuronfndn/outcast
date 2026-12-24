@@ -141,3 +141,6 @@ WHERE f.by_id = ? AND u.state = 'active' ORDER BY f.created_at DESC, u.username;
 
 -- name: ClearFollows :exec
 DELETE FROM follows WHERE user_id = sqlc.arg(id) OR by_id = sqlc.arg(id);
+
+-- name: SetTheme :exec
+UPDATE users SET theme = ? WHERE id = ?;

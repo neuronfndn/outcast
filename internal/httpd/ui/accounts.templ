@@ -8,6 +8,9 @@ templ head(p Page) {
 	<title>{ p.Title } · { p.Cast }</title>
 	<link rel="stylesheet" href={ asset("ubi.css") }/>
 	<link rel="stylesheet" href={ asset("style.css") }/>
+	if p.Theme != "" {
+		<link rel="stylesheet" href={ asset("themes.css") }/>
+	}
 	<script src={ asset("page.js") } defer></script>
 	<script src={ asset("passkey.js") } defer></script>
 }
@@ -28,7 +31,7 @@ templ star() {
 // shell is the frame of every page.
 templ shell(p Page, fill bool) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang="en" class={ templ.KV("theme-"+p.Theme, p.Theme != "") }>
 		<head>
 			@head(p)
 		</head>

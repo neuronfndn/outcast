@@ -634,6 +634,7 @@ type User struct {
 	IsModerator int64
 	Kind        string
 	OwnerID     *string
+	Theme       string
 }
 
 type ValidVouch struct {

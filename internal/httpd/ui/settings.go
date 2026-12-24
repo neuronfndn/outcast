@@ -11,7 +11,7 @@ import (
 )
 
 func accountSections(mail bool) []section {
-	list := []section{{"profile", "person", "Profile"}, {"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"machines", "laptop", "Machines"}, {"tokens", "ticket", "Access tokens"}, {"bots", "bot", "Bots"}, {"organizations", "org", "Organizations"}}
+	list := []section{{"profile", "person", "Profile"}, {"appearance", "picture", "Appearance"}, {"passkeys", "key", "Passkeys"}, {"recovery", "lifebuoy", "Recovery codes"}, {"keys", "terminal", "SSH keys"}, {"machines", "laptop", "Machines"}, {"tokens", "ticket", "Access tokens"}, {"bots", "bot", "Bots"}, {"organizations", "org", "Organizations"}}
 	if mail {
 		list = append(list, section{"email", "mail", "Email"})
 	}

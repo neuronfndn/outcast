@@ -10,6 +10,7 @@ Status: the repo pages use it, see [The repo pages](#the-repo-pages). So do the 
 |---|---|
 | [internal/httpd/static/ubi.css](internal/httpd/static/ubi.css) | The kit as CSS, light and dark. The source of truth for values. |
 | [internal/httpd/static/style.css](internal/httpd/static/style.css) | The pages of Outcast on top of the kit. |
+| [internal/httpd/static/themes.css](internal/httpd/static/themes.css) | The themes besides UBI. Only loaded for people who chose one. |
 | [docs/design/ui-kit.html](docs/design/ui-kit.html) | Every component in both themes. Open it in a browser. |
 | `docs/design/reference/ubi-page.png` | The whole Figma page at full size. Page point (x, y) is at pixel (x, y + 607). |
 | `docs/design/reference/*.png` | Close-ups: type and colours, buttons and inputs, controls, dialogs, search, experiments. |
@@ -29,6 +30,21 @@ Soft, physical controls on very plain surfaces. The background is almost flat. A
 3. **The main button is the opposite of the page:** black in light mode, silver in dark mode. Blue is a second kind of emphasis, not the default.
 4. **Big round corners, no hard outlines.** Edges come from light and shadow.
 5. **A bit of personality:** wavy underlines, the four-point star, lowercase mono labels. One per screen at most.
+
+## Themes
+
+People choose one under Appearance in their settings, and only they see it. Visitors always get UBI. Every theme has light and dark, and keeps the accent of the Cast.
+
+| Theme | What it is |
+|---|---|
+| **UBI** | The default, and what the rest of this file describes. |
+| **UBI Flat** | The same shapes, sizes and colours, with one flat colour per thing. No gradients, shadows or shine. Thin lines mark the edges of fields, cards and dialogs. |
+| **Mono** | Like a terminal: flat, all text in the monospace font of the device, and corners at a quarter of their size. |
+
+- A theme is a class on `<html>`: `theme-flat`, `theme-mono`. UBI has none.
+- Write new things for UBI first. Use `--sans`, `--mono` and the colour variables, and write corners as `calc(12px * var(--round))`, so that themes reach them.
+- Anything new with a gradient or a shadow for depth needs a flat version in `themes.css`.
+- Mono is wider than Inter. Check that labels still fit in it, on a phone too.
 
 ## Type
 

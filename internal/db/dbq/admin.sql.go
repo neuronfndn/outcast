@@ -494,7 +494,7 @@ func (q *Queries) ListJobs(ctx context.Context) ([]ListJobsRow, error) {
 }
 
 const listStaff = `-- name: ListStaff :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id FROM users WHERE (is_admin = 1 OR is_moderator = 1) AND state <> 'deleted' ORDER BY is_admin DESC, username
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id, theme FROM users WHERE (is_admin = 1 OR is_moderator = 1) AND state <> 'deleted' ORDER BY is_admin DESC, username
 `
 
 func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
@@ -526,6 +526,7 @@ func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
 			&i.IsModerator,
 			&i.Kind,
 			&i.OwnerID,
+			&i.Theme,
 		); err != nil {
 			return nil, err
 		}
@@ -541,7 +542,7 @@ func (q *Queries) ListStaff(ctx context.Context) ([]User, error) {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id FROM users
+SELECT id, username, webauthn_id, is_admin, state, max_repos, max_bytes, created_at, deleted_at, pronouns, bio, location, links, avatar, show_private, verified_at, is_moderator, kind, owner_id, theme FROM users
 WHERE username > ?1 AND state <> 'deleted' AND kind = ?2
 AND instr(lower(username), lower(CAST(?3 AS TEXT))) > 0
 AND CASE CAST(?4 AS TEXT)
@@ -595,6 +596,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.IsModerator,
 			&i.Kind,
 			&i.OwnerID,
+			&i.Theme,
 		); err != nil {
 			return nil, err
 		}
