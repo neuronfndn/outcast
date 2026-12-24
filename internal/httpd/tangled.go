@@ -1,0 +1,197 @@
+package httpd
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/a-h/templ"
+
+	"github.com/neuronfndn/outcast/internal/atproto"
+	"github.com/neuronfndn/outcast/internal/db/dbq"
+	"github.com/neuronfndn/outcast/internal/fail"
+	"github.com/neuronfndn/outcast/internal/httpd/ui"
+	"github.com/neuronfndn/outcast/internal/profile"
+	"github.com/neuronfndn/outcast/internal/tangled"
+)
+
+// tangledRoutes shows what is on Tangled, at names like
+// sam.example.com@tangled. They are apart from those of other Casts, which
+// work in another way behind the same look.
+func (s *Server) tangledRoutes(m *http.ServeMux) {
+	at := func(route string, h func(*reqCtx, *tangled.Repo) error) {
+		m.HandleFunc(route, s.guest(func(c *reqCtx) error {
+			r, err := s.Tangled.Repo(c.ctx(), c.r.PathValue("owner"), c.r.PathValue("repo"))
+			if err != nil {
+				return err
+			}
+			return h(c, r)
+		}))
+	}
+	m.HandleFunc("GET /{owner}", s.guest(s.tangledProfile))
+	at("GET /{owner}/{repo}", s.tangledFiles)
+	at("GET /{owner}/{repo}/tree/{rest...}", s.tangledFiles)
+	at("GET /{owner}/{repo}/commits/{branch...}", s.tangledCommits)
+	at("GET /{owner}/{repo}/commit/{oid}", s.tangledCommit)
+	at("GET /{owner}/{repo}/branches", s.tangledBranches)
+	m.HandleFunc("POST /{owner}/{repo}/bookmark", s.user(func(c *reqCtx) error {
+		owner, name := c.r.PathValue("owner"), c.r.PathValue("repo")
+		back := refererPath(c.r)
+		if back == "/" {
+			back = "/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
+		}
+		return s.wrote(c, s.Tangled.SetStar(c.ctx(), c.sess.User.ID, owner, name, c.r.PostFormValue("on") == "1"), back)
+	}))
+	m.HandleFunc("/", s.page(func(*reqCtx) error { return fail.ErrNotFound }))
+}
+
+// isTangled tells whether a page is about someone on Tangled.
+func isTangled(path string) bool {
+	owner, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	return tangled.Is(owner)
+}
+
+// wrote ends an action that writes to the linked account of the user. If they
+// have not allowed that, or took it back, they are asked and come back.
+func (s *Server) wrote(c *reqCtx, err error, back string) error {
+	if errors.Is(err, atproto.ErrNoAccess) {
+		return c.redirect("/-/connect?" + url.Values{"write": {"1"}, "back": {back}}.Encode())
+	}
+	return c.then(err, back)
+}
+
+func (s *Server) renderTangled(c *reqCtx, r *tangled.Repo, n ui.RepoNav, title string, body templ.Component) error {
+	n.Repo, n.Clone, n.Home = r.Repo, ui.CloneURLs{HTTP: r.HTTP, SSH: r.SSH}, r.URL
+	var err error
+	if n.CanStar, err = s.Atproto.Allowed(c.ctx(), c.sess.User.ID); err != nil {
+		return err
+	}
+	has, err := s.Tangled.Has(c.ctx(), c.sess.User.ID, r.ID)
+	if err != nil {
+		return err
+	}
+	n.Bookmarked, n.At = has[tangled.Star], c.r.URL.RequestURI()
+	return s.write(c, http.StatusOK, title, func(p ui.Page) templ.Component { return ui.RepoShell(p, n, body) })
+}
+
+func (s *Server) tangledPicture(c *reqCtx) error {
+	kind, data, err := s.Tangled.Picture(c.ctx(), c.r.PathValue("host"), c.r.PathValue("hash"))
+	if err != nil {
+		return err
+	}
+	return servePicture(c, profile.Picture{Type: kind, Data: data})
+}
+
+func (s *Server) tangledProfile(c *reqCtx) error {
+	p, err := s.Tangled.Profile(c.ctx(), c.sess.User.ID, c.r.PathValue("owner"))
+	if err != nil {
+		return err
+	}
+	tab := ""
+	if t := c.r.URL.Query().Get("tab"); t == "repos" || t == "vouches" {
+		tab = t
+	}
+	return s.write(c, http.StatusOK, p.Username, func(pg ui.Page) templ.Component {
+		return ui.ProfileShell(pg, p, tab, profile.Choices{})
+	})
+}
+
+func (s *Server) tangledFiles(c *reqCtx, r *tangled.Repo) error {
+	v, err := s.Tangled.Files(c.ctx(), r, strings.TrimSuffix(c.r.PathValue("rest"), "/"))
+	if err != nil {
+		return err
+	}
+	nav := ui.RepoNav{Tab: ui.TabCode}
+	if v.Branch.Name == "" {
+		return s.renderTangled(c, r, nav, r.Path(), ui.RepoEmpty(r.Repo, ui.CloneURLs{}))
+	}
+	title := r.Path()
+	if v.Path != "" {
+		title = strings.ToValidUTF8(v.Path, "\uFFFD") + " · " + title
+	}
+	view := c.r.URL.Query().Get("view")
+	if v.Line, err = count(c.r.URL.Query().Get("line")); err != nil {
+		return err
+	}
+	if f := v.File; f != nil && f.Text != "" && (f.HTML == "" || view == "code") {
+		s.allowInlineStyles(c)
+	}
+	nav.Fill, nav.Branch = true, v.Branch.Name
+	latest := ui.Latest{Commit: v.Tip}
+	latest.By.Name = v.Tip.AuthorName()
+	return s.renderTangled(c, r, nav, title, ui.RepoCode(r.Repo, false, v, latest, view, nil))
+}
+
+func (s *Server) tangledCommits(c *reqCtx, r *tangled.Repo) error {
+	page, err := count(c.r.URL.Query().Get("page"))
+	if err != nil {
+		return err
+	}
+	l, err := s.Tangled.Log(c.ctx(), r, c.r.PathValue("branch"), page)
+	if err != nil {
+		return err
+	}
+	more := l.More && l.Page == tangled.MaxPage
+	l.More = l.More && !more
+	body := ui.RepoCommits(r.Repo, l)
+	if more {
+		body = templ.Join(body, ui.CastMore(r.URL+"/commits/"+url.PathEscape(l.Branch.Name), r.Cast))
+	}
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, r.Path()+" commits", body)
+}
+
+func (s *Server) tangledCommit(c *reqCtx, r *tangled.Repo) error {
+	x, err := s.Tangled.Commit(c.ctx(), r, c.r.PathValue("oid"))
+	if err != nil {
+		return err
+	}
+	s.allowInlineStyles(c)
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabCode}, x.Subject()+" · "+r.Path(), ui.RepoCommit(r.Repo, x, nil, nil))
+}
+
+func (s *Server) tangledBranches(c *reqCtx, r *tangled.Repo) error {
+	tips, total, err := s.Tangled.Branches(c.ctx(), r)
+	if err != nil {
+		return err
+	}
+	rows := make([]ui.BranchRow, len(tips))
+	for i, t := range tips {
+		rows[i].Tip = t
+	}
+	body := ui.RepoBranches(r.Repo, rows, len(rows), false)
+	if total > len(rows) {
+		body = templ.Join(body, ui.CastMore(r.URL+"/branches", r.Cast))
+	}
+	return s.renderTangled(c, r, ui.RepoNav{Tab: ui.TabBranches}, r.Path()+" branches", body)
+}
+
+// tangledStars are the repos that the user starred there.
+func (s *Server) tangledStars(c *reqCtx) ([]ui.RepoRow, error) {
+	list, err := s.Tangled.Marks(c.ctx(), c.sess.User.ID, tangled.Star)
+	var out []ui.RepoRow
+	for _, m := range list {
+		if m.Name != "" {
+			out = append(out, ui.RepoRow{Owner: tangled.Of(m), Repo: dbq.Repo{Name: m.Name, Description: m.About}, Cast: tangled.Label, At: m.CreatedAt})
+		}
+	}
+	return out, err
+}
+
+func (s *Server) searchTangled(c *reqCtx, v *ui.SearchView) error {
+	if !s.limits.casts.Allow(c.sess.User.ID) {
+		return fail.ErrBusy
+	}
+	people, repos, err := s.Tangled.Search(c.ctx(), v.Words)
+	var inv fail.Invalid
+	if errors.As(err, &inv) {
+		v.Problem = inv.Error()
+	} else if err != nil {
+		return err
+	}
+	v.There = people
+	for _, r := range repos {
+		v.Repos = append(v.Repos, ui.RepoRow{Owner: r.Owner, Repo: r.Repo, Cast: tangled.Label})
+	}
+	return nil
+}

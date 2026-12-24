@@ -39,6 +39,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/release"
 	"github.com/neuronfndn/outcast/internal/repo"
 	"github.com/neuronfndn/outcast/internal/settings"
+	"github.com/neuronfndn/outcast/internal/tangled"
 	"github.com/neuronfndn/outcast/internal/webhook"
 )
 
@@ -69,6 +70,7 @@ type Deps struct {
 	Inbox      *inbox.Service
 	Casts      *casts.Service
 	Atproto    *atproto.Service
+	Tangled    *tangled.Service
 	Health     func(ctx context.Context) ui.Health
 }
 
@@ -152,10 +154,16 @@ func (s *Server) Handler() http.Handler {
 	s.repoRoutes(repos)
 	others := http.NewServeMux()
 	s.castRoutes(others)
+	onTangled := http.NewServeMux()
+	s.tangledRoutes(onTangled)
 
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/-/") || r.URL.Path == oauthMetadata {
 			sys.ServeHTTP(w, r)
+			return
+		}
+		if isTangled(r.URL.Path) {
+			onTangled.ServeHTTP(w, r)
 			return
 		}
 		if elsewhere(r.URL.Path) {
@@ -236,7 +244,12 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	m.HandleFunc("GET /-/cvss", s.page(s.cvss))
 	m.HandleFunc("GET /-/avatars/{hash}", s.page(s.avatar))
-	m.HandleFunc("GET /-/avatars/{host}/{hash}", s.user(s.castPicture))
+	m.HandleFunc("GET /-/avatars/{host}/{hash}", s.user(func(c *reqCtx) error {
+		if strings.HasPrefix(c.r.PathValue("host"), "did:") {
+			return s.tangledPicture(c)
+		}
+		return s.castPicture(c)
+	}))
 	m.HandleFunc("GET /-/logo/{hash}", s.page(s.logo))
 	m.HandleFunc("POST /-/report/{name}", s.user(s.reportUser))
 	m.HandleFunc("POST /-/settings/passkeys/{id}/remove", s.user(s.passkeyRemove))
@@ -266,6 +279,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /-/connect", s.user(s.connect))
 	m.HandleFunc("POST /-/connect/finish", s.user(s.connectFinish))
 	m.HandleFunc("POST /-/connect/remove", s.user(s.disconnect))
+	m.HandleFunc("POST /-/connect/stop", s.user(s.connectStop))
 	m.HandleFunc("GET /-/connect/picture/{cid}", s.user(s.connectPicture))
 	m.HandleFunc("POST /-/settings/theme", s.user(func(c *reqCtx) error {
 		return c.then(s.Profiles.SetTheme(c.ctx(), c.sess.User.ID, c.r.PostFormValue("theme")), "/-/settings#appearance")

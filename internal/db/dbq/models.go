@@ -80,6 +80,13 @@ type Announcement struct {
 	EditedAt  *int64
 }
 
+type AtprotoAccess struct {
+	IdentityID string
+	UserID     string
+	Sealed     []byte
+	SyncedAt   int64
+}
+
 type AtprotoAccount struct {
 	IdentityID  string
 	UserID      string
@@ -623,6 +630,28 @@ type Stack struct {
 	Open       int64
 	Data       string
 	SourceRepo string
+}
+
+type TangledMark struct {
+	UserID    string
+	Kind      string
+	Rkey      string
+	Subject   string
+	Owner     string
+	Name      string
+	About     string
+	CreatedAt int64
+}
+
+type TangledNews struct {
+	Actor  string
+	Kind   string
+	RepoID string
+	Handle string
+	Avatar string
+	Owner  string
+	Name   string
+	At     int64
 }
 
 type User struct {

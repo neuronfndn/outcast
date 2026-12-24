@@ -1,7 +1,8 @@
 # Federation
 
-**Built so far:** looking, bookmarking, searching, following and vouching, which are
-steps 1 and 2 of the [order](#order). Everything else on this page is a plan.
+**Built so far:** looking, bookmarking, searching, following and vouching, on other
+Casts and on Tangled. These are steps 1, 2 and most of 4 of the [order](#order).
+Everything else on this page is a plan.
 
 Your own Cast is where you see everything. You open repos and people of other Casts
 there, in the same pages, with your own account. You never sign in anywhere else.
@@ -113,13 +114,15 @@ their own account. Tangled keeps code, issues and push requests on servers calle
 
 1. You connect the account you have in your settings, from Bluesky, Tangled or a server
    of your own. Your provider asks you to approve it, and your Cast never sees the
-   password. *Built.* For now this only proves that the account is yours, and your
-   profile shows it. The Cast asks for no access to it and keeps none, only
-   a copy of its name and picture for your settings.
+   password. *Built.* This proves that the account is yours, and your profile shows it.
+   Alone it gives the Cast no access, only a copy of its name and picture for your
+   settings.
 2. Tangled people and repos open in your Cast, at `/sam.example.com@tangled/kelp`.
+   *Built.*
 3. Following, vouching and bookmarking there writes the same records that Tangled uses,
    so they show up in Tangled too. These are public, so your Cast says so first. The
    first time, your provider asks you to allow exactly these records and not your posts.
+   *Built,* and tried against a pretend provider only so far.
 4. Then comments and push requests. Their pages do not describe a way to open one from
    outside, so this needs a trial first.
 
@@ -135,10 +138,23 @@ connect accounts from there like any other.
 - A name counts only while it leads to the account and the account names it. The Cast
   looks once a day, because someone else can get a name that was given up.
 - An account belongs to one person on a Cast, and each person has one.
-- What a Cast stores to act for someone (from step 3 on) is encrypted, and goes when
-  they disconnect.
+- What a Cast stores to act for someone is encrypted, and goes when they disconnect. The
+  key is the file `atproto.key` in the data folder. Backups leave it out, so a stolen
+  backup cannot write to anyone's account. After a restore, people allow it once more.
 - Everything written to a connected account is public. The Cast says so first, and never
   writes anything about private repos.
+
+**How looking at Tangled works.** Its public index (`api.tangled.org`) knows people,
+repos and names, and the knot of a repo has the code. Your Cast asks them when somebody
+looks, without saying who, and keeps answers for a minute. It checks everything that they
+say, and builds the diffs itself. A few things stay on Tangled and get a link: the changes
+of a first commit, very large ones, and commits far back. Words go to Tangled only when
+someone chooses to search there. News comes from its public feed every five minutes, and
+the Cast picks what its people follow by itself, so Tangled does not learn whom that is.
+Names are the handles of people; if one changes, its pages move along.
+
+Follows, stars and vouches that someone makes on Tangled itself are copied here too. When
+someone has denounced a person there, a vouch here does not replace it.
 
 The other direction, repos of a Cast showing up inside Tangled, means that a Cast also
 acts as a knot. That is possible in principle and a lot of work. Their formats changed
@@ -164,7 +180,7 @@ those of Tangled, so that they translate one to one.
 1. Look at repos and people of other Casts, bookmark and search them. **Done.**
 2. Follow and vouch. **Done.**
 3. Comment, review, fork and open push requests.
-4. Tangled: connect an account, look, follow, vouch and bookmark. Then taking part.
+4. Tangled: connect an account, look, follow, vouch and star. **Done.** Then taking part.
 5. Radicle, to look. Then following from Mastodon.
 
 Signing in on another Cast with your home account can come later as an extra, for

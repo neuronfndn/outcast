@@ -7,6 +7,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/profile"
@@ -31,40 +32,63 @@ func (s *Server) renderConnect(c *reqCtx, status int, title string, body templ.C
 
 const connectTitle = "Link your account"
 
+// wants reads what someone wants besides linking, from an address or a form.
+func (s *Server) wants(get func(string) string) atproto.Want {
+	w := atproto.Want{Write: get("write") == "1" && s.Tangled.On()}
+	if back := safeNext(get("back")); back != "/" {
+		w.Back = back
+	}
+	return w
+}
+
+// connectStep shows the step that is next for someone. A problem is about the
+// last one.
+func (s *Server) connectStep(c *reqCtx, status int, name, problem string, want atproto.Want) error {
+	a, err := s.Atproto.Account(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		if !s.Atproto.Available() {
+			return fail.ErrNotFound
+		}
+		return s.renderConnect(c, status, connectTitle, ui.ConnectForm(name, problem, want))
+	}
+	allowed, err := s.Atproto.Allowed(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	if want.Write && !allowed && s.Atproto.Available() || problem != "" {
+		return s.renderConnect(c, status, "Use Tangled from here", ui.ConnectAllow(a, problem, want))
+	}
+	return s.renderConnect(c, status, "Accounts linked", ui.Connected(a, want.Back))
+}
+
 // connectProblem lets someone try again, right where they are.
-func (s *Server) connectProblem(c *reqCtx, name string, err error) error {
+func (s *Server) connectProblem(c *reqCtx, name string, want atproto.Want, err error) error {
 	var inv fail.Invalid
 	switch {
 	case errors.As(err, &inv):
-		return s.renderConnect(c, http.StatusUnprocessableEntity, connectTitle, ui.ConnectForm(name, inv.Error()))
+		return s.connectStep(c, http.StatusUnprocessableEntity, name, inv.Error(), want)
 	case errors.Is(err, fail.ErrBusy):
 		c.w.Header().Set("Retry-After", "10")
-		return s.renderConnect(c, http.StatusTooManyRequests, connectTitle, ui.ConnectForm(name, "Too many tries. Wait a moment and try again."))
+		return s.connectStep(c, http.StatusTooManyRequests, name, "Too many tries. Wait a moment and try again.", want)
 	}
 	return err
 }
 
 func (s *Server) connectPage(c *reqCtx) error {
-	a, err := s.Atproto.Account(c.ctx(), c.sess.User.ID)
-	switch {
-	case err != nil:
-		return err
-	case a != nil:
-		return s.renderConnect(c, http.StatusOK, "Accounts linked", ui.Connected(a))
-	case !s.Atproto.Available():
-		return fail.ErrNotFound
-	}
-	return s.renderConnect(c, http.StatusOK, connectTitle, ui.ConnectForm("", ""))
+	return s.connectStep(c, http.StatusOK, "", "", s.wants(c.r.URL.Query().Get))
 }
 
 func (s *Server) connect(c *reqCtx) error {
-	name := c.r.PostFormValue("name")
+	name, want := c.r.PostFormValue("name"), s.wants(c.r.PostFormValue)
 	if !s.limits.connect.Allow(c.sess.User.ID) {
-		return s.connectProblem(c, name, fail.ErrBusy)
+		return s.connectProblem(c, name, want, fail.ErrBusy)
 	}
-	to, err := s.Atproto.Begin(c.ctx(), c.sess.User.ID, name)
+	to, err := s.Atproto.Begin(c.ctx(), c.sess.User.ID, name, want)
 	if err != nil {
-		return s.connectProblem(c, name, err)
+		return s.connectProblem(c, name, want, err)
 	}
 	u, err := url.Parse(to)
 	if err != nil {
@@ -90,10 +114,20 @@ func (s *Server) connected(c *reqCtx) error {
 func (s *Server) connectFinish(c *reqCtx) error { return s.finish(c, c.r.PostFormValue) }
 
 func (s *Server) finish(c *reqCtx, get func(string) string) error {
-	if err := s.Atproto.Finish(c.ctx(), c.sess.User.ID, get); err != nil {
-		return s.connectProblem(c, "", err)
+	want, err := s.Atproto.Finish(c.ctx(), c.sess.User.ID, get)
+	if err != nil {
+		return s.connectProblem(c, "", want, err)
 	}
-	return c.redirect("/-/connect")
+	if want.Write {
+		if err := s.Tangled.SyncUser(c.ctx(), c.sess.User.ID); err != nil {
+			s.Log.Debug("copy marks after linking", "err", err) // it happens later then
+		}
+	}
+	to := "/-/connect"
+	if want.Back != "" {
+		to += "?" + url.Values{"back": {want.Back}}.Encode()
+	}
+	return c.redirect(to)
 }
 
 func (s *Server) connectPicture(c *reqCtx) error {
@@ -106,4 +140,9 @@ func (s *Server) connectPicture(c *reqCtx) error {
 
 func (s *Server) disconnect(c *reqCtx) error {
 	return c.then(s.Atproto.Disconnect(c.ctx(), c.sess.User.ID), "/-/settings#atproto")
+}
+
+// connectStop keeps an account linked, but gives back the right to write to it.
+func (s *Server) connectStop(c *reqCtx) error {
+	return c.then(s.Atproto.Stop(c.ctx(), c.sess.User.ID), "/-/settings#atproto")
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -77,7 +78,7 @@ func hostname(host string) string {
 func (s *Service) Files(ctx context.Context, r *Repo, rest string) (v *browse.View, state string, err error) {
 	at := r.path + "/files"
 	if rest != "" {
-		if !goodPath(rest) {
+		if !clean.Path(rest) {
 			return nil, "", fail.ErrNotFound
 		}
 		at += "/" + browse.Escape(rest)
@@ -90,7 +91,7 @@ func (s *Service) Files(ctx context.Context, r *Repo, rest string) (v *browse.Vi
 		return &browse.View{}, "", nil
 	}
 	a := f.Around
-	if !goodBranch(f.Branch) || !oidRE.MatchString(f.Commit) || f.Path != "" && !goodPath(f.Path) || rest != "" && path.Join(f.Branch, f.Path) != rest || a == nil || a.Latest == nil {
+	if !clean.Branch(f.Branch) || !oidRE.MatchString(f.Commit) || f.Path != "" && !clean.Path(f.Path) || rest != "" && path.Join(f.Branch, f.Path) != rest || a == nil || a.Latest == nil {
 		return nil, "", silent(r.host)
 	}
 	tip, ok := commit(*a.Latest)
@@ -99,7 +100,7 @@ func (s *Service) Files(ctx context.Context, r *Repo, rest string) (v *browse.Vi
 	}
 	v = &browse.View{Branch: browse.Branch{Name: f.Branch, OID: f.Commit}, Tip: tip, Path: f.Path, Folder: f.Kind == "folder", Rows: rows(a.Tree, f.Path)}
 	for _, b := range first(a.Branches, 100) {
-		if goodBranch(b) {
+		if clean.Branch(b) {
 			v.Branches = append(v.Branches, browse.Branch{Name: b})
 		}
 	}
@@ -117,7 +118,7 @@ func (s *Service) Files(ctx context.Context, r *Repo, rest string) (v *browse.Vi
 	if f.Entries != nil {
 		v.Entries = rows(*f.Entries, "")
 	}
-	if a.Readme != nil && goodPath(a.Readme.Path) {
+	if a.Readme != nil && clean.Path(a.Readme.Path) {
 		v.File = content(r, v, a.Readme.Path, browse.File, a.Readme.Content)
 	}
 	return v, checkState(a.Checks), nil
@@ -150,7 +151,7 @@ func (s *Service) Branches(ctx context.Context, r *Repo) (tips []browse.Tip, pro
 	}
 	protected = map[string]bool{}
 	for _, b := range first(list.Branches, browse.MaxBranches) {
-		if !goodBranch(b.Name) || !oidRE.MatchString(b.Commit) {
+		if !clean.Branch(b.Name) || !oidRE.MatchString(b.Commit) {
 			continue
 		}
 		t := browse.Tip{Branch: browse.Branch{Name: b.Name, OID: b.Commit}, Default: b.Default}
@@ -165,7 +166,7 @@ func (s *Service) Branches(ctx context.Context, r *Repo) (tips []browse.Tip, pro
 
 // Log lists the commits of a branch. Pages start at 1.
 func (s *Service) Log(ctx context.Context, r *Repo, branch string, page int) (*browse.Log, error) {
-	if !goodBranch(branch) {
+	if !clean.Branch(branch) {
 		return nil, fail.ErrNotFound
 	}
 	page = max(page, 1)
@@ -235,7 +236,7 @@ func (s *Service) Pulls(ctx context.Context, r *Repo, open bool, before int) ([]
 	var out []pull.Listed
 	for _, p := range first(list.Pulls, pull.ListSize) {
 		if p.Number > 0 {
-			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: line(p.Title, 256), State: state(p.State), Target: line(p.Target, 200), Source: line(p.Source, 200), UpdatedAt: at(p.UpdatedAt)}, AuthorName: person(p.Author, r.host), Checks: checkState(p.Checks)})
+			out = append(out, pull.Listed{ListPullsRow: dbq.ListPullsRow{Number: p.Number, Title: clean.Line(p.Title, 256), State: state(p.State), Target: clean.Line(p.Target, 200), Source: clean.Line(p.Source, 200), UpdatedAt: clean.Time(p.UpdatedAt)}, AuthorName: person(p.Author, r.host), Checks: checkState(p.Checks)})
 		}
 	}
 	return out, nil
@@ -270,21 +271,21 @@ func (s *Service) Pull(ctx context.Context, r *Repo, number int64) (*Pull, error
 		return nil, silent(r.host)
 	}
 	out := &Pull{
-		Number: number, Title: line(p.Title, 256), Body: p.Body, State: state(p.State), Author: person(p.Author, r.host), Created: at(p.CreatedAt),
-		Source: line(p.Source, 200), Target: line(p.Target, 200), Commits: commits(p.Commits), Checks: checks(p.Checks),
+		Number: number, Title: clean.Line(p.Title, 256), Body: p.Body, State: state(p.State), Author: person(p.Author, r.host), Created: clean.Time(p.CreatedAt),
+		Source: clean.Line(p.Source, 200), Target: clean.Line(p.Target, 200), Commits: commits(p.Commits), Checks: checks(p.Checks),
 	}
 	if owner, name, ok := strings.Cut(p.Fork, "/"); ok && person(owner, r.host) != "" && nameRE.MatchString(name) {
 		out.Fork = person(owner, r.host) + "/" + name
 	}
 	where := map[string]int{}
 	for _, c := range first(p.Comments, maxRows) {
-		x := Said{By: person(c.Author, r.host), Body: c.Body, At: at(c.CreatedAt), Deleted: c.Deleted}
+		x := Said{By: person(c.Author, r.host), Body: c.Body, At: clean.Time(c.CreatedAt), Deleted: c.Deleted}
 		if i, ok := where[c.ReplyTo]; ok && c.ReplyTo != "" {
 			out.Said[i].Replies = append(out.Said[i].Replies, x)
 			continue
 		}
 		if c.Path != "" {
-			x.Place = line(c.Path, 200)
+			x.Place = clean.Line(c.Path, 200)
 			if c.Start > 0 {
 				x.Place += " line " + strconv.Itoa(c.Start)
 			}
@@ -294,7 +295,7 @@ func (s *Service) Pull(ctx context.Context, r *Repo, number int64) (*Pull, error
 	}
 	for _, v := range first(p.Reviews, maxRows) {
 		if v.Verdict == pull.Approve || v.Verdict == pull.RequestChanges {
-			out.Said = append(out.Said, Said{By: person(v.Author, r.host), Body: v.Body, Verdict: v.Verdict, At: at(v.CreatedAt)})
+			out.Said = append(out.Said, Said{By: person(v.Author, r.host), Body: v.Body, Verdict: v.Verdict, At: clean.Time(v.CreatedAt)})
 		}
 	}
 	sortSaid(out.Said)
@@ -336,10 +337,10 @@ func (s *Service) Releases(ctx context.Context, r *Repo) ([]Release, error) {
 	}
 	var out []Release
 	for _, x := range first(list.Releases, 500) {
-		if x.Draft || !goodBranch(x.Tag) {
+		if x.Draft || !clean.Branch(x.Tag) {
 			continue
 		}
-		rel := Release{Tag: x.Tag, Title: line(x.Title, 200), Notes: x.Notes, Author: person(x.Author, r.host), Early: x.Early, Latest: x.Latest, URL: r.URL + "/releases/" + browse.Escape(x.Tag)}
+		rel := Release{Tag: x.Tag, Title: clean.Line(x.Title, 200), Notes: x.Notes, Author: person(x.Author, r.host), Early: x.Early, Latest: x.Latest, URL: r.URL + "/releases/" + browse.Escape(x.Tag)}
 		if oidRE.MatchString(x.Commit) {
 			rel.Commit = x.Commit
 		}
@@ -347,8 +348,8 @@ func (s *Service) Releases(ctx context.Context, r *Repo) ([]Release, error) {
 			rel.Published = *n
 		}
 		for _, f := range first(x.Files, 200) {
-			if idRE.MatchString(x.ID) && idRE.MatchString(f.ID) && line(f.Name, 255) == f.Name && f.Name != "" {
-				rel.Files = append(rel.Files, ReleaseFile{Name: f.Name, SHA256: line(f.SHA256, 64), Size: max(f.Size, 0), URL: r.URL + "/release/" + x.ID + "/files/" + f.ID + "/" + url.PathEscape(f.Name)})
+			if idRE.MatchString(x.ID) && idRE.MatchString(f.ID) && clean.Line(f.Name, 255) == f.Name && f.Name != "" {
+				rel.Files = append(rel.Files, ReleaseFile{Name: f.Name, SHA256: clean.Line(f.SHA256, 64), Size: max(f.Size, 0), URL: r.URL + "/release/" + x.ID + "/files/" + f.ID + "/" + url.PathEscape(f.Name)})
 			}
 		}
 		out = append(out, rel)
@@ -375,8 +376,8 @@ func (s *Service) Profile(ctx context.Context, viewer, owner string) (*profile.P
 		return nil, fail.ErrNotFound
 	}
 	p := &profile.Profile{Cast: host, CastURL: s.base(host) + "/" + user, Org: u.Kind == "org", There: max(u.Vouches, 0)}
-	p.User = dbq.User{Username: owner, Kind: kindOf(u.Kind), Bio: line(u.Bio, 200), Location: line(u.Location, 60), CreatedAt: at(u.CreatedAt)}
-	if p.Pronouns = line(u.Pronouns, 30); badge.LooksLike(p.Pronouns) {
+	p.User = dbq.User{Username: owner, Kind: kindOf(u.Kind), Bio: clean.Line(u.Bio, 200), Location: clean.Line(u.Location, 60), CreatedAt: clean.Time(u.CreatedAt)}
+	if p.Pronouns = clean.Line(u.Pronouns, 30); badge.LooksLike(p.Pronouns) {
 		p.Pronouns = ""
 	}
 	if p.Kind == "bot" {
@@ -387,7 +388,7 @@ func (s *Service) Profile(ctx context.Context, viewer, owner string) (*profile.P
 	}
 	var links []string
 	for _, l := range first(u.Links, profile.MaxLinks) {
-		if l = webLink(l); l != "" {
+		if l = clean.WebLink(l); l != "" {
 			links = append(links, l)
 		}
 	}

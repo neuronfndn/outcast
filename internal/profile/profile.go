@@ -81,6 +81,10 @@ type Profile struct {
 	There         int  // how many vouch for them on that Cast
 	Refused       bool // that Cast did not want to hear of the vouch of the viewer
 
+	// On Tangled, whether this Cast can write to the account of the viewer, and
+	// what they say about the person there besides a vouch.
+	Allowed, Denounced bool
+
 	// Connected is an account on the AT Protocol that is proved to be theirs, and
 	// has a name, or nil.
 	Connected *atproto.Account

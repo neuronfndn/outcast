@@ -210,6 +210,14 @@ The layout follows GitCafe's repo page, in the kit's colours and controls.
 - **The globe button** in the bar opens the same thing on its own Cast. On phones it is only the icon.
 - **In lists** they stand among local ones, not in a section of their own. Vouches are the exception: "From other Casts" comes below the local ones and is not in the number, since anyone can run a Cast full of invented people. The person can hide each one.
 
+### Tangled
+
+- **The same pages again**, at `/sam.example.com@tangled/kelp`. The end of the name is the label. A repo has only Code and Branches; what Outcast cannot show has a link to Tangled.
+- **A star instead of the bookmark**, filled when it is yours. A bookmark is private and a star is public, so they never share an icon. Starred repos stand among the bookmarks.
+- **Asking late:** Follow, Vouch and the star are there from the start. Without permission they lead to `/-/connect`, and Done leads back to where the person was.
+- **Public things say so**, in the dialog for a vouch and in the hint of the other buttons.
+- **Search** has Tangled as a third choice beside Repos and People. It has no number, because nothing is sent there before someone chooses it.
+
 ### Search
 
 A sunken field 55 high with the button beside it, then the results in cards. The magnifier in the bar of every page finds repos and people; the one beside the branch picker finds files and code of one branch. A line in the results leads to that line of the file, with its number marked.
@@ -279,6 +287,8 @@ New repo and import share one layout, `.new-repo` in a `.column`: a group for ow
 1. "Link your Bluesky account to your Outcast profile", the username, Connect, and what linking means in small print. Mistakes show under the field.
 2. The provider's own page, where people approve it.
 3. "Linking accounts…" over the picture, name and username. The words fade into "Accounts linked" and Done appears below, while the person stays where they are. Without scripts there is a Continue button instead.
+
+When someone comes from a button for Tangled, step 1 says "Link your account to use Tangled from Outcast". Someone who has linked already sees "Follow, star and vouch on Tangled" with their picture and one button, Allow. In the settings this is a row of its own below the account, with Allow or Disallow.
 
 ### Going back
 

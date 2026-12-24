@@ -15,6 +15,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/httpd/ui"
 	"github.com/neuronfndn/outcast/internal/profile"
+	"github.com/neuronfndn/outcast/internal/tangled"
 )
 
 const (
@@ -119,6 +120,9 @@ func (s *Server) showcaseChange(c *reqCtx, m mine) error {
 
 func (s *Server) vouch(c *reqCtx) error {
 	name, on := c.r.PathValue("name"), c.r.PostFormValue("on") == "1"
+	if isTangled(name) {
+		return s.wrote(c, s.Tangled.SetVouch(c.ctx(), c.sess.User.ID, name, on), "/"+url.PathEscape(name)+"?tab=vouches")
+	}
 	set := s.Profiles.SetVouch
 	if elsewhere(name) {
 		set = s.Casts.SetVouch
@@ -128,6 +132,9 @@ func (s *Server) vouch(c *reqCtx) error {
 
 func (s *Server) follow(c *reqCtx) error {
 	name, on := c.r.PathValue("name"), c.r.PostFormValue("on") == "1"
+	if isTangled(name) {
+		return s.wrote(c, s.Tangled.SetFollow(c.ctx(), c.sess.User.ID, name, on), refererPath(c.r))
+	}
 	if elsewhere(name) {
 		return c.then(s.Casts.SetFollow(c.ctx(), c.sess.User.ID, name, "", on), refererPath(c.r))
 	}
@@ -154,6 +161,13 @@ func (s *Server) following(c *reqCtx) error {
 			x.Name, x.Repo = x.Name+"/"+f.Name, true
 		}
 		list = append(list, x)
+	}
+	onTangled, err := s.Tangled.Marks(c.ctx(), c.sess.User.ID, tangled.Follow)
+	if err != nil {
+		return err
+	}
+	for _, m := range onTangled {
+		list = append(list, ui.Followed{Name: tangled.Of(m), Public: true, At: m.CreatedAt})
 	}
 	slices.SortStableFunc(list, func(a, b ui.Followed) int { return cmp.Compare(b.At, a.At) })
 	return s.render(c, "Following", ui.Following(list))

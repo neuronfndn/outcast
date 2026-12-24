@@ -15,6 +15,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/gitobj"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/tangled"
 )
 
 // Tab is a section of a repo.
@@ -38,7 +39,11 @@ type RepoNav struct {
 	// Parent is the full name of the repo this is a fork of, if the reader can
 	// see it.
 	Parent     string
-	Bookmarked bool // by the reader, who alone sees it
+	Bookmarked bool // by the reader, who alone sees it, or starred on Tangled
+	// CanStar tells whether this Cast can write to the account of the reader,
+	// for repos on Tangled. Otherwise they are asked and come back to At.
+	CanStar bool
+	At      string
 	// Distrust is of the owner, by people the reader trusts.
 	Distrust badge.Distrust
 	// Reports is how many security reports are open, for people who can write.
@@ -47,6 +52,15 @@ type RepoNav struct {
 	Fill bool
 	// Branch is the one that is shown, if any.
 	Branch string
+}
+
+// onTangled tells whether a repo is there, and not on this or another Cast.
+func onTangled(r *repo.Repo) bool { return r.Cast == tangled.Label }
+
+// askAccess leads to where someone lets this Cast write to their account, and
+// then back to a page.
+func askAccess(back string) templ.SafeURL {
+	return templ.SafeURL("/-/connect?" + url.Values{"write": {"1"}, "back": {back}}.Encode())
 }
 
 func fileURL(r *repo.Repo, branch, file string) templ.SafeURL {

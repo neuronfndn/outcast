@@ -1,6 +1,7 @@
 package httpd
 
 import (
+	"cmp"
 	"net"
 	"net/http"
 	"strings"
@@ -307,11 +308,20 @@ func (s *Server) search(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
-	if at := s.Casts.Find(words); at != "" {
+	if at := cmp.Or(s.Tangled.Find(words), s.Casts.Find(words)); at != "" {
 		return c.redirect(at)
 	}
-	res := ui.SearchView{Words: words, People: c.r.URL.Query().Get("in") == "people"}
-	if words != "" {
+	in := c.r.URL.Query().Get("in")
+	res := ui.SearchView{Words: words, People: in == "people", Tangled: s.Tangled.On()}
+	if in == "tangled" && res.Tangled {
+		// Only when they ask for it, as this tells Tangled the words.
+		res.InTangled = true
+		if words != "" {
+			if err := s.searchTangled(c, &res); err != nil {
+				return err
+			}
+		}
+	} else if words != "" {
 		if res.Repos, res.Others, err = s.findRepos(c, words); err != nil {
 			return err
 		}

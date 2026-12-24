@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/home"
@@ -131,7 +132,7 @@ var newsKinds = []string{"opened", "merged", "commits", "repo", "fork", "release
 func (s *Service) newsRow(host string, e wire.NewsEntry) (dbq.AddCastNewsParams, bool) {
 	n := dbq.AddCastNewsParams{
 		Host: host, Kind: e.Kind, Actor: e.Actor.Username, Avatar: s.picture(host, e.Avatar), Type: kindOf(e.Actor.Kind), Repo: e.Repo,
-		Number: max(e.Number, 0), Title: line(e.Title, 256), Tag: e.Tag, N: int64(min(max(e.Count, 1), 1_000_000)), At: at(e.CreatedAt),
+		Number: max(e.Number, 0), Title: clean.Line(e.Title, 256), Tag: e.Tag, N: int64(min(max(e.Count, 1), 1_000_000)), At: clean.Time(e.CreatedAt),
 	}
 	owner, name, _ := strings.Cut(e.Repo, "/")
 	ok := slices.Contains(newsKinds, e.Kind) && account.CheckUsername(e.Actor.Username) == nil && account.CheckUsername(owner) == nil && nameRE.MatchString(name) &&
@@ -140,7 +141,7 @@ func (s *Service) newsRow(host string, e wire.NewsEntry) (dbq.AddCastNewsParams,
 	case "opened", "merged":
 		ok = ok && n.Number > 0
 	case "release":
-		ok = ok && goodBranch(e.Tag)
+		ok = ok && clean.Branch(e.Tag)
 	default:
 		n.Title = ""
 	}

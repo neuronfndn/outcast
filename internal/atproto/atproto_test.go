@@ -9,17 +9,23 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func service(networks ...string) *Service {
+func service(t *testing.T, networks ...string) *Service {
+	t.Helper()
 	var list []netip.Prefix
 	for _, n := range networks {
 		list = append(list, netip.MustParsePrefix(n))
 	}
 	self, _ := url.Parse("https://cast.example.com")
-	return New(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), self, list, nil)
+	s, err := New(nil, slog.New(slog.NewTextHandler(io.Discard, nil)), self, list, filepath.Join(t.TempDir(), KeyFile), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 func TestHandles(t *testing.T) {
@@ -36,7 +42,7 @@ func TestHandles(t *testing.T) {
 }
 
 func TestIdentifiers(t *testing.T) {
-	s := service()
+	s := service(t)
 	plc := "did:plc:ewvi7nxzyoun6zhxrhs64oiz"
 	for did, want := range map[string]string{
 		plc: Directory + "/" + plc, "did:web:sam.example.com": "https://sam.example.com/.well-known/did.json",
@@ -49,7 +55,7 @@ func TestIdentifiers(t *testing.T) {
 }
 
 func TestAddresses(t *testing.T) {
-	s, near := service(), service("127.0.0.0/8")
+	s, near := service(t), service(t, "127.0.0.0/8")
 	for a, want := range map[string]bool{
 		"https://pds.example.com": true, "https://pds.example.com/": false, "https://pds.example.com/x": false, "https://pds.example.com?": false, "https://u:p@pds.example.com": false, "https://pds.example.com#x": false,
 		"http://pds.example.com": false, "http://127.0.0.1:8080": false, "javascript:alert(1)": false, "//pds.example.com": false, "": false, "file:///etc/passwd": false,
@@ -71,7 +77,7 @@ func TestStaysOutside(t *testing.T) {
 	asked := false
 	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked = true }))
 	defer inside.Close()
-	s := service()
+	s := service(t)
 	for _, c := range []*http.Client{s.client, s.follow} {
 		if _, _, err := s.get(context.Background(), c, inside.URL); err != errSilent {
 			t.Error(err)
@@ -96,7 +102,7 @@ func TestHandleInDNS(t *testing.T) {
 		}
 		return records, nil
 	}
-	s := service()
+	s := service(t)
 	for _, c := range []struct {
 		records []string
 		did     string

@@ -3,6 +3,13 @@
 What is new for people who run a Cast. The list of a version shows up in the
 admin panel of Casts that can update to it.
 
+## 0.1.3
+
+- Tangled: open its people and public repos from your own Cast. Paste a link or a handle such as `@sam.example.com` in the search, or choose Tangled beside Repos and People to search it for words. Those words then go to Tangled.
+- Follow, star and vouch on Tangled with the account you linked. These are real and public there. Your provider asks once to allow exactly these three, never posts, and you can take it back in your settings. Linking alone still gives the Cast no access.
+- Admins switch Tangled on or off under Other Casts. It is on where any Cast may be opened, and off otherwise.
+- After restoring a backup, people have to allow this once more, because backups leave out the key that opens the stored access.
+
 ## 0.1.2
 
 - Other Casts: open their public repos and people from your own, bookmark them, and find them in the search. Admins choose under Other Casts whether any, only listed ones or none can be opened. It stays off until then.

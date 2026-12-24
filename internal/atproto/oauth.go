@@ -1,6 +1,7 @@
 package atproto
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -77,72 +79,86 @@ func (s *Service) metadata(ctx context.Context, at string, v any) error {
 // is only kept in memory.
 type attempt struct {
 	provider *provider
+	server   string // that hosts the account
 	did      string
 	handle   string
 	face     face
 	state    string
 	verifier string
-	key      *ecdsa.PrivateKey // proves that every request comes from here
-	nonce    string            // the provider wants its last one in the next proof
-	started  time.Time
+	*prover
+	started time.Time
+
+	want Want
 }
 
-func newAttempt(p *provider, did, handle string) (*attempt, error) {
+// scope is what an attempt asks for.
+func (a *attempt) scope() string {
+	if a.want.Write {
+		return wide
+	}
+	return scope
+}
+
+// prover signs requests, so that tokens are of no use to anyone else.
+type prover struct {
+	key   *ecdsa.PrivateKey
+	nonce string // the other side wants its last one in the next proof
+}
+
+func (p *prover) hear(res *http.Response) {
+	if n := res.Header.Get("DPoP-Nonce"); n != "" {
+		p.nonce = n
+	}
+}
+
+func newAttempt(p *provider, server, did, handle string) (*attempt, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	return &attempt{provider: p, did: did, handle: handle, state: id.Secret(), verifier: id.Secret(), key: key, started: time.Now()}, nil
+	return &attempt{provider: p, server: server, did: did, handle: handle, state: id.Secret(), verifier: id.Secret(), prover: &prover{key: key}, started: time.Now()}, nil
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 // proof is a DPoP token (RFC 9449) for one request.
-func (a *attempt) proof(method, at string) (string, error) {
-	pub, err := a.key.PublicKey.Bytes() // 4, then x and y
+func (p *prover) proof(method, at string, more map[string]any) (string, error) {
+	jwk, err := publicJWK(p.key)
 	if err != nil {
 		return "", err
 	}
 	claims := map[string]any{"jti": id.New(), "htm": method, "htu": at, "iat": time.Now().Unix()}
-	if a.nonce != "" {
-		claims["nonce"] = a.nonce
+	if p.nonce != "" {
+		claims["nonce"] = p.nonce
 	}
-	head, err := json.Marshal(map[string]any{"typ": "dpop+jwt", "alg": "ES256", "jwk": map[string]string{"kty": "EC", "crv": "P-256", "x": b64(pub[1:33]), "y": b64(pub[33:])}})
-	if err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(claims)
-	if err != nil {
-		return "", err
-	}
-	text := b64(head) + "." + b64(body)
-	sum := sha256.Sum256([]byte(text))
-	r, v, err := ecdsa.Sign(rand.Reader, a.key, sum[:])
-	if err != nil {
-		return "", err
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	v.FillBytes(sig[32:])
-	return text + "." + b64(sig), nil
+	maps.Copy(claims, more)
+	return token(p.key, map[string]any{"typ": "dpop+jwt", "alg": "ES256", "jwk": jwk}, claims)
 }
 
 // answer is what a provider says to any request.
 type answer struct {
-	Error       string `json:"error"`
-	Description string `json:"error_description"`
-	RequestURI  string `json:"request_uri"`
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	Subject     string `json:"sub"`
-	Scope       string `json:"scope"`
+	Error        string `json:"error"`
+	Description  string `json:"error_description"`
+	RequestURI   string `json:"request_uri"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int64  `json:"expires_in"`
+	TokenType    string `json:"token_type"`
+	Subject      string `json:"sub"`
+	Scope        string `json:"scope"`
 }
 
-func (s *Service) post(ctx context.Context, a *attempt, at string, form url.Values) (*answer, error) {
+func (s *Service) post(ctx context.Context, p *prover, issuer, at string, form url.Values) (*answer, error) {
 	form.Set("client_id", s.clientID)
+	form.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
 	bare, _, _ := strings.Cut(at, "?")
 	for try := 0; ; try++ {
-		proof, err := a.proof(http.MethodPost, bare)
+		who, err := s.keys.assertion(s.clientID, issuer) // good for one request
+		if err != nil {
+			return nil, err
+		}
+		form.Set("client_assertion", who)
+		proof, err := p.proof(http.MethodPost, bare, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -163,9 +179,7 @@ func (s *Service) post(ctx context.Context, a *attempt, at string, form url.Valu
 		if err != nil {
 			return nil, err
 		}
-		if n := res.Header.Get("DPoP-Nonce"); n != "" {
-			a.nonce = n
-		}
+		p.hear(res)
 		var v answer
 		bad := json.Unmarshal(data, &v) != nil
 		switch {
@@ -179,7 +193,7 @@ func (s *Service) post(ctx context.Context, a *attempt, at string, form url.Valu
 		case res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests:
 			return nil, errSilent
 		}
-		s.log.Warn("an account provider refused", "issuer", a.provider.Issuer, "status", res.StatusCode, "error", short(v.Error), "description", short(v.Description))
+		s.log.Warn("an account provider refused", "issuer", issuer, "status", res.StatusCode, "error", short(v.Error), "description", short(v.Description))
 		return nil, errNone
 	}
 }
@@ -190,8 +204,8 @@ func short(s string) string { return s[:min(len(s), 200)] }
 // person decides about it.
 func (s *Service) push(ctx context.Context, a *attempt, hint string) (string, error) {
 	challenge := sha256.Sum256([]byte(a.verifier))
-	v, err := s.post(ctx, a, a.provider.Push, url.Values{
-		"response_type": {"code"}, "redirect_uri": {s.callback}, "scope": {scope}, "state": {a.state}, "login_hint": {hint},
+	v, err := s.post(ctx, a.prover, a.provider.Issuer, a.provider.Push, url.Values{
+		"response_type": {"code"}, "redirect_uri": {s.callback}, "scope": {a.scope()}, "state": {a.state}, "login_hint": {hint},
 		"code_challenge": {b64(challenge[:])}, "code_challenge_method": {"S256"},
 	})
 	if err != nil {
@@ -208,19 +222,26 @@ func (s *Service) push(ctx context.Context, a *attempt, hint string) (string, er
 	return u.String(), nil
 }
 
-// redeem asks the provider who approved, and gives the access back at once.
-func (s *Service) redeem(ctx context.Context, a *attempt, code string) (did string, err error) {
-	v, err := s.post(ctx, a, a.provider.Token, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {s.callback}, "code_verifier": {a.verifier}})
+// redeem asks the provider who approved. The access is nil and given back at
+// once, unless they allowed this Cast to write.
+func (s *Service) redeem(ctx context.Context, a *attempt, code string) (did string, got *access, err error) {
+	v, err := s.post(ctx, a.prover, a.provider.Issuer, a.provider.Token, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {s.callback}, "code_verifier": {a.verifier}})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !strings.EqualFold(v.TokenType, "DPoP") || !slices.Contains(strings.Fields(v.Scope), scope) {
-		return "", errNone
+		return "", nil, errNone
 	}
-	if v.AccessToken != "" && s.address(a.provider.Revoke, false) {
-		if _, err := s.post(ctx, a, a.provider.Revoke, url.Values{"token": {v.AccessToken}}); err != nil {
-			s.log.Debug("give access back", "issuer", a.provider.Issuer, "err", err) // it ends by itself within half an hour
+	if a.want.Write && v.Subject == a.did && covers(v.Scope) {
+		key, err := a.key.Bytes()
+		if err != nil {
+			return "", nil, err
+		}
+		got = &access{Key: key, Server: a.server, Issuer: a.provider.Issuer, Token: a.provider.Token, Revoke: a.provider.Revoke}
+		if got.take(v) {
+			return v.Subject, got, nil
 		}
 	}
-	return v.Subject, nil
+	s.giveBack(ctx, a.prover, a.provider.Issuer, a.provider.Revoke, cmp.Or(v.RefreshToken, v.AccessToken))
+	return v.Subject, nil, nil
 }

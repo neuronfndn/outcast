@@ -306,11 +306,18 @@ func castState(c dbq.CastsRow) string {
 type Followed struct {
 	Name, Avatar string
 	Org, Repo    bool
+	Public       bool // as it is on Tangled
 	At           int64
 }
 
 templ Following(list []Followed) {
-	<p class="caption">What they do shows up on your home page. Nobody else sees whom you follow.</p>
+	<p class="caption">
+		What they do shows up on your home page. Nobody else sees whom you follow
+		if site(ctx).OnTangled() {
+			, except on Tangled
+		}
+		.
+	</p>
 	if len(list) == 0 {
 		<div class="nothing"><p>Nobody yet. The follow button is on every profile, and on repos of other Casts.</p></div>
 	} else {
@@ -372,6 +379,12 @@ templ AdminCasts(v settings.Values, list []dbq.CastsRow, newKeys []string) {
 				@option("federation", settings.ListedCasts, "check", "Only those you list", "Others cannot be opened from here.", v.Federation == settings.ListedCasts)
 				@option("federation", settings.NoCasts, "close", "None", "This Cast also stops telling others what is public here.", !v.Federated())
 			</fieldset>
+			<div class="group">
+				<label class="setting-row">
+					<div><strong>Tangled</strong><small>People can open it, and follow, star and vouch there with their own account.</small></div>
+					<input class="switch" type="checkbox" name="tangled" value="1" checked?={ v.OnTangled() }/>
+				</label>
+			</div>
 			<div class="actions is-end"><button class="btn btn-active">Save</button></div>
 		</form>
 	}

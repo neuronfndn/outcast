@@ -398,6 +398,8 @@ func did(e home.Entry) string {
 		return "made " + plural(e.N, "commit") + " in"
 	case "fork":
 		return "made a fork,"
+	case "star":
+		return "starred"
 	case "advisory":
 		return "published the security advisory"
 	case "release":

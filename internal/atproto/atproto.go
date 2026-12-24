@@ -1,9 +1,10 @@
 // Package atproto connects accounts that people have on the AT Protocol, such as
 // those of Bluesky and Tangled, by the OAuth profile of https://atproto.com/specs/oauth.
 //
-// It proves whose account it is and nothing else: a Cast asks for no access to
-// it, and keeps no token. Everyone can run a provider, so nothing one says
-// counts for accounts of others.
+// Linking proves whose account it is and nothing else: the Cast keeps no token
+// then. Whoever wants to follow, star and vouch on Tangled from here allows
+// that apart from it, for these kinds of records only (access.go). Everyone can
+// run a provider, so nothing one says counts for accounts of others.
 package atproto
 
 import (
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/cache"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -57,6 +59,9 @@ type Service struct {
 	places   chan struct{}
 	clientID string // the address of Metadata
 	callback string
+	keys     *keys
+	locks    Locks
+	people   *cache.Cache
 
 	mu       sync.Mutex
 	attempts map[string]*attempt // one for each user
@@ -64,12 +69,16 @@ type Service struct {
 
 // New returns a Service for the Cast at self. Providers are on the public
 // internet or in one of the networks.
-func New(d *db.DB, log *slog.Logger, self *url.URL, networks []netip.Prefix, shrink Shrink) *Service {
+func New(d *db.DB, log *slog.Logger, self *url.URL, networks []netip.Prefix, keyFile string, shrink Shrink) (*Service, error) {
+	k, err := loadKeys(keyFile)
+	if err != nil {
+		return nil, err
+	}
 	t := netsafe.Transport(netsafe.Within(networks), nil)
 	// Connecting asks one provider several times in a row.
 	t.DisableKeepAlives, t.MaxIdleConns, t.IdleConnTimeout = false, maxAtOne, 20*time.Second
 	return &Service{
-		db: d, log: log, shrink: shrink, self: self, networks: networks, places: make(chan struct{}, maxAtOne), clientID: self.String() + MetadataPath, callback: self.String() + CallbackPath, attempts: map[string]*attempt{},
+		db: d, log: log, shrink: shrink, self: self, networks: networks, places: make(chan struct{}, maxAtOne), clientID: self.String() + MetadataPath, callback: self.String() + CallbackPath, attempts: map[string]*attempt{}, keys: k, people: cache.New(8 << 20),
 		client: &http.Client{Transport: t, CheckRedirect: netsafe.Stay, Timeout: timeout},
 		follow: &http.Client{Transport: t, Timeout: timeout, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) > 3 || r.URL.Scheme != "https" {
@@ -77,7 +86,7 @@ func New(d *db.DB, log *slog.Logger, self *url.URL, networks []netip.Prefix, shr
 			}
 			return nil
 		}},
-	}
+	}, nil
 }
 
 func (s *Service) near(host string) bool { return netsafe.Near(s.networks, host) }
@@ -92,8 +101,8 @@ func (s *Service) Available() bool {
 func (s *Service) Metadata(name string) map[string]any {
 	return map[string]any{
 		"client_id": s.clientID, "client_name": name, "client_uri": s.self.String(), "application_type": "web",
-		"redirect_uris": []string{s.callback}, "scope": scope, "grant_types": []string{"authorization_code"}, "response_types": []string{"code"},
-		"token_endpoint_auth_method": "none", "dpop_bound_access_tokens": true,
+		"redirect_uris": []string{s.callback}, "scope": wide, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"},
+		"token_endpoint_auth_method": "private_key_jwt", "token_endpoint_auth_signing_alg": "ES256", "jwks": map[string]any{"keys": []any{s.keys.jwk()}}, "dpop_bound_access_tokens": true,
 	}
 }
 
@@ -130,16 +139,24 @@ func say(err error, none string) error {
 	return err
 }
 
+// Want is what someone who links an account wants besides.
+type Want struct {
+	Write bool   // let this Cast follow, star and vouch on Tangled
+	Back  string // the page to return to
+}
+
 // Begin looks for the account with a name, and returns the address where its
-// owner can approve.
-func (s *Service) Begin(ctx context.Context, userID, name string) (string, error) {
+// owner can approve. The name does not matter if they already linked one.
+func (s *Service) Begin(ctx context.Context, userID, name string, want Want) (string, error) {
 	if !s.Available() {
 		return "", fail.ErrNotFound
 	}
 	if a, err := s.Account(ctx, userID); err != nil {
 		return "", err
-	} else if a != nil {
+	} else if a != nil && !want.Write {
 		return "", errTwo
+	} else if a != nil {
+		name = a.Did
 	}
 	select {
 	case s.places <- struct{}{}:
@@ -184,10 +201,11 @@ func (s *Service) Begin(ctx context.Context, userID, name string) (string, error
 	if err != nil {
 		return "", say(err, unfit)
 	}
-	a, err := newAttempt(p, did, handle)
+	a, err := newAttempt(p, strings.TrimSuffix(doc.server(), "/"), did, handle)
 	if err != nil {
 		return "", err
 	}
+	a.want = want
 	to, err := s.push(ctx, a, name)
 	if err != nil {
 		return "", say(err, unfit)
@@ -220,46 +238,90 @@ func (s *Service) take(userID, state string) *attempt {
 	return a
 }
 
-// Finish reads the answer that the browser brought from the provider.
-func (s *Service) Finish(ctx context.Context, userID string, get func(string) string) error {
+const errNarrow = fail.Invalid("Your account is linked, but its server did not allow this Cast to follow, star and vouch for you.")
+
+// Finish reads the answer that the browser brought from the provider. It
+// returns what they wanted, also with an error.
+func (s *Service) Finish(ctx context.Context, userID string, get func(string) string) (want Want, err error) {
 	a := s.take(userID, get("state"))
 	if a == nil || get("iss") != a.provider.Issuer {
-		return errStale
+		return want, errStale
 	}
+	want = a.want
 	if e := get("error"); e == "access_denied" {
-		return fail.Invalid("You did not approve it, so nothing was linked.")
+		return want, fail.Invalid("You did not approve it, so nothing was linked.")
 	} else if e != "" || get("code") == "" {
 		s.log.Warn("an account provider refused", "issuer", a.provider.Issuer, "error", short(e))
-		return fail.Invalid("The server of that account did not allow it.")
+		return want, fail.Invalid("The server of that account did not allow it.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
-	did, err := s.redeem(ctx, a, get("code"))
+	did, got, err := s.redeem(ctx, a, get("code"))
 	if err != nil {
-		return say(err, "The server of that account did not confirm it. Try again.")
+		return want, say(err, "The server of that account did not confirm it. Try again.")
 	}
 	// The provider was looked up from this DID. For any other it proves nothing.
 	if did != a.did {
-		return fail.Invalid("You approved it with another account than the one you named.")
+		return want, fail.Invalid("You approved it with another account than the one you named.")
 	}
-	return s.db.Tx(ctx, func(q *dbq.Queries) error {
-		if old, err := Of(ctx, q, userID); err != nil {
+	var sealed []byte
+	if got != nil {
+		if sealed, err = s.sealAccess(did, got); err != nil {
+			return want, err
+		}
+	}
+	// Nobody else uses or replaces the old access meanwhile.
+	unlock, err := s.locks.Lock(ctx, userID)
+	if err != nil {
+		return want, err
+	}
+	defer unlock()
+	err = s.db.Tx(ctx, func(q *dbq.Queries) error {
+		old, err := Of(ctx, q, userID)
+		if err != nil {
 			return err
-		} else if old != nil {
+		}
+		var iid string
+		if old != nil && (!a.want.Write || old.Did != did) {
 			return errTwo
-		}
-		now, iid := time.Now().Unix(), id.New()
-		err := q.CreateIdentity(ctx, dbq.CreateIdentityParams{ID: iid, UserID: userID, Type: typeAtproto, Subject: did, CreatedAt: now})
-		if db.IsUnique(err) {
-			return fail.Invalid("That account is already linked to someone on this Cast.")
-		} else if err != nil {
+		} else if old != nil {
+			iid = old.IdentityID
+		} else if iid, err = s.link(ctx, q, userID, a); err != nil {
 			return err
 		}
-		return q.AddAtprotoAccount(ctx, dbq.AddAtprotoAccountParams{IdentityID: iid, UserID: userID, Handle: a.handle, CheckedAt: now, Name: a.face.name, Picture: a.face.picture, PictureType: a.face.kind, PictureData: a.face.data})
+		if sealed == nil {
+			return nil
+		}
+		return q.SetAtprotoAccess(ctx, dbq.SetAtprotoAccessParams{IdentityID: iid, UserID: userID, Sealed: sealed})
 	})
+	if err != nil {
+		if got != nil {
+			s.giveBack(ctx, a.prover, got.Issuer, got.Revoke, got.Refresh)
+		}
+		return want, err
+	}
+	if a.want.Write && got == nil {
+		return want, errNarrow
+	}
+	return want, nil
 }
 
+func (s *Service) link(ctx context.Context, q *dbq.Queries, userID string, a *attempt) (identity string, err error) {
+	now, iid := time.Now().Unix(), id.New()
+	err = q.CreateIdentity(ctx, dbq.CreateIdentityParams{ID: iid, UserID: userID, Type: typeAtproto, Subject: a.did, CreatedAt: now})
+	if db.IsUnique(err) {
+		return "", fail.Invalid("That account is already linked to someone on this Cast.")
+	} else if err != nil {
+		return "", err
+	}
+	return iid, q.AddAtprotoAccount(ctx, dbq.AddAtprotoAccountParams{IdentityID: iid, UserID: userID, Handle: a.handle, CheckedAt: now, Name: a.face.name, Picture: a.face.picture, PictureType: a.face.kind, PictureData: a.face.data})
+}
+
+// Disconnect unlinks the account of someone and gives back all access to it.
 func (s *Service) Disconnect(ctx context.Context, userID string) error {
+	if err := s.Stop(ctx, userID); err != nil {
+		return err
+	}
 	return s.db.Tx(ctx, func(q *dbq.Queries) error {
 		a, err := Of(ctx, q, userID)
 		if err != nil || a == nil {

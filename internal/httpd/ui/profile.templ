@@ -4,7 +4,9 @@ import (
 	"github.com/neuronfndn/outcast/internal/badge"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/profile"
+	"github.com/neuronfndn/outcast/internal/tangled"
 	"strconv"
+	"strings"
 )
 
 // ProfileShell shows a tab of a profile: "" for the overview, "repos", "vouches", or
@@ -66,12 +68,21 @@ templ ProfileShell(p Page, who *profile.Profile, tab string, add profile.Choices
 	}
 }
 
+// longName breaks a name from elsewhere before its host, if it has to.
+templ longName(name string) {
+	if who, host, ok := strings.Cut(name, "@"); ok {
+		<span>{ who }<wbr/>{ "@" + host }</span>
+	} else {
+		{ name }
+	}
+}
+
 templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 	<header class="person">
 		@avatar(p.Username, p.Avatar, p.Org)
 		<div class="person-text">
 			<h1 class="h2">
-				{ p.Username }
+				@longName(p.Username)
 				@checkmark(p.Badge)
 				@affiliation(p.At)
 				@distrustTag(p.Username, p.Distrust)
@@ -132,6 +143,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 				for _, o := range p.Orgs {
 					@orgFact(o.Username, o.Avatar, "Member of "+o.Username)
 				}
+				if p.CreatedAt > 0 {
 				<li>
 					@icon("calendar")
 					if p.Org || p.BotOf != "" {
@@ -140,6 +152,7 @@ templ profileOverview(p *profile.Profile, editing bool, add profile.Choices) {
 						Joined { unixDay(p.CreatedAt) }
 					}
 				</li>
+				}
 				if p.There > 0 {
 					<li>
 						@icon("shield")
@@ -339,6 +352,24 @@ templ voucher(name, picture string, b badge.Badge, did string, at int64) {
 }
 
 templ followButton(p *profile.Profile) {
+	if p.Cast == tangled.Label && !p.Allowed {
+		<a class="btn btn-small" href={ askAccess(profileURL(p.Username)) } title="Follow on Tangled">
+			@icon("bell")
+			Follow
+		</a>
+	} else {
+		@followForm(p)
+	}
+}
+
+func followTitle(p *profile.Profile) string {
+	if p.Cast == tangled.Label {
+		return "Follow on Tangled, where everyone can see it"
+	}
+	return "Show what they do on your home page"
+}
+
+templ followForm(p *profile.Profile) {
 	<form method="post" action={ templ.URL("/-/follow/" + p.Username) }>
 		if p.Followed {
 			<button class="btn btn-small" title="Take what they do off your home page">
@@ -346,7 +377,7 @@ templ followButton(p *profile.Profile) {
 				Following
 			</button>
 		} else {
-			<button class="btn btn-small" name="on" value="1" title="Show what they do on your home page">
+			<button class="btn btn-small" name="on" value="1" title={ followTitle(p) }>
 				@icon("bell")
 				Follow
 			</button>
@@ -356,7 +387,14 @@ templ followButton(p *profile.Profile) {
 
 // trustButtons say what the viewer thinks of someone, and change it.
 templ trustButtons(p *profile.Profile) {
-	if p.Distrusted {
+	if p.Cast == tangled.Label && !p.Allowed {
+		<a class="btn btn-small" href={ askAccess(profileURL(p.Username) + "?tab=vouches") } title="Vouch on Tangled">
+			@icon("shield")
+			Vouch
+		</a>
+	} else if p.Denounced {
+		<span class="tag is-closed" title="You said so on Tangled">Denounced</span>
+	} else if p.Distrusted {
 		<button type="button" class="btn btn-small is-distrusted" popovertarget="distrust">
 			@icon("distrust")
 			Distrusted
@@ -390,7 +428,9 @@ templ trustButtons(p *profile.Profile) {
 			}
 		} else {
 			@dialog("vouch", "Vouch for "+p.Username+"?") {
-				if p.Cast != "" {
+				if p.Cast == tangled.Label {
+					<p>Do this for people you know and trust. Everyone can see it on Tangled, and people here see it on this page.</p>
+				} else if p.Cast != "" {
 					<p>Do this for people you know and trust. It shows here and on { p.Cast }, with your name and the address of this Cast.</p>
 				} else {
 					<p>Do this for people you know and trust. Everyone with an account here can see that it was you. With { num(badge.Needed) } vouches, a checkmark appears next to the name.</p>

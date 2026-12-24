@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neuronfndn/outcast/internal/account"
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
 	"github.com/neuronfndn/outcast/internal/wire"
@@ -117,7 +118,7 @@ func (s *Service) index(ctx context.Context, c dbq.Cast) error {
 			if account.CheckUsername(p.Username) != nil {
 				continue
 			}
-			if err := q.AddCastPerson(ctx, dbq.AddCastPersonParams{Host: c.Host, Username: p.Username, Kind: kindOf(p.Kind), Bio: line(p.Bio, 200)}); err != nil {
+			if err := q.AddCastPerson(ctx, dbq.AddCastPersonParams{Host: c.Host, Username: p.Username, Kind: kindOf(p.Kind), Bio: clean.Line(p.Bio, 200)}); err != nil {
 				return err
 			}
 		}

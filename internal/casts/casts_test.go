@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/wire"
 )
 
@@ -39,14 +40,14 @@ func TestHost(t *testing.T) {
 }
 
 func TestClean(t *testing.T) {
-	if got := line("a\x00b\u202e c\n\td\xff", 100); got != "ab c d" {
+	if got := clean.Line("a\x00b\u202e c\n\td\xff", 100); got != "ab c d" {
 		t.Errorf("%q", got)
 	}
-	if got := line("héllo", 2); got != "hé…" {
+	if got := clean.Line("héllo", 2); got != "hé…" {
 		t.Errorf("%q", got)
 	}
 	for _, s := range []string{"javascript:alert(1)", "//x.example", "data:text/html,x", "https://", "ftp://x.example", "https://x.example/" + strings.Repeat("a", 500)} {
-		if webLink(s) != "" {
+		if clean.WebLink(s) != "" {
 			t.Errorf("%q is a link", s)
 		}
 	}
@@ -87,7 +88,7 @@ func TestClean(t *testing.T) {
 	if n, _ := s.newsRow("b.example", bad); n.Avatar != "" || n.Title != "ab" {
 		t.Errorf("%+v", n)
 	}
-	if !goodPath(filepath.ToSlash("a/b")) || goodPath("a/../b") || goodBranch("a\u202eb") {
+	if !clean.Path(filepath.ToSlash("a/b")) || clean.Path("a/../b") || clean.Branch("a\u202eb") {
 		t.Error("paths")
 	}
 }

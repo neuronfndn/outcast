@@ -343,6 +343,7 @@ select.field {
 .group { margin: 0; padding: 0; list-style: none; border-radius: calc(18px * var(--round)); background: light-dark(#fff, #1a1a1a); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .04); }
 .group > * + * { border-top: 1px solid var(--line); }
 .page .group form { margin: 0; }
+.options + .group { margin-top: 16px; }
 .setting-row { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 14px 18px; }
 .setting-row > :is(div, label):not(.setting-control, .dialog) { flex: 1; min-width: 0; }
 .setting-row > .icon { width: 20px; height: 20px; color: var(--quiet); }

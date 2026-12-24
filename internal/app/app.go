@@ -40,6 +40,7 @@ import (
 	"github.com/neuronfndn/outcast/internal/repo/local"
 	"github.com/neuronfndn/outcast/internal/settings"
 	"github.com/neuronfndn/outcast/internal/sshd"
+	"github.com/neuronfndn/outcast/internal/tangled"
 	"github.com/neuronfndn/outcast/internal/webhook"
 )
 
@@ -67,6 +68,7 @@ type App struct {
 	inbox    *inbox.Service
 	hooks    *webhook.Service
 	casts    *casts.Service
+	tangled  *tangled.Service
 	atproto  *atproto.Service
 	offered  bool // a setup link was printed; used only by offerSetup
 }
@@ -184,11 +186,15 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, console io.W
 	}
 	a.pods = pods
 	a.casts = casts.New(a.db, st, log, cfg.URL(), cfg.FederationNetworks(), pods.Sign)
-	a.atproto = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks(), func(ctx context.Context, data []byte) (string, []byte, error) {
+	a.atproto, err = atproto.New(a.db, log, cfg.URL(), cfg.FederationNetworks(), filepath.Join(cfg.DataDir, atproto.KeyFile), func(ctx context.Context, data []byte) (string, []byte, error) {
 		p, err := profiles.Shrink(ctx, data)
 		return p.Type, p.Data, err
 	})
-	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, Atproto: a.atproto, GitLimit: gitLimit, Health: a.health})
+	if err != nil {
+		return nil, err
+	}
+	a.tangled = tangled.New(a.db, st, log, a.atproto, cfg.FederationNetworks())
+	web, err := httpd.New(httpd.Deps{Log: log, Config: cfg, Accounts: a.accounts, Admin: a.admin, Settings: st, Repos: a.repos, Pulls: a.pulls, Advisories: advisories, Browse: browse.New(a.store), Profiles: profiles, Orgs: org.New(a.db, a.accounts, st), Home: home.New(a.db, a.accounts), Outport: pods, Inbox: a.inbox, Releases: releases, Webhooks: a.hooks, Casts: a.casts, Atproto: a.atproto, Tangled: a.tangled, GitLimit: gitLimit, Health: a.health})
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +257,8 @@ func (a *App) Run(ctx context.Context) error {
 	work.Go(func() { a.hooks.Run(workCtx) })
 	work.Go(func() { a.casts.Run(workCtx) })
 	work.Go(func() { a.every(workCtx, time.Hour, "check connected accounts", a.atproto.Recheck) })
+	work.Go(func() { a.every(workCtx, time.Minute, "copy marks from Tangled", a.tangled.Sync) })
+	work.Go(func() { a.every(workCtx, 5*time.Minute, "read news of Tangled", a.tangled.Refresh) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune webhooks", a.hooks.Prune) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune checks", a.pulls.PruneChecks) })
 	work.Go(func() { a.every(workCtx, time.Hour, "prune inboxes", a.inbox.Prune) })

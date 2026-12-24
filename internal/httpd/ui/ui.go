@@ -45,6 +45,8 @@ type Settings struct {
 	Affiliations []dbq.AffiliationsOfRow
 	Connected    *atproto.Account // on the AT Protocol, or nil
 	CanConnect   bool             // providers can reach this Cast
+	Tangled      bool             // people can open it from here
+	Allowed      bool             // this Cast can follow, star and vouch there for them
 }
 
 // Connects tells whether there is anything to show about connected accounts.

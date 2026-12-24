@@ -5,6 +5,8 @@ import (
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/pull"
 	"github.com/neuronfndn/outcast/internal/repo"
+	"github.com/neuronfndn/outcast/internal/tangled"
+	"strings"
 )
 
 templ tab(n RepoNav, t Tab, rest, iconName, label string) {
@@ -63,7 +65,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 				<nav class="tabs" aria-label="Repo">
 					@tab(n, TabCode, "", "code", "Code")
 					@tab(n, TabBranches, "/branches", "branch", "Branches")
-					@tab(n, TabPulls, "/pulls", "push", "Push Requests")
+					if !onTangled(n.Repo) {
+						@tab(n, TabPulls, "/pulls", "push", "Push Requests")
+					}
 					if n.Repo.Cast == "" {
 						@tab(n, TabStacks, "/stacks", "stack", "Stacks")
 						@tab(n, TabSecurity, "/security", "shield", reportsLabel(n.Reports))
@@ -73,7 +77,9 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 					}
 				</nav>
 				<div class="bar-end">
-					if p.User != "" {
+					if onTangled(n.Repo) {
+						@starButton(n)
+					} else if p.User != "" {
 						<form method="post" action={ repoURL(n.Repo, "/bookmark") }>
 							if n.Bookmarked {
 								<button class="btn-flat bookmark is-on" title="Remove your bookmark" aria-label="Remove your bookmark">
@@ -125,6 +131,27 @@ templ RepoShell(p Page, n RepoNav, body templ.Component) {
 			<main id="main" class={ templ.KV("page", !n.Fill), templ.KV("fill", n.Fill) }>
 				@body
 			</main>
+	}
+}
+
+// starButton is the bookmark of a repo on Tangled, where everyone can see it.
+templ starButton(n RepoNav) {
+	if !n.CanStar {
+		<a class="btn-flat bookmark" href={ askAccess(n.At) } title="Star on Tangled" aria-label="Star on Tangled">
+			@icon("star")
+		</a>
+	} else {
+		<form method="post" action={ repoURL(n.Repo, "/bookmark") }>
+			if n.Bookmarked {
+				<button class="btn-flat bookmark is-on" title="Remove your star on Tangled" aria-label="Remove your star on Tangled">
+					@icon("star")
+				</button>
+			} else {
+				<button class="btn-flat bookmark" name="on" value="1" title="Star on Tangled. Everyone can see it." aria-label="Star on Tangled">
+					@icon("star")
+				</button>
+			}
+		</form>
 	}
 }
 
@@ -214,10 +241,12 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 			@icon("commits")
 			Commits
 		</a>
-		<a href={ repoURL(r, "/releases") } title="Releases and tags">
-			@icon("tag")
-			<span class="wide">Releases</span>
-		</a>
+		if !onTangled(r) {
+			<a href={ repoURL(r, "/releases") } title="Releases and tags">
+				@icon("tag")
+				<span class="wide">Releases</span>
+			</a>
+		}
 		if r.Cast == "" {
 			<a href={ searchURL(r, v.Branch.Name, "") } title="Search in this repo">
 				@icon("search")
@@ -239,7 +268,7 @@ templ RepoCode(r *repo.Repo, watched bool, v *browse.View, latest Latest, view s
 				}
 			</form>
 		}
-		if r.Cast != "" {
+		if r.Cast != "" && !onTangled(r) {
 			<form method="post" action={ repoURL(r, "/follow") }>
 				if watched {
 					<button class="btn-flat" title="Take what happens here off your home page">
@@ -487,7 +516,9 @@ templ RepoCommit(r *repo.Repo, x *browse.Change, v *pull.View, checks []pull.Che
 	if len(x.Parents) > 1 {
 		<p class="caption">This is a merge, compared to its first parent.</p>
 	}
-	if x.TooLarge {
+	if x.TooLarge && onTangled(r) {
+		<p class="warn">This diff cannot be shown here. <a href={ templ.URL("https://tangled.org/" + strings.TrimSuffix(r.Owner, tangled.At) + "/" + r.Name + "/commit/" + x.OID) } rel="noopener noreferrer">Open it on Tangled</a>.</p>
+	} else if x.TooLarge {
 		<p class="warn">This diff is too large to show here. Clone the repo and look at it with Git.</p>
 	} else if len(x.Files) == 0 {
 		<div class="nothing"><p>This commit changes no files.</p></div>

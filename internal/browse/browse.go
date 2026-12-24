@@ -25,7 +25,7 @@ import (
 
 const (
 	maxTree    = 4 << 20
-	maxFile    = 1 << 20
+	MaxFile    = 1 << 20
 	maxPreview = 512 << 10 // of Markdown
 	maxTips    = 4 << 20   // of commit messages in the branch list
 	timeout    = 30 * time.Second
@@ -34,7 +34,7 @@ const (
 	maxBlameLines = 10_000
 	blameTimeout  = 15 * time.Second // it can walk the whole history
 
-	maxRows     = 2000 // shown of one folder
+	MaxRows     = 2000 // shown of one folder
 	MaxBranches = 500  // shown
 	PageSize    = 50   // commits
 	maxPage     = 200
@@ -245,14 +245,14 @@ func (s *Service) open(ctx context.Context, r *repo.Repo, rest string) (*View, e
 
 // rows lists folders first.
 func rows(entries []gitobj.Entry, dir string, depth int) []Row {
-	out := make([]Row, 0, min(len(entries), maxRows)+1)
+	out := make([]Row, 0, min(len(entries), MaxRows)+1)
 	for _, folders := range []bool{true, false} {
 		for _, e := range entries {
 			if (kind(e) == Folder) != folders {
 				continue
 			}
-			if len(out) == maxRows {
-				return append(out, Row{Depth: depth, Hidden: len(entries) - maxRows})
+			if len(out) == MaxRows {
+				return append(out, Row{Depth: depth, Hidden: len(entries) - MaxRows})
 			}
 			out = append(out, Row{Name: e.Name, Path: path.Join(dir, e.Name), Kind: kind(e), Depth: depth})
 		}
@@ -297,7 +297,7 @@ func (s *Service) file(ctx context.Context, r *repo.Repo, b Branch, p string, e 
 		return c, nil
 	}
 	data, err := cache.Through(s.cache, r.ID+" blob "+e.OID, func() ([]byte, int, error) {
-		objs, err := s.store.ReadObjects(ctx, r.ID, []string{e.OID}, maxFile)
+		objs, err := s.store.ReadObjects(ctx, r.ID, []string{e.OID}, MaxFile)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -309,14 +309,7 @@ func (s *Service) file(ctx context.Context, r *repo.Repo, b Branch, p string, e 
 	} else if err != nil {
 		return nil, err
 	}
-	c.Size = len(data)
-	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
-		c.Binary = true
-		return c, nil
-	}
-	c.Text = string(data)
-	c.Lines = strings.Count(strings.TrimSuffix(c.Text, "\n"), "\n") + 1
-	if c.Kind == File && isMarkdown(p) && len(data) <= maxPreview {
+	if c.read(data); c.Text != "" && c.Kind == File && isMarkdown(p) && len(data) <= maxPreview {
 		at := markdown.Base{Root: TreeURL(r, b.Name, ""), Dir: path.Dir("/" + p)}
 		c.HTML, _ = cache.Through(s.cache, fmt.Sprintf("%s html %s %q %q", r.ID, e.OID, at.Root, at.Dir), func() (string, int, error) {
 			h := markdown.File(c.Text, at)
@@ -324,6 +317,40 @@ func (s *Service) file(ctx context.Context, r *repo.Repo, b Branch, p string, e 
 		})
 	}
 	return c, nil
+}
+
+func (c *Content) read(data []byte) {
+	c.Size = len(data)
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+		c.Binary = true
+		return
+	}
+	c.Text = string(data)
+	c.Lines = strings.Count(strings.TrimSuffix(c.Text, "\n"), "\n") + 1
+}
+
+// Foreign is a file of a repo that is not on this Cast. data is nil if it is
+// too large.
+func Foreign(r *repo.Repo, branch, p string, k Kind, data []byte) *Content {
+	c := &Content{Path: p, Kind: k, TooLarge: data == nil}
+	if data == nil {
+		return c
+	}
+	if c.read(data); c.Text != "" && k == File && isMarkdown(p) && len(data) <= maxPreview {
+		c.HTML = markdown.File(c.Text, markdown.Base{Root: TreeURL(r, branch, ""), Dir: path.Dir("/" + p)})
+	}
+	return c
+}
+
+// Readme finds the file to show below a folder among its names, or returns -1.
+func Readme(names []string) int {
+	at, rank := -1, len(readmes)
+	for i, name := range names {
+		if n := slices.Index(readmes, strings.ToLower(name)); n >= 0 && n < rank {
+			at, rank = i, n
+		}
+	}
+	return at
 }
 
 // TreeURL is the escaped address of a file or folder.

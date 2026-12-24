@@ -106,7 +106,10 @@ func (s *Server) adminUserAction(c *reqCtx) error {
 	case "unsuspend":
 		err = s.Accounts.SetSuspended(c.ctx(), c.sess, uid, false)
 	case "delete":
-		err = s.Accounts.DeleteUser(c.ctx(), c.sess, uid)
+		giveBack := s.Atproto.Leaving(c.ctx(), uid)
+		if err = s.Accounts.DeleteUser(c.ctx(), c.sess, uid); err == nil {
+			giveBack()
+		}
 		back = "/-/admin/users"
 	case "limits":
 		repos, err1 := optional(c.r.PostFormValue("max_repos"), 1)

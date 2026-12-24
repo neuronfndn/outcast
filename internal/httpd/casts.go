@@ -264,6 +264,11 @@ func (s *Server) savedRepos(c *reqCtx, most int64) ([]ui.RepoRow, error) {
 	for _, b := range here {
 		out = append(out, ui.RepoRow{Owner: b.Owner, Repo: b.Repo, At: b.SavedAt})
 	}
+	stars, err := s.tangledStars(c)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, stars...)
 	for _, b := range there {
 		out = append(out, ui.RepoRow{Owner: b.Owner + "@" + b.Host, Repo: dbq.Repo{Name: b.Name, Description: b.Description}, Cast: b.Host, At: b.CreatedAt})
 	}
@@ -362,6 +367,10 @@ func (s *Server) adminCastsAction(c *reqCtx) error {
 	switch c.r.PathValue("action") {
 	case "mode":
 		now := s.Settings.Get()
+		// Without a choice of its own it goes along with the other one.
+		if on := v("tangled") != ""; now.Tangled != "" || on != now.OnTangled() {
+			now.Tangled = map[bool]string{true: "on", false: "off"}[on]
+		}
 		if now.Federation = v("federation"); now.Federation == "" {
 			now.Federation = settings.NoCasts
 		}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/cache"
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/fail"
@@ -212,7 +213,7 @@ func (s *Service) about(ctx context.Context, host string) (*wire.Cast, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return &wire.Cast{Name: line(c.Name, 60), URL: c.URL}, nil
+	return &wire.Cast{Name: clean.Line(c.Name, 60), URL: c.URL}, nil
 }
 
 // get asks for something from the API of a Cast. What it returns can be shared

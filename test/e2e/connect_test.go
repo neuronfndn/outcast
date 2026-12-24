@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/neuronfndn/outcast/internal/atproto"
 	"github.com/neuronfndn/outcast/internal/id"
+	"github.com/neuronfndn/outcast/internal/tangled"
 )
 
 // network plays the parts of the AT Protocol that all providers share: the
@@ -45,6 +47,7 @@ func startNetwork() (stop func()) {
 		w.Write([]byte(doc))
 	}))
 	atproto.Directory = directory.URL
+	tangled.Index = directory.URL + "/none" // no test asks the real one
 	atproto.LookupTXT = func(_ context.Context, name string) ([]string, error) {
 		network.Lock()
 		defer network.Unlock()
@@ -87,16 +90,22 @@ type provider struct {
 	proofs  map[string]bool
 	nonce   string
 	revoked []string
-	account string // who approves; the one that was asked for if empty
-	scope   string
+	grants  map[string]*grant                     // by access token and by refresh token
+	made    int                                   // tokens
+	records map[string]map[string]json.RawMessage // by account and collection, then by key
+	writes  int
+	broken  bool           // it answers nothing that writes
+	account string         // who approves; the one that was asked for if empty
+	scope   string         // that it says it gave; the one that was asked for if empty
 	meta    map[string]any // replaces parts of the metadata
 	profile string         // the record, or empty
 	blob    []byte
 }
 
 func startProvider(t *testing.T) *provider {
-	p := &provider{t: t, pushed: map[string]url.Values{}, codes: map[string]url.Values{}, keys: map[string]string{}, proofs: map[string]bool{}, nonce: "n1", scope: "atproto", meta: map[string]any{}}
+	p := &provider{t: t, pushed: map[string]url.Values{}, codes: map[string]url.Values{}, keys: map[string]string{}, proofs: map[string]bool{}, nonce: "n1", meta: map[string]any{}, grants: map[string]*grant{}, records: map[string]map[string]json.RawMessage{}}
 	m := http.NewServeMux()
+	p.accounts(m)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource", func(w http.ResponseWriter, r *http.Request) {
 		p.json(w, 200, map[string]any{"authorization_servers": []string{p.URL}})
 	})
@@ -130,7 +139,7 @@ func startProvider(t *testing.T) *provider {
 	})
 	m.HandleFunc("POST /par", p.form(func(w http.ResponseWriter, f url.Values, key string) {
 		meta := p.client(f.Get("client_id"))
-		if meta == nil || f.Get("redirect_uri") != meta["redirect_uris"].([]any)[0] || f.Get("scope") != "atproto" || f.Get("response_type") != "code" || f.Get("code_challenge_method") != "S256" || len(f.Get("code_challenge")) != 43 || len(f.Get("state")) < 32 {
+		if meta == nil || f.Get("redirect_uri") != meta["redirect_uris"].([]any)[0] || f.Get("scope") != "atproto" && f.Get("scope") != wideScope || f.Get("response_type") != "code" || f.Get("code_challenge_method") != "S256" || len(f.Get("code_challenge")) != 43 || len(f.Get("state")) < 32 {
 			p.json(w, 400, map[string]any{"error": "invalid_request", "error_description": f.Encode()})
 			return
 		}
@@ -139,6 +148,10 @@ func startProvider(t *testing.T) *provider {
 		p.json(w, 201, map[string]any{"request_uri": uri, "expires_in": 300})
 	}))
 	m.HandleFunc("POST /token", p.form(func(w http.ResponseWriter, f url.Values, key string) {
+		if f.Get("grant_type") == "refresh_token" {
+			p.refresh(w, f.Get("refresh_token"), key)
+			return
+		}
 		asked := p.codes[f.Get("code")]
 		delete(p.codes, f.Get("code"))
 		sum := sha256.Sum256([]byte(f.Get("code_verifier")))
@@ -146,10 +159,13 @@ func startProvider(t *testing.T) *provider {
 			p.json(w, 400, map[string]any{"error": "invalid_grant"})
 			return
 		}
-		p.json(w, 200, map[string]any{"access_token": "secret-access", "token_type": "DPoP", "expires_in": 300, "scope": p.scope, "sub": asked.Get("sub")})
+		p.give(w, &grant{sub: asked.Get("sub"), key: key, scope: cmp.Or(p.scope, asked.Get("scope"))})
 	}))
 	m.HandleFunc("POST /revoke", p.form(func(w http.ResponseWriter, f url.Values, _ string) {
 		p.revoked = append(p.revoked, f.Get("token"))
+		if g := p.grants[f.Get("token")]; g != nil {
+			g.over = true
+		}
 		p.json(w, 200, map[string]any{})
 	}))
 	p.Server = httptest.NewServer(m)
@@ -171,7 +187,7 @@ func (p *provider) client(id string) (v map[string]any) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") || json.NewDecoder(res.Body).Decode(&v) != nil ||
-		v["client_id"] != id || v["dpop_bound_access_tokens"] != true || v["scope"] != "atproto" || v["token_endpoint_auth_method"] != "none" {
+		v["client_id"] != id || v["dpop_bound_access_tokens"] != true || v["scope"] != wideScope || v["token_endpoint_auth_method"] != "private_key_jwt" {
 		return nil
 	}
 	return v
@@ -192,6 +208,10 @@ func (p *provider) form(h func(http.ResponseWriter, url.Values, string)) http.Ha
 			return
 		}
 		r.ParseForm()
+		if !p.knows(r.PostForm) {
+			p.json(w, 401, map[string]any{"error": "invalid_client"})
+			return
+		}
 		h(w, r.PostForm, key)
 		p.nonce += "x" // so every request has to follow
 	}
@@ -308,7 +328,7 @@ func TestConnectAccount(t *testing.T) {
 	back := p.approve(amy.leave(" @Amy.Wave.social "))
 	amy.answer(back).want(t, 200, "@amy.wave.social", "Accounts linked")
 	c.browser().get("/amy").want(t, 200, "@amy.wave.social", "https://bsky.app/profile/"+did, "proved to be theirs")
-	if len(p.revoked) != 1 || p.revoked[0] != "secret-access" {
+	if len(p.revoked) != 1 || p.live() != 0 {
 		t.Errorf("access was not given back: %v", p.revoked)
 	}
 	amy.answer(back).want(t, 422, "did not start here") // only once
@@ -367,7 +387,7 @@ func TestConnectAccountAttacks(t *testing.T) {
 	eve.answer(with(evil.approve(eve.leave(own)), "error", "<script>")).want(t, 422, "did not allow it")
 	evil.scope = "other"
 	eve.answer(evil.approve(eve.leave(own))).want(t, 422, "did not confirm")
-	evil.scope = "atproto"
+	evil.scope = ""
 	none("a changed answer")
 }
 

@@ -12,6 +12,11 @@ type SearchView struct {
 	Repos  []RepoRow
 	Users  []dbq.SearchPeopleRow
 	Others []dbq.SearchCastPeopleRow // on other Casts
+
+	Tangled   bool     // it can be searched
+	InTangled bool     // it was
+	There     []string // people on it
+	Problem   string   // why there is nothing from it
 }
 
 func searchURL(r *repo.Repo, branch, words string) templ.SafeURL {
@@ -37,26 +42,50 @@ templ searchField(action templ.SafeURL, words, label string) {
 }
 
 templ Search(v SearchView) {
-	@searchField("/-/search", v.Words, "Search repos and people") {
+	@searchField("/-/search", v.Words, searchLabel(v)) {
 		if v.People {
 			<input type="hidden" name="in" value="people"/>
+		} else if v.InTangled {
+			<input type="hidden" name="in" value="tangled"/>
 		}
 	}
-	if v.Words != "" {
+	if v.Words != "" || v.InTangled {
 		<nav class="segments" aria-label="Show">
 			<a
 				href={ templ.URL("/-/search?" + query("q", v.Words)) }
-				if !v.People {
+				if !v.People && !v.InTangled {
 					aria-current="true"
 				}
-			>Repos { num(int64(len(v.Repos))) }</a>
+			>
+				Repos
+				if !v.InTangled {
+					{ num(int64(len(v.Repos))) }
+				}
+			</a>
 			<a
 				href={ templ.URL("/-/search?" + query("q", v.Words, "in", "people")) }
 				if v.People {
 					aria-current="true"
 				}
-			>People { num(int64(len(v.Users)+len(v.Others))) }</a>
+			>
+				People
+				if !v.InTangled {
+					{ num(int64(len(v.Users)+len(v.Others))) }
+				}
+			</a>
+			if v.Tangled {
+				<a
+					href={ templ.URL("/-/search?" + query("q", v.Words, "in", "tangled")) }
+					if v.InTangled {
+						aria-current="true"
+					}
+				>Tangled</a>
+			}
 		</nav>
+	}
+	if v.InTangled {
+		@tangledFound(v)
+	} else if v.Words != "" {
 		if v.People && len(v.Users)+len(v.Others) == 0 || !v.People && len(v.Repos) == 0 {
 			<div class="nothing"><p>Nothing found.</p></div>
 		} else if v.People {
@@ -99,6 +128,42 @@ templ Search(v SearchView) {
 				}
 			</ul>
 		}
+	}
+}
+
+func searchLabel(v SearchView) string {
+	if v.InTangled {
+		return "Search Tangled"
+	}
+	return "Search repos and people"
+}
+
+templ tangledFound(v SearchView) {
+	if v.Problem != "" {
+		<p class="warn">{ v.Problem }</p>
+	} else if v.Words != "" && len(v.There)+len(v.Repos) == 0 {
+		<div class="nothing"><p>Nothing found.</p></div>
+	}
+	if len(v.There) > 0 {
+		<h2 class="group-title">People</h2>
+		<ul class="group rows">
+			for _, name := range v.There {
+				<li>
+					@avatar(name, "", false)
+					<div><strong><a href={ templ.URL(profileURL(name)) }>{ name }</a></strong></div>
+				</li>
+			}
+		</ul>
+	}
+	if len(v.Repos) > 0 {
+		<h2 class="group-title">Repos</h2>
+		<ul class="group rows">
+			for _, r := range v.Repos {
+				<li>
+					@repoRow(r)
+				</li>
+			}
+		</ul>
 	}
 }
 

@@ -63,6 +63,11 @@ func (s *Server) home(c *reqCtx) error {
 	if err != nil {
 		return err
 	}
+	onTangled, err := s.Tangled.News(c.ctx(), c.sess.User.ID)
+	if err != nil {
+		return err
+	}
+	elsewhere = append(elsewhere, onTangled...)
 	if h.Timeline, err = s.Home.Timeline(c.ctx(), c.sess.User.ID, elsewhere); err != nil {
 		return err
 	}
@@ -311,7 +316,10 @@ func (s *Server) settingsPage(c *reqCtx) error {
 	if v.Connected, err = s.Atproto.Account(c.ctx(), uid); err != nil {
 		return err
 	}
-	v.CanConnect = s.Atproto.Available()
+	v.CanConnect, v.Tangled = s.Atproto.Available(), s.Tangled.On()
+	if v.Allowed, err = s.Atproto.Allowed(c.ctx(), uid); err != nil {
+		return err
+	}
 	return s.render(c, "Settings", ui.SettingsPage(v))
 }
 

@@ -1,15 +1,13 @@
 package casts
 
 import (
-	"io/fs"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/neuronfndn/outcast/internal/account"
 	"github.com/neuronfndn/outcast/internal/browse"
+	"github.com/neuronfndn/outcast/internal/clean"
 	"github.com/neuronfndn/outcast/internal/db/dbq"
 	"github.com/neuronfndn/outcast/internal/diff"
 	"github.com/neuronfndn/outcast/internal/gitobj"
@@ -31,23 +29,6 @@ const maxRows = 5000 // of anything that is a list
 
 func first[T any](list []T, n int) []T { return list[:min(len(list), n)] }
 
-// line makes one line of visible text, cut at n characters.
-func line(s string, n int) string {
-	s = strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
-	var b strings.Builder
-	for _, r := range s {
-		if !unicode.IsPrint(r) && r != '\u200d' {
-			continue
-		}
-		if n--; n < 0 {
-			b.WriteString("…")
-			break
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
 // person is a name on that Cast, or empty if the account is gone.
 func person(name, host string) string {
 	if account.CheckUsername(name) != nil {
@@ -56,38 +37,16 @@ func person(name, host string) string {
 	return name + "@" + host
 }
 
-func at(s string) int64 {
-	t, err := time.Parse(time.RFC3339, s)
-	if err != nil || t.Unix() < 0 {
-		return 0
-	}
-	return t.Unix()
-}
-
 func atOr(s *string) *int64 {
-	if s == nil || at(*s) == 0 {
+	if s == nil || clean.Time(*s) == 0 {
 		return nil
 	}
-	n := at(*s)
+	n := clean.Time(*s)
 	return &n
 }
 
-// webLink is empty unless s leads to a website.
-func webLink(s string) string {
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || len(s) > 500 {
-		return ""
-	}
-	return u.String()
-}
-
-func goodPath(p string) bool { return p != "." && len(p) <= 4096 && fs.ValidPath(p) }
-
-// goodBranch is for names that end up in addresses.
-func goodBranch(s string) bool { return goodPath(s) && line(s, 500) == s }
-
 func rowOf(r wire.Repo) (dbq.Repo, bool) {
-	out := dbq.Repo{Name: r.Name, Description: line(r.Description, 200), CreatedAt: at(r.CreatedAt), PushedAt: atOr(r.PushedAt)}
+	out := dbq.Repo{Name: r.Name, Description: clean.Line(r.Description, 200), CreatedAt: clean.Time(r.CreatedAt), PushedAt: atOr(r.PushedAt)}
 	return out, nameRE.MatchString(r.Name) && !strings.HasSuffix(strings.ToLower(r.Name), ".git") && !r.Private
 }
 
@@ -101,7 +60,7 @@ func commit(c wire.Commit) (gitobj.Commit, bool) {
 	if n := atOr(c.CreatedAt); n != nil {
 		when = time.Unix(*n, 0)
 	}
-	by := gitobj.Ident(strings.NewReplacer("<", "", ">", "").Replace(line(c.Author, 100)), "", when)
+	by := gitobj.Ident(strings.NewReplacer("<", "", ">", "").Replace(clean.Line(c.Author, 100)), "", when)
 	out := gitobj.Commit{OID: c.ID, Message: strings.ToValidUTF8(c.Message, "\uFFFD"), Headers: []gitobj.Header{{Key: "author", Value: by}, {Key: "committer", Value: by}}}
 	for _, p := range first(c.Parents, 64) {
 		if oidRE.MatchString(p) {
@@ -138,7 +97,7 @@ func checks(list []wire.Check) []pull.Check {
 		if checkState(c.State) == "" && c.State != pull.CheckMissing {
 			continue
 		}
-		out = append(out, pull.Check{Check: dbq.Check{Name: line(c.Name, 100), State: c.State, Summary: line(c.Summary, 200), Url: webLink(c.URL)}, By: line(c.By, 40), Required: c.Required})
+		out = append(out, pull.Check{Check: dbq.Check{Name: clean.Line(c.Name, 100), State: c.State, Summary: clean.Line(c.Summary, 200), Url: clean.WebLink(c.URL)}, By: clean.Line(c.By, 40), Required: c.Required})
 	}
 	return out
 }
@@ -162,7 +121,7 @@ func rows(list []wire.Entry, current string) []browse.Row {
 			continue
 		}
 		kind, ok := kinds[e.Kind]
-		if !ok || !goodPath(e.Path) || e.Path != e.Name && !strings.HasSuffix(e.Path, "/"+e.Name) {
+		if !ok || !clean.Path(e.Path) || e.Path != e.Name && !strings.HasSuffix(e.Path, "/"+e.Name) {
 			continue
 		}
 		out = append(out, browse.Row{Name: e.Name, Path: e.Path, Kind: kind, Depth: depth, Open: e.Open, Current: e.Path == current})

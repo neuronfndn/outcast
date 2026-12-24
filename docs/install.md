@@ -146,8 +146,9 @@ disk breaks, so have **another machine** fetch them, for example every night:
 
 `-H` matters: backups share files that did not change, and without it each one
 takes its full size. They hold email addresses and private repos, so keep them
-safe. `backup_dir` in the config file puts them on another disk; systemd must
-then allow it:
+safe. Only `atproto.key` is left out: it opens the access that people gave to
+their linked accounts, and they allow it again after a restore. `backup_dir`
+in the config file puts the backups on another disk; systemd must then allow it:
 
     systemctl edit cast      # add: [Service] and ReadWritePaths=/mnt/backups
 
