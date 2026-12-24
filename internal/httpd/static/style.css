@@ -897,26 +897,27 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 	   the same colour, so it looks as if it was behind it. */
 	.is-smoking .shell > .bar, .is-smoking .tabs [aria-current]::after { view-transition-name: none; }
 	.smoke { position: fixed; z-index: 100; inset: 0; overflow: hidden; }
-	.smoke::after { content: ""; position: absolute; inset: 0; background: var(--page); animation: appear .3s .5s both; }
+	.smoke::after { content: ""; position: absolute; inset: 0; background: var(--page); animation: appear .25s .85s both; }
 	.smoke i {
-		--to: 0, 0; --by: 5;
 		position: absolute; left: calc(var(--x) - 25vmax); top: calc(var(--y) - 25vmax); width: 50vmax; height: 50vmax; border-radius: 50%;
 		background: radial-gradient(closest-side, var(--page) 15%, rgb(22 22 22 / .8) 35%, rgb(36 36 36 / .42) 58%, rgb(64 64 64 / .14) 80%, transparent);
-		animation: smoke 1s cubic-bezier(.3, .1, .3, 1) both;
+		animation: smoke 1.1s both;
 	}
-	.smoke i:nth-child(2) { --to: 34vmax, -22vmax; --by: 1.9; animation-delay: .03s; }
-	.smoke i:nth-child(3) { --to: -30vmax, -26vmax; --by: 2.2; animation-delay: .06s; }
-	.smoke i:nth-child(4) { --to: -44vmax, 6vmax; --by: 1.7; }
-	.smoke i:nth-child(5) { --to: -24vmax, 30vmax; --by: 2; animation-delay: .08s; }
-	.smoke i:nth-child(6) { --to: 20vmax, 34vmax; --by: 1.8; animation-delay: .02s; }
-	.smoke i:nth-child(7) { --to: 48vmax, 10vmax; --by: 2.1; animation-delay: .07s; }
-	.smoke i:nth-child(8) { --to: -8vmax, -44vmax; --by: 1.6; animation-delay: .04s; }
-	.smoke i:nth-child(9) { --to: -66vmax, -14vmax; --by: 2.3; animation-delay: .1s; }
-	.smoke i:nth-child(10) { --to: -58vmax, 28vmax; --by: 1.9; animation-delay: .12s; }
-	.smoke i:nth-child(11) { --to: 4vmax, 56vmax; --by: 2; animation-delay: .11s; }
-	.smoke i:nth-child(12) { --to: 14vmax, -60vmax; --by: 2.2; animation-delay: .13s; }
-	.smoke i:nth-child(13) { --to: -84vmax, 6vmax; --by: 2.4; animation-delay: .15s; }
-	.smoke i:nth-child(14) { --to: -42vmax, -52vmax; --by: 2.1; animation-delay: .14s; }
+	/* Where along the button a puff comes out, where it drifts and how large it gets. */
+	.smoke i:nth-child(1) { --a: 0; --b: 0; --dx: 0vmax; --dy: 0vmax; --by: 5.2; animation-delay: .1s; }
+	.smoke i:nth-child(2) { --a: .3; --b: -.3; --dx: 34vmax; --dy: -22vmax; --by: 1.9; animation-delay: .05s; }
+	.smoke i:nth-child(3) { --a: -.3; --b: -.3; --dx: -30vmax; --dy: -26vmax; --by: 2.2; animation-delay: .02s; }
+	.smoke i:nth-child(4) { --a: -.5; --b: .1; --dx: -44vmax; --dy: 6vmax; --by: 1.7; animation-delay: 0s; }
+	.smoke i:nth-child(5) { --a: -.2; --b: .4; --dx: -24vmax; --dy: 30vmax; --by: 2; animation-delay: .07s; }
+	.smoke i:nth-child(6) { --a: .2; --b: .4; --dx: 20vmax; --dy: 34vmax; --by: 1.8; animation-delay: .03s; }
+	.smoke i:nth-child(7) { --a: .5; --b: .1; --dx: 48vmax; --dy: 10vmax; --by: 2.1; animation-delay: .01s; }
+	.smoke i:nth-child(8) { --a: 0; --b: -.5; --dx: -8vmax; --dy: -44vmax; --by: 1.6; animation-delay: .04s; }
+	.smoke i:nth-child(9) { --a: -.4; --b: -.2; --dx: -66vmax; --dy: -14vmax; --by: 2.3; animation-delay: .12s; }
+	.smoke i:nth-child(10) { --a: -.4; --b: .3; --dx: -58vmax; --dy: 28vmax; --by: 1.9; animation-delay: .15s; }
+	.smoke i:nth-child(11) { --a: .1; --b: .5; --dx: 4vmax; --dy: 56vmax; --by: 2; animation-delay: .14s; }
+	.smoke i:nth-child(12) { --a: .2; --b: -.5; --dx: 14vmax; --dy: -60vmax; --by: 2.2; animation-delay: .16s; }
+	.smoke i:nth-child(13) { --a: -.5; --b: 0; --dx: -84vmax; --dy: 6vmax; --by: 2.4; animation-delay: .18s; }
+	.smoke i:nth-child(14) { --a: -.3; --b: -.4; --dx: -42vmax; --dy: -52vmax; --by: 2.1; animation-delay: .17s; }
 	.link-logos, .link-body > * { animation: rise .5s var(--ease) both; }
 	.link-body > :nth-child(1) { animation-delay: .06s; }
 	.link-body > :nth-child(2) { animation-delay: .12s; }
@@ -934,7 +935,11 @@ ul.changes { display: grid; gap: 4px; margin: 10px 0 2px; padding-left: 18px; fo
 	}
 }
 @keyframes open { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
-@keyframes smoke { from { transform: scale(.02); } to { transform: translate(var(--to)) scale(var(--by)); } }
+@keyframes smoke {
+	0% { opacity: 0; transform: translate(calc(var(--a) * var(--w)), calc(var(--b) * var(--h))) scale(.03); animation-timing-function: ease-out; }
+	30% { opacity: 1; transform: translate(calc(var(--a) * var(--w) * 1.25), calc(var(--b) * var(--h) * 2)) scale(.17); animation-timing-function: cubic-bezier(.45, 0, .35, 1); }
+	100% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(var(--by)); }
+}
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes pop { 40% { transform: scale(1.15); } }

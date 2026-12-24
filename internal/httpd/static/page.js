@@ -215,10 +215,12 @@ for (const link of document.querySelectorAll("[data-smoke]")) {
     smoke.className = "smoke";
     smoke.style.setProperty("--x", at.left + at.width / 2 + "px");
     smoke.style.setProperty("--y", at.top + at.height / 2 + "px");
+    smoke.style.setProperty("--w", at.width + "px");
+    smoke.style.setProperty("--h", at.height + "px");
     for (let i = 0; i < 14; i++) smoke.append(document.createElement("i"));
     document.documentElement.classList.add("is-smoking");
     document.body.append(smoke);
-    setTimeout(() => (location.href = link.href), 750);
+    setTimeout(() => (location.href = link.href), 1000);
   });
 }
 
